@@ -702,13 +702,13 @@ def update_product(
         raise HTTPException(status_code=404, detail="Product not found")
     for key, value in payload.model_dump(exclude={"images", "variants"}).items():
         setattr(product, key, value)
-    _replace_product_children(product, payload)
-    _audit(db, actor, "product.updated", "product", str(product.id), {"sku": product.sku})
     try:
+        _replace_product_children(db, product, payload)
+        _audit(db, actor, "product.updated", "product", str(product.id), {"sku": product.sku})
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Product SKU, slug, or variant SKU already exists.")
+        raise HTTPException(status_code=409, detail="Product SKU/slug/variant SKU conflict, or a variant is still referenced by a cart or order.")
     return {"id": product.id, "sku": product.sku, "slug": product.slug, "is_active": product.is_active}
 
 
