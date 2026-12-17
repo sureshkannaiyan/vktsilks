@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VKT Silks | Administration</title>
+  <style>
+    :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#19314a;background:#f3f7fb;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0}.shell{max-width:1440px;margin:auto;padding:24px}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}
+    .brand{display:flex;align-items:center;gap:12px}.mark{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#1267a5,#6a7fd2);display:grid;place-items:center;color:white;font-weight:800}
+    h1{font-size:22px;margin:0}.muted{color:#6b7d90;font-size:13px}.panel{background:white;border:1px solid #e0e9f1;border-radius:16px;padding:20px;box-shadow:0 8px 24px #173f5b0a}
+    .login{max-width:440px;margin:9vh auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.wide{grid-column:1/-1}
+    label{display:block;font-size:13px;font-weight:650;margin:12px 0 6px}input,select,textarea{width:100%;border:1px solid #d5e0ea;border-radius:9px;padding:11px 12px;font:inherit;background:#fff;color:#19314a}
+    textarea{min-height:100px;resize:vertical}button{border:0;border-radius:9px;padding:11px 15px;background:#176ba6;color:#fff;font-weight:650;cursor:pointer}button.secondary{background:#eaf2f8;color:#225271}button.danger{background:#a83a46}
+    .nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.nav button{background:#e7eef5;color:#31536e}.nav button.active{background:#176ba6;color:#fff}
+    .section{display:none}.section.active{display:block}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+    .list{display:grid;gap:10px;margin-top:14px}.item{padding:13px;border:1px solid #e5edf4;border-radius:11px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+    .status{font-size:12px;border-radius:20px;padding:4px 9px;background:#edf3f8;color:#45647d}.hint{padding:12px;border-radius:10px;background:#f0f6fb;color:#557087;font-size:13px}
+    .error{color:#a52836;font-size:13px}.success{color:#177348;font-size:13px}.hidden{display:none!important}
+    @media(max-width:760px){.shell{padding:14px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.top{align-items:flex-start}.item{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section id="loginPanel" class="panel login">
+      <div class="brand"><div class="mark">VKT</div><div><h1>VKT Silks & Sarees</h1><div class="muted">Business administration</div></div></div>
+      <h2 style="font-size:18px;margin:28px 0 4px">Sign in</h2>
+      <label for="apiBase">API base URL</label><input id="apiBase" value="http://localhost:8000/api/v1">
+      <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+      <div style="margin-top:16px"><button id="loginBtn">Sign in</button></div><p id="loginMessage" class="muted"></p>
+    </section>
+
+    <section id="appPanel" class="hidden">
+      <header class="top">
+        <div class="brand"><div class="mark">VKT</div><div><h1>VKT Administration</h1><div id="userLabel" class="muted"></div></div></div>
+        <button class="secondary" id="logoutBtn">Sign out</button>
+      </header>
+      <nav class="nav">
+        <button class="active" data-tab="campaigns">Campaigns</button>
+        <button data-tab="customers">CRM Customers</button>
+        <button data-tab="leads">Leads & Follow-ups</button>
+        <button data-tab="branding">Website Branding</button>
+        <button data-tab="homepage">Homepage Content</button>
+      </nav>
+
+      <section id="campaigns" class="section active">
+        <div class="grid">
+          <div class="panel">
+            <h2>Create campaign</h2>
+            <label>Campaign name</label><input id="campName" placeholder="Weekend silk saree offer">
+            <label>Description</label><textarea id="campDescription"></textarea>
+            <div class="row"><div><label>Discount type</label><select id="campType"><option value="percentage">Percentage</option><option value="fixed">Fixed amount (₹)</option></select></div><div><label>Discount value</label><input id="campValue" type="number" min="0.01" step="0.01"></div></div>
+            <div class="row"><div><label>Starts</label><input id="campStart" type="datetime-local"></div><div><label>Ends</label><input id="campEnd" type="datetime-local"></div></div>
+            <label>Target</label><select id="campTarget"><option value="all">All products</option><option value="category">Selected categories</option><option value="products">Selected product IDs</option></select>
+            <label id="campTargetLabel" class="hidden">Categories (comma separated)</label><input id="campTargetValue" class="hidden" placeholder="Silk Sarees,Cotton Sarees">
+            <label>Priority (lower number wins)</label><input id="campPriority" type="number" min="1" value="100">
+            <div style="margin-top:16px"><button id="createCampaignBtn">Save as draft</button></div><p id="campaignMessage" class="muted"></p>
+          </div>
+          <div class="panel"><h2>Campaigns</h2><p class="muted">Drafts do not affect prices. Activate a campaign only after checking its schedule and target.</p><button class="secondary" id="refreshCampaigns">Refresh campaigns</button><div id="campaignList" class="list"></div></div>
+        </div>
+      </section>
+
+      <section id="customers" class="section">
+        <div class="grid">
+          <div class="panel"><h2>Add showroom / phone enquiry</h2>
+            <label>Customer name</label><input id="customerName">
+            <label>Phone</label><input id="customerPhone">
+            <label>Email</label><input id="customerEmail" type="email">
+            <label>Source</label><select id="customerSource"><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="website">Website</option><option value="import">Import</option></select>
+            <label>Notes</label><textarea id="customerNotes"></textarea>
+            <button id="addCustomerBtn" style="margin-top:14px">Add customer</button><p id="customerMessage" class="muted"></p>
+          </div>
+          <div class="panel"><h2>Customer directory</h2><div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div><div id="customerList" class="list"></div></div>
+        </div>
+      </section>
+
+      <section id="leads" class="section">
+        <div class="grid">
+          <div class="panel"><h2>Create enquiry / lead</h2>
+            <label>Customer ID (optional)</label><input id="leadCustomerId" type="number">
+            <label>Enquiry title</label><input id="leadTitle" placeholder="Interested in Kanchipuram silk saree">
+            <label>Channel</label><select id="leadChannel"><option>showroom</option><option>website</option><option>phone</option><option>social</option><option>other</option></select>
+            <label>Assign to staff user ID (optional)</label><input id="leadAssignee" type="number">
+            <label>Expected value (₹)</label><input id="leadValue" type="number" min="0" step="0.01">
+            <button id="createLeadBtn" style="margin-top:14px">Create lead</button><p id="leadMessage" class="muted"></p>
+          </div>
+          <div class="panel"><h2>Follow-up task</h2>
+            <label>Lead ID</label><input id="followLeadId" type="number">
+            <label>Customer ID (if no lead)</label><input id="followCustomerId" type="number">
+            <label>Assigned staff user ID</label><input id="followAssignee" type="number">
+            <label>Due date and time</label><input id="followDue" type="datetime-local">
+            <label>Notes</label><textarea id="followNotes"></textarea>
+            <button id="createFollowBtn" style="margin-top:14px">Schedule follow-up</button><p id="followMessage" class="muted"></p>
+          </div>
+          <div class="panel wide"><h2>Lead pipeline</h2><button class="secondary" id="refreshLeads">Refresh leads</button><div id="leadList" class="list"></div></div>
+          <div class="panel wide"><h2>Follow-up queue</h2><button class="secondary" id="refreshFollowups">Refresh follow-ups</button><div id="followList" class="list"></div></div>
+        </div>
+      </section>
+
+      <section id="branding" class="section">
+        <div class="panel">
+          <h2>Business identity and brand</h2><p class="hint">The Super Admin can update these values. Image upload and safe media processing will be added as a separate backend feature; for now this form accepts a managed media path only.</p>
+          <div class="grid">
+            <div><label>Setting</label><select id="settingKey"><option>business_name</option><option>logo_path</option><option>favicon_path</option><option>brand_primary</option><option>brand_secondary</option><option>contact_phone</option><option>contact_email</option><option>social_links</option></select></div>
+            <div><label>Value (JSON for social_links)</label><input id="settingValue" placeholder="VKT Silks & Sarees"></div>
+          </div>
+          <button id="saveSettingBtn" style="margin-top:14px">Save setting</button><p id="brandingMessage" class="muted"></p>
+          <div id="settingsList" class="list"></div>
+        </div>
+      </section>
+
+      <section id="homepage" class="section">
+        <div class="panel">
+          <h2>Homepage section editor</h2><p class="hint">Save a section as draft first. Publish it when reviewed. section_data must be valid JSON and should follow the component type used by the storefront.</p>
+          <div class="grid">
+            <div><label>Section key</label><input id="sectionKey" placeholder="hero_main"></div>
+            <div><label>Section type</label><input id="sectionType" placeholder="hero"></div>
+            <div><label>Title</label><input id="sectionTitle"></div>
+            <div><label>Image path</label><input id="sectionImage" placeholder="/media/home/hero.webp"></div>
+            <div><label>Sort order</label><input id="sectionOrder" type="number" value="0"></div>
+            <div><label>Visibility</label><select id="sectionVisible"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
+            <div class="wide"><label>Section data (JSON)</label><textarea id="sectionData" placeholder='{"eyebrow":"Tradition in Every Thread","caption":"Woven with heritage"}'></textarea></div>
+            <div><label>Publish now?</label><select id="sectionPublished"><option value="false">Save as draft</option><option value="true">Publish</option></select></div>
+          </div>
+          <button id="saveSectionBtn" style="margin-top:14px">Save homepage section</button><p id="homepageMessage" class="muted"></p>
+          <div id="sectionList" class="list"></div>
+        </div>
+      </section>
+    </section>
+  </main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let token = "";
+  let user = null;
+  const api = () => $("apiBase").value.trim().replace(/\/$/, "");
+  const message = (id, text, ok=false) => { $(id).textContent=text; $(id).className=ok?"success":"error"; };
+  async function request(path, options={}) {
+    const response = await fetch(api()+path, {
+      ...options,
+      headers: {"Content-Type":"application/json", ...(token?{Authorization:"Bearer "+token}:{}), ...(options.headers||{})}
+    });
+    const data = response.status===204 ? null : await response.json().catch(()=>({detail:"Unexpected server response"}));
+    if(!response.ok) throw new Error(data?.detail || ("Request failed: "+response.status));
+    return data;
+  }
+  $("loginBtn").onclick = async () => {
+    $("loginMessage").textContent="Signing in…";
+    try {
+      const data = await request("/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});
+      token=data.access_token; user=data.user;
+      $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
+      $("userLabel").textContent=user.full_name+" · "+user.role;
+      document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+      await Promise.all([loadCampaigns(),loadCustomers(),loadLeads(),loadFollowups()]);
+      if(user.role==="super_admin") await Promise.all([loadSettings(),loadSections()]);
+    } catch(e){message("loginMessage",e.message);}
+  };
+  $("logoutBtn").onclick=()=>{token="";user=null;$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";};
+  document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
+    document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
+    document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
+  });
+  $("campTarget").onchange=()=>{
+    const show=$("campTarget").value!=="all";
+    $("campTargetLabel").classList.toggle("hidden",!show);$("campTargetValue").classList.toggle("hidden",!show);
+    $("campTargetLabel").textContent=$("campTarget").value==="category"?"Categories (comma separated)":"Product IDs (comma separated)";
+  };
+  $("createCampaignBtn").onclick=async()=>{
+    try{
+      const target=$("campTarget").value, value=$("campTargetValue").value.split(",").map(x=>x.trim()).filter(Boolean);
+      const payload={name:$("campName").value,description:$("campDescription").value,discount_type:$("campType").value,discount_value:Number($("campValue").value),starts_at:new Date($("campStart").value).toISOString(),ends_at:new Date($("campEnd").value).toISOString(),priority:Number($("campPriority").value),apply_to_all:target==="all",product_ids:target==="products"?value.map(Number):[],categories:target==="category"?value:[]};
+      const data=await request("/admin/campaigns",{method:"POST",body:JSON.stringify(payload)});
+      message("campaignMessage","Campaign saved as draft #"+data.id,true);await loadCampaigns();
+    }catch(e){message("campaignMessage",e.message);}
+  };
+  async function loadCampaigns(){
+    const rows=await request("/admin/campaigns");$("campaignList").innerHTML="";
+    rows.forEach(c=>{
+      const el=document.createElement("div");el.className="item";
+      const info=document.createElement("div");info.innerHTML="<strong></strong><div class='muted'></div>";info.querySelector("strong").textContent=c.name;info.querySelector(".muted").textContent=c.discount_type==="percentage"?c.discount_value+"% off": "₹"+c.discount_value+" off";
+      const right=document.createElement("div");right.className="row";right.style.flex="0 0 auto";
+      const badge=document.createElement("span");badge.className="status";badge.textContent=c.status;right.append(badge);
+      if(c.status!=="ended"){const btn=document.createElement("button");btn.className="secondary";btn.textContent=c.status==="active"?"Pause":"Activate";btn.onclick=async()=>{try{await request("/admin/campaigns/"+c.id+"/status",{method:"PATCH",body:JSON.stringify({status:c.status==="active"?"paused":"active"})});await loadCampaigns();}catch(e){alert(e.message)}};right.append(btn);}
+      el.append(info,right);$("campaignList").append(el);
+    });
+  }
+  $("refreshCampaigns").onclick=()=>loadCampaigns().catch(e=>message("campaignMessage",e.message));
+  $("addCustomerBtn").onclick=async()=>{
+    try{const data=await request("/admin/crm/customers",{method:"POST",body:JSON.stringify({full_name:$("customerName").value,phone:$("customerPhone").value||null,email:$("customerEmail").value||null,source:$("customerSource").value,notes:$("customerNotes").value})});message("customerMessage","Customer created #"+data.id,true);await loadCustomers();}
+    catch(e){message("customerMessage",e.message);}
+  };
+  async function loadCustomers(q=""){
+    const rows=await request("/admin/crm/customers?limit=100"+(q?"&q="+encodeURIComponent(q):""));$("customerList").innerHTML="";
+    rows.forEach(c=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=c.full_name;const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.source].filter(Boolean).join(" · ");info.append(strong,sub);const tag=document.createElement("span");tag.className="status";tag.textContent=c.lifecycle_status;el.append(info,tag);$("customerList").append(el);});
+  }
+  $("searchCustomers").onclick=()=>loadCustomers($("customerSearch").value).catch(e=>message("customerMessage",e.message));
+  $("createLeadBtn").onclick=async()=>{
+    try{const data=await request("/admin/crm/leads",{method:"POST",body:JSON.stringify({customer_id:$("leadCustomerId").value?Number($("leadCustomerId").value):null,title:$("leadTitle").value,enquiry_channel:$("leadChannel").value,assigned_to:$("leadAssignee").value?Number($("leadAssignee").value):null,expected_value:$("leadValue").value?Number($("leadValue").value):null})});message("leadMessage","Lead created #"+data.id,true);await loadLeads();}
+    catch(e){message("leadMessage",e.message);}
+  };
+  $("createFollowBtn").onclick=async()=>{
+    try{const payload={lead_id:$("followLeadId").value?Number($("followLeadId").value):null,customer_id:$("followCustomerId").value?Number($("followCustomerId").value):null,assigned_to:$("followAssignee").value?Number($("followAssignee").value):null,due_at:new Date($("followDue").value).toISOString(),notes:$("followNotes").value};const data=await request("/admin/crm/follow-ups",{method:"POST",body:JSON.stringify(payload)});message("followMessage","Follow-up scheduled #"+data.id,true);await loadFollowups();}
+    catch(e){message("followMessage",e.message);}
+  };
+  async function loadLeads(){
+    const rows=await request("/admin/crm/leads");$("leadList").innerHTML="";
+    rows.forEach(l=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=l.title;const sub=document.createElement("div");sub.className="muted";sub.textContent="Lead #"+l.id+" · "+l.enquiry_channel;info.append(strong,sub);const select=document.createElement("select");["new","contacted","interested","converted","lost"].forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;o.selected=s===l.stage;select.append(o)});select.onchange=async()=>{try{await request("/admin/crm/leads/"+l.id+"/stage",{method:"PATCH",body:JSON.stringify({stage:select.value})});}catch(e){alert(e.message)}};el.append(info,select);$("leadList").append(el);});
+  }
+  async function loadFollowups(){
+    const rows=await request("/admin/crm/follow-ups");$("followList").innerHTML="";
+    rows.forEach(f=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=f.notes||("Follow-up #"+f.id);const sub=document.createElement("div");sub.className="muted";sub.textContent=new Date(f.due_at).toLocaleString()+" · "+f.status;info.append(strong,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent="Complete";btn.disabled=f.status!=="pending";btn.onclick=async()=>{try{await request("/admin/crm/follow-ups/"+f.id+"/status",{method:"PATCH",body:JSON.stringify({status:"completed"})});await loadFollowups();}catch(e){alert(e.message)}};el.append(info,btn);$("followList").append(el);});
+  }
+  $("refreshLeads").onclick=()=>loadLeads().catch(e=>message("leadMessage",e.message));
+  $("refreshFollowups").onclick=()=>loadFollowups().catch(e=>message("followMessage",e.message));
+  $("saveSettingBtn").onclick=async()=>{
+    try{const key=$("settingKey").value,raw=$("settingValue").value;let value=raw;if(key==="social_links"){value=JSON.parse(raw);}await request("/admin/site-settings/"+key,{method:"PUT",body:JSON.stringify({value})});message("brandingMessage","Setting saved.",true);await loadSettings();}
+    catch(e){message("brandingMessage",e.message);}
+  };
+  async function loadSettings(){
+    const data=await request("/admin/site-settings");$("settingsList").innerHTML="";
+    Object.entries(data).forEach(([k,v])=>{const el=document.createElement("div");el.className="item";const a=document.createElement("strong");a.textContent=k;const b=document.createElement("span");b.className="muted";b.textContent=typeof v==="object"?JSON.stringify(v):String(v);el.append(a,b);$("settingsList").append(el);});
+  }
+  $("saveSectionBtn").onclick=async()=>{
+    try{const key=$("sectionKey").value;const payload={section_key:key,title:$("sectionTitle").value,section_type:$("sectionType").value,section_data:JSON.parse($("sectionData").value||"{}"),image_path:$("sectionImage").value||null,sort_order:Number($("sectionOrder").value),is_visible:$("sectionVisible").value==="true",is_published:$("sectionPublished").value==="true"};await request("/admin/homepage/sections/"+encodeURIComponent(key),{method:"PUT",body:JSON.stringify(payload)});message("homepageMessage","Homepage section saved.",true);await loadSections();}
+    catch(e){message("homepageMessage",e.message);}
+  };
+  async function loadSections(){
+    const rows=await request("/admin/homepage/sections");$("sectionList").innerHTML="";
+    rows.forEach(s=>{const el=document.createElement("div");el.className="item";const a=document.createElement("div");const title=document.createElement("strong");title.textContent=s.title||s.section_key;const sub=document.createElement("div");sub.className="muted";sub.textContent=s.section_type+" · "+(s.is_published?"published":"draft");a.append(title,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent="Edit";btn.onclick=()=>{$("sectionKey").value=s.section_key;$("sectionTitle").value=s.title;$("sectionType").value=s.section_type;$("sectionImage").value=s.image_path||"";$("sectionOrder").value=s.sort_order;$("sectionVisible").value=String(s.is_visible);$("sectionPublished").value=String(s.is_published);$("sectionData").value=JSON.stringify(s.section_data,null,2);};el.append(a,btn);$("sectionList").append(el);});
+  }
+})();
+</script>
+</body>
+</html>
