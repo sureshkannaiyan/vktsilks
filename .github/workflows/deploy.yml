@@ -190,6 +190,11 @@ jobs:
           systemctl daemon-reload
           systemctl enable vktsilks-api.service
           systemctl restart vktsilks-api.service
+          sleep 5
+          echo "===== VKT API SERVICE STATUS ====="
+          systemctl --no-pager --full status vktsilks-api.service || true
+          echo "===== VKT API STARTUP JOURNAL ====="
+          journalctl -u vktsilks-api.service --no-pager -n 100 || true
 
           # Add a domain-specific Caddy site without replacing any other configured sites.
           CADDYFILE=/etc/caddy/Caddyfile
@@ -222,8 +227,18 @@ jobs:
           systemctl reload caddy
 
           # Verify local API, then public HTTPS. Roll code back if local health fails.
-          if ! curl --fail --silent --show-error --retry 12 --retry-delay 2 \
-              http://127.0.0.1:8015/healthz; then
+          LOCAL_HEALTH_OK=0
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error http://127.0.0.1:8015/healthz; then
+              LOCAL_HEALTH_OK=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$LOCAL_HEALTH_OK" -ne 1 ]; then
+            echo "===== VKT API SERVICE FAILURE DETAILS ====="
+            systemctl --no-pager --full status vktsilks-api.service || true
+            journalctl -u vktsilks-api.service --no-pager -n 150 || true
             if [ -n "$OLD_RELEASE" ] && [ -d "$OLD_RELEASE" ]; then
               ln -sfn "$OLD_RELEASE" "$APP_ROOT/current.rollback"
               mv -Tf "$APP_ROOT/current.rollback" "$APP_ROOT/current"
