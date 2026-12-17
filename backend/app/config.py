@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
     jwt_secret: str = "local-development-only-change-me-32-bytes"
     access_token_minutes: int = 30
+    cors_origins: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
