@@ -230,10 +230,9 @@ jobs:
                       depth += lines[i].count("{") - lines[i].count("}")
                       i += 1
                   continue
-              # Remove any previous generated tunnel block in full; never string-rewrite its address.
+              # Remove any previous generated tunnel block in full.
               if stripped == "# VKT_CLOUDFLARE_TUNNEL_ORIGIN":
                   i += 1
-                  # Skip the entire generated site block, including nested handle blocks.
                   while i < len(lines) and "{" not in lines[i]:
                       i += 1
                   if i < len(lines):
@@ -242,6 +241,15 @@ jobs:
                       while i < len(lines) and depth > 0:
                           depth += lines[i].count("{") - lines[i].count("}")
                           i += 1
+                  continue
+              # Also remove the unmarked origin block from the previous deployment
+              # (or the manually maintained production Caddyfile).
+              if stripped == "http://:8080 {":
+                  depth = lines[i].count("{") - lines[i].count("}")
+                  i += 1
+                  while i < len(lines) and depth > 0:
+                      depth += lines[i].count("{") - lines[i].count("}")
+                      i += 1
                   continue
               kept.append(lines[i])
               i += 1
