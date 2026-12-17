@@ -225,6 +225,15 @@ jobs:
           fi
           caddy validate --config "$CADDYFILE"
           systemctl reload caddy
+          sleep 3
+          echo "===== CADDY SERVICE ====="
+          systemctl --no-pager --full status caddy || true
+          echo "===== CADDY CERTIFICATE / TLS LOGS ====="
+          journalctl -u caddy --no-pager -n 120 || true
+          echo "===== ORIGIN HTTP CHECK ====="
+          curl -v --max-time 15 -H "Host: $DOMAIN" http://127.0.0.1/healthz || true
+          echo "===== ORIGIN HTTPS CHECK (DIRECT, CERTIFICATE VERIFICATION DISABLED FOR DIAGNOSIS) ====="
+          curl -vk --max-time 15 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" || true
 
           # Verify local API, then public HTTPS. Roll code back if local health fails.
           LOCAL_HEALTH_OK=0
@@ -248,8 +257,12 @@ jobs:
             fi
             exit 1
           fi
-          curl --fail --silent --show-error --retry 12 --retry-delay 5 \
-            "https://$DOMAIN/healthz"
+          if ! curl --fail --silent --show-error --retry 3 --retry-delay 3 \
+              "https://$DOMAIN/healthz"; then
+            echo "Public Cloudflare HTTPS check failed. Origin API and Caddy diagnostics are printed above."
+            echo "Check Cloudflare SSL/TLS mode and origin certificate after confirming direct-origin TLS."
+            exit 1
+          fi
           echo "VKT release $SHA deployed and health-checked."
           REMOTE
 
