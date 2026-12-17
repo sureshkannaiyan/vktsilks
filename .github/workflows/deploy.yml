@@ -37,7 +37,7 @@ jobs:
 
       - name: Configure SSH
         env:
-          DEPLOY_KEY: \${{ secrets.VKT_DEPLOY_SSH_KEY }}
+          DEPLOY_KEY: ${{ secrets.VKT_DEPLOY_SSH_KEY }}
         run: |
           if [ -z "$DEPLOY_KEY" ]; then
             echo "::error::Missing repository secret VKT_DEPLOY_SSH_KEY"
@@ -50,7 +50,7 @@ jobs:
 
       - name: Upload release archive
         env:
-          DEPLOY_SHA: \${{ github.sha }}
+          DEPLOY_SHA: ${{ github.sha }}
         run: |
           scp -i ~/.ssh/vkt_deploy -P 20055 \
             "$RUNNER_TEMP/vkt-release.tar.gz" \
@@ -58,7 +58,7 @@ jobs:
 
       - name: Install release, migrate, configure services and verify
         env:
-          DEPLOY_SHA: \${{ github.sha }}
+          DEPLOY_SHA: ${{ github.sha }}
         run: |
           ssh -i ~/.ssh/vkt_deploy -p 20055 root@148.113.20.48 \
             "bash -s -- '$DEPLOY_SHA'" <<'REMOTE'
@@ -148,7 +148,7 @@ jobs:
 
           # Back up the existing PostgreSQL database before applying the first schema migration.
           runuser -u postgres -- pg_dump -Fc -d vkt_silks \
-            -f "$BACKUPS/vkt_silks-before-$SHA.dump"
+            > "$BACKUPS/vkt_silks-before-$SHA.dump"
           test -s "$BACKUPS/vkt_silks-before-$SHA.dump"
 
           set -a
