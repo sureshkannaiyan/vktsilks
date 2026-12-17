@@ -17,6 +17,7 @@ class Product(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     images: Mapped[list["ProductImage"]] = relationship(back_populates="product", cascade="all, delete-orphan")
+    variants: Mapped[list["ProductVariant"]] = relationship(back_populates="product", cascade="all, delete-orphan")
 
 class ProductImage(Base):
     __tablename__ = "product_images"
@@ -37,6 +38,7 @@ class ProductVariant(Base):
     sku: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
     stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
     additional_price: Mapped[float] = mapped_column(Numeric(12, 2), default=0)
+    product: Mapped[Product] = relationship(back_populates="variants")
 
 class TryOnJob(Base):
     __tablename__ = "tryon_jobs"
