@@ -1,11 +1,15 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .api import catalog, tryon, campaigns, storefront, auth, admin
 # Register platform models with SQLAlchemy metadata for future Alembic migrations.
 from . import models, models_platform  # noqa: F401
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
+Path(settings.public_media_root).mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=settings.public_media_root), name="public-media")
 if settings.app_env == "production":
     if len(settings.jwt_secret) < 32 or "replace-with" in settings.jwt_secret or settings.jwt_secret == "local-development-only-change-me-32-bytes":
         raise RuntimeError("Set a strong, non-placeholder JWT_SECRET before starting in production.")
