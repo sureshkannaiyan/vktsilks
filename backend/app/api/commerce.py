@@ -1,0 +1,332 @@
+from datetime import datetime
+from decimal import Decimal
+import secrets
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from ..db import get_db
+from ..models import Product, ProductVariant
+from ..models_platform import (
+    Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
+    Order, OrderItem, Payment, User,
+)
+from ..security import get_current_user
+from ..services.pricing import quote_product_prices
+
+router = APIRouter(tags=["customer-commerce"])
+CENT = Decimal("0.01")
+
+
+def _customer(db: Session, user: User) -> Customer:
+    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Customer profile not found")
+    return customer
+
+
+def _cart(db: Session, customer: Customer) -> Cart:
+    cart = db.scalar(select(Cart).where(Cart.customer_id == customer.id))
+    if cart is None:
+        cart = Cart(customer_id=customer.id)
+        db.add(cart)
+        db.flush()
+    return cart
+
+
+class AddressIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=180)
+    phone: str = Field(min_length=7, max_length=30)
+    address_line1: str = Field(min_length=3, max_length=250)
+    address_line2: str = Field(default="", max_length=250)
+    city: str = Field(min_length=2, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    postal_code: str = Field(min_length=4, max_length=20)
+    country: str = Field(default="India", max_length=80)
+    is_default: bool = False
+
+
+class CartItemIn(BaseModel):
+    product_id: int
+    variant_id: int | None = None
+    quantity: int = Field(default=1, ge=1, le=50)
+
+
+class QuantityIn(BaseModel):
+    quantity: int = Field(ge=1, le=50)
+
+
+class CheckoutIn(BaseModel):
+    address_id: int
+    customer_notes: str = Field(default="", max_length=1000)
+
+
+def _address_dict(address: CustomerAddress) -> dict:
+    return {
+        "id": address.id, "full_name": address.full_name, "phone": address.phone,
+        "address_line1": address.address_line1, "address_line2": address.address_line2,
+        "city": address.city, "state": address.state, "postal_code": address.postal_code,
+        "country": address.country, "is_default": address.is_default,
+    }
+
+
+@router.get("/api/v1/account/addresses")
+def list_addresses(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    rows = db.scalars(select(CustomerAddress).where(
+        CustomerAddress.customer_id == customer.id
+    ).order_by(CustomerAddress.is_default.desc(), CustomerAddress.id.desc())).all()
+    return [_address_dict(row) for row in rows]
+
+
+@router.post("/api/v1/account/addresses", status_code=201)
+def add_address(payload: AddressIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    if payload.is_default:
+        db.query(CustomerAddress).filter(CustomerAddress.customer_id == customer.id).update({"is_default": False})
+    address = CustomerAddress(customer_id=customer.id, **payload.model_dump())
+    db.add(address)
+    db.commit()
+    db.refresh(address)
+    return _address_dict(address)
+
+
+@router.put("/api/v1/account/addresses/{address_id}")
+def update_address(address_id: int, payload: AddressIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    address = db.scalar(select(CustomerAddress).where(
+        CustomerAddress.id == address_id, CustomerAddress.customer_id == customer.id
+    ))
+    if address is None:
+        raise HTTPException(status_code=404, detail="Address not found")
+    if payload.is_default:
+        db.query(CustomerAddress).filter(CustomerAddress.customer_id == customer.id).update({"is_default": False})
+    for key, value in payload.model_dump().items():
+        setattr(address, key, value)
+    db.commit()
+    db.refresh(address)
+    return _address_dict(address)
+
+
+@router.delete("/api/v1/account/addresses/{address_id}", status_code=204)
+def delete_address(address_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    address = db.scalar(select(CustomerAddress).where(
+        CustomerAddress.id == address_id, CustomerAddress.customer_id == customer.id
+    ))
+    if address is None:
+        raise HTTPException(status_code=404, detail="Address not found")
+    db.delete(address)
+    db.commit()
+    return None
+
+
+@router.get("/api/v1/cart")
+def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    cart = _cart(db, customer)
+    rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
+    products = [db.get(Product, row.product_id) for row in rows]
+    if any(product is None or not product.is_active for product in products):
+        raise HTTPException(status_code=409, detail="Your cart contains a product that is no longer available.")
+    quotes = quote_product_prices(db, products)
+    items = []
+    subtotal = Decimal("0.00")
+    discounts = Decimal("0.00")
+    total = Decimal("0.00")
+    for row, product in zip(rows, products):
+        variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
+        if row.variant_id and (variant is None or variant.product_id != product.id):
+            raise HTTPException(status_code=409, detail="A selected product variant is no longer available.")
+        extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
+        quote = quotes[product.id]
+        base_unit = quote.base_price + extra
+        final_unit = quote.final_price + extra
+        line_base = base_unit * row.quantity
+        line_discount = quote.discount_amount * row.quantity
+        line_total = final_unit * row.quantity
+        subtotal += line_base
+        discounts += line_discount
+        total += line_total
+        items.append({
+            "id": row.id, "product_id": product.id, "name": product.name,
+            "sku": product.sku, "image": next((i.image_path for i in product.images if i.is_primary), None) if hasattr(product, "images") else None,
+            "variant_id": variant.id if variant else None,
+            "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
+            "quantity": row.quantity, "unit_price": base_unit,
+            "campaign_discount": quote.discount_amount, "final_unit_price": final_unit,
+            "line_total": line_total, "campaign_name": quote.campaign_name,
+        })
+    return {"items": items, "subtotal": subtotal, "discount_total": discounts, "grand_total": total}
+
+
+@router.post("/api/v1/cart/items", status_code=201)
+def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    product = db.get(Product, payload.product_id)
+    if product is None or not product.is_active:
+        raise HTTPException(status_code=404, detail="Product not found or unavailable")
+    variant = db.get(ProductVariant, payload.variant_id) if payload.variant_id else None
+    if payload.variant_id and (variant is None or variant.product_id != product.id):
+        raise HTTPException(status_code=422, detail="Selected variant does not belong to this product.")
+    available = variant.stock_quantity if variant else product.stock_quantity
+    if available < payload.quantity:
+        raise HTTPException(status_code=409, detail="Requested quantity is not available in stock.")
+    cart = _cart(db, customer)
+    stmt = select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product.id)
+    stmt = stmt.where(CartItem.variant_id == variant.id) if variant else stmt.where(CartItem.variant_id.is_(None))
+    item = db.scalar(stmt)
+    if item:
+        if available < item.quantity + payload.quantity:
+            raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
+        item.quantity += payload.quantity
+    else:
+        item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, quantity=payload.quantity)
+        db.add(item)
+    db.commit()
+    return {"id": item.id, "quantity": item.quantity}
+
+
+@router.patch("/api/v1/cart/items/{item_id}")
+def update_cart_item(item_id: int, payload: QuantityIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    cart = _cart(db, customer)
+    item = db.scalar(select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart.id))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Cart item not found")
+    stock = db.get(ProductVariant, item.variant_id).stock_quantity if item.variant_id else db.get(Product, item.product_id).stock_quantity
+    if payload.quantity > stock:
+        raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
+    item.quantity = payload.quantity
+    db.commit()
+    return {"id": item.id, "quantity": item.quantity}
+
+
+@router.delete("/api/v1/cart/items/{item_id}", status_code=204)
+def remove_cart_item(item_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    cart = _cart(db, customer)
+    item = db.scalar(select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart.id))
+    if item is None:
+        raise HTTPException(status_code=404, detail="Cart item not found")
+    db.delete(item)
+    db.commit()
+    return None
+
+
+@router.post("/api/v1/checkout/cod", status_code=201)
+def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    address = db.scalar(select(CustomerAddress).where(
+        CustomerAddress.id == payload.address_id, CustomerAddress.customer_id == customer.id
+    ))
+    if address is None:
+        raise HTTPException(status_code=404, detail="Shipping address not found")
+    cart = _cart(db, customer)
+    rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
+    if not rows:
+        raise HTTPException(status_code=422, detail="Your cart is empty.")
+    products = [db.get(Product, row.product_id) for row in rows]
+    if any(product is None or not product.is_active for product in products):
+        raise HTTPException(status_code=409, detail="One or more cart products are unavailable.")
+    quotes = quote_product_prices(db, products)
+    order_items = []
+    subtotal = Decimal("0.00")
+    discount_total = Decimal("0.00")
+    grand_total = Decimal("0.00")
+    for row, product in zip(rows, products):
+        variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
+        if row.variant_id and (variant is None or variant.product_id != product.id):
+            raise HTTPException(status_code=409, detail="A selected variant is no longer available.")
+        available = variant.stock_quantity if variant else product.stock_quantity
+        if available < row.quantity:
+            raise HTTPException(status_code=409, detail=f"Insufficient stock for {product.name}.")
+        extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
+        quote = quotes[product.id]
+        unit_base = quote.base_price + extra
+        unit_final = quote.final_price + extra
+        discount = quote.discount_amount * row.quantity
+        line_total = unit_final * row.quantity
+        subtotal += unit_base * row.quantity
+        discount_total += discount
+        grand_total += line_total
+        order_items.append({
+            "row": row, "product": product, "variant": variant,
+            "unit_base": unit_base, "discount": quote.discount_amount,
+            "line_total": line_total, "campaign_id": quote.campaign_id,
+        })
+
+    shipping = Decimal("0.00")
+    order = Order(
+        order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
+        customer_id=customer.id,
+        shipping_address_snapshot=_address_dict(address),
+        status="placed", payment_method="cod", payment_status="pending",
+        subtotal=subtotal, discount_total=discount_total,
+        shipping_fee=shipping, grand_total=grand_total,
+        customer_notes=payload.customer_notes,
+    )
+    db.add(order)
+    db.flush()
+    for data in order_items:
+        row, product, variant = data["row"], data["product"], data["variant"]
+        variant_snapshot = f"{variant.variant_type}: {variant.variant_value}" if variant else ""
+        db.add(OrderItem(
+            order_id=order.id, product_id=product.id,
+            variant_id=variant.id if variant else None,
+            product_name_snapshot=product.name, sku_snapshot=product.sku,
+            variant_snapshot=variant_snapshot, quantity=row.quantity,
+            unit_price=data["unit_base"], campaign_id=data["campaign_id"],
+            discount_amount=data["discount"], line_total=data["line_total"],
+        ))
+        if variant:
+            variant.stock_quantity -= row.quantity
+        else:
+            product.stock_quantity -= row.quantity
+        db.delete(row)
+    db.add(Payment(
+        order_id=order.id, gateway="cod", amount=grand_total,
+        currency="INR", status="pending", signature_verified=False,
+    ))
+    db.add(CustomerActivity(
+        customer_id=customer.id, activity_type="order_placed",
+        reference_type="order", reference_id=order.id,
+        details={"order_number": order.order_number, "grand_total": str(grand_total)},
+    ))
+    db.commit()
+    return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
+            "payment_method": "cod", "payment_status": order.payment_status,
+            "subtotal": subtotal, "discount_total": discount_total, "grand_total": grand_total}
+
+
+@router.get("/api/v1/orders")
+def list_customer_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    rows = db.scalars(select(Order).where(Order.customer_id == customer.id).order_by(Order.created_at.desc())).all()
+    return [{
+        "id": order.id, "order_number": order.order_number, "status": order.status,
+        "payment_method": order.payment_method, "payment_status": order.payment_status,
+        "grand_total": order.grand_total, "created_at": order.created_at,
+    } for order in rows]
+
+
+@router.get("/api/v1/orders/{order_id}")
+def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    order = db.scalar(select(Order).where(Order.id == order_id, Order.customer_id == customer.id))
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    return {
+        "id": order.id, "order_number": order.order_number, "status": order.status,
+        "payment_method": order.payment_method, "payment_status": order.payment_status,
+        "shipping_address": order.shipping_address_snapshot, "subtotal": order.subtotal,
+        "discount_total": order.discount_total, "shipping_fee": order.shipping_fee,
+        "grand_total": order.grand_total, "created_at": order.created_at,
+        "items": [{
+            "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
+            "variant": item.variant_snapshot, "quantity": item.quantity,
+            "unit_price": item.unit_price, "discount_amount": item.discount_amount,
+            "line_total": item.line_total,
+        } for item in items],
+    }
