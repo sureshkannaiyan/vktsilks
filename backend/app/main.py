@@ -6,8 +6,11 @@ from .api import catalog, tryon, campaigns, storefront, auth, admin
 from . import models, models_platform  # noqa: F401
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
-if settings.app_env == "production" and settings.jwt_secret == "local-development-only-change-me-32-bytes":
-    raise RuntimeError("Set a strong JWT_SECRET before starting in production.")
+if settings.app_env == "production":
+    if len(settings.jwt_secret) < 32 or "replace-with" in settings.jwt_secret or settings.jwt_secret == "local-development-only-change-me-32-bytes":
+        raise RuntimeError("Set a strong, non-placeholder JWT_SECRET before starting in production.")
+    if not settings.cors_origins.strip():
+        raise RuntimeError("Set exact CORS_ORIGINS before starting in production.")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
