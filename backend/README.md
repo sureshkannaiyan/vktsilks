@@ -1,26 +1,43 @@
-# VKT Silks & Sarees API
+# VKT Silks & Sarees platform API
 
-Initial FastAPI foundation for the ecommerce catalogue and Virtual Try-On workflow.
+FastAPI backend foundation for the VKT-only ecommerce, campaign, CRM and configurable storefront platform. The architecture is prepared for future separate client deployments; multi-tenancy is not part of the current implementation.
 
 ## Local setup
 
-1. Create a virtual environment and install `requirements.txt`.
-2. Copy `.env.example` to `.env` and configure PostgreSQL.
-3. Run from the `backend` directory:
+1. Create a Python virtual environment.
+2. Install dependencies: `pip install -r requirements.txt`.
+3. Copy `.env.example` to `.env`; configure PostgreSQL, Redis, a strong `JWT_SECRET`, and exact `CORS_ORIGINS`.
+4. From the `backend` directory, run migrations and start the API:
 
 ```bash
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-## Current API
+## First Super Admin
+
+After applying migrations, set `SUPERADMIN_NAME`, `SUPERADMIN_EMAIL`, and `SUPERADMIN_PASSWORD` in the environment, then run once from `backend`:
+
+```bash
+python scripts/create_superadmin.py
+```
+
+The bootstrap utility refuses to create another Super Admin if one already exists. Use a unique strong password and remove the bootstrap credentials from the environment after use.
+
+## API foundation
 
 - `GET /healthz`
-- `GET /api/v1/products`
-- `GET /api/v1/products/{slug}`
+- `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
+- `GET /api/v1/products`, `GET /api/v1/products/{slug}` (includes campaign-adjusted display price)
+- `GET /api/v1/campaigns/active`, `GET /api/v1/campaigns/products/{id}/price`
+- `GET /api/v1/storefront/settings`, `GET /api/v1/storefront/homepage`
+- Protected `/api/v1/admin/campaigns` create/list/status operations
+- Protected `/api/v1/admin/site-settings` and `/api/v1/admin/homepage/sections` Super Admin operations
+- Protected `/api/v1/admin/crm/customers`, `/leads`, and `/follow-ups` operations
 - `GET /api/v1/virtual-tryon/providers`
 
-The Try-On job creation endpoint intentionally returns 501 until a provider is selected and secure image upload, consent, queueing, retention and result delivery are implemented. No provider API is called by this scaffold.
+Campaigns are created as drafts. Activation is a separate protected action. Only one eligible campaign is applied to a product: lowest numeric priority wins, then lowest campaign ID. The catalogue's base price is not mutated. Checkout must recalculate and validate the same campaign price server-side before an order is created.
 
-## Production requirements still outstanding
+## Current limitations
 
-Authentication and role-based authorization, Alembic migrations, product/admin CRUD, secure media processing, cart and checkout, Razorpay verification/webhooks, COD order flow, inventory reservation, customer privacy controls, Try-On provider integration and automated tests.
+This is an incremental backend foundation, not a production-ready ecommerce platform. The supplied VKT homepage and image assets are not yet imported. There is no complete storefront/admin frontend, product CRUD, customer registration, cart, checkout, payment integration, order management, secure media upload, or automated test suite yet. The Virtual Try-On job endpoint intentionally remains disabled until provider selection, credentials, secure upload, consent, queueing, retention and result delivery are implemented. No third-party image generation API is called.
