@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     tryon_api_key: str = ""
     tryon_api_base_url: str = ""
     max_upload_mb: int = 10
+    jwt_secret: str = "local-development-only-change-me-32-bytes"
+    access_token_minutes: int = 30
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
