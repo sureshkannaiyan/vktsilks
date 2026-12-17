@@ -1,0 +1,19 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from .config import settings
+from .api import catalog, tryon
+
+app = FastAPI(title=settings.app_name, version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[],  # Set explicit production storefront origins before deployment.
+    allow_credentials=True,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.include_router(catalog.router, prefix=settings.api_prefix)
+app.include_router(tryon.router, prefix=settings.api_prefix)
+
+@app.get("/healthz", tags=["system"])
+def healthz():
+    return {"status": "ok", "service": settings.app_name}
