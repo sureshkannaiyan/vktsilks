@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
-from .api import catalog, tryon
+from .api import catalog, tryon, campaigns, storefront
 # Register platform models with SQLAlchemy metadata for future Alembic migrations.
 from . import models, models_platform  # noqa: F401
 
@@ -15,6 +15,8 @@ app.add_middleware(
 )
 app.include_router(catalog.router, prefix=settings.api_prefix)
 app.include_router(tryon.router, prefix=settings.api_prefix)
+app.include_router(campaigns.router, prefix=settings.api_prefix)
+app.include_router(storefront.router, prefix=settings.api_prefix)
 
 @app.get("/healthz", tags=["system"])
 def healthz():
