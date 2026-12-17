@@ -22,6 +22,7 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/orders",
         "/api/v1/account/addresses",
         "/api/v1/admin/orders",
+        "/api/v1/admin/dashboard/summary",
         "/api/v1/admin/products",
         "/api/v1/admin/media/products",
         "/api/v1/admin/media/brand",
