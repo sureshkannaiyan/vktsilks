@@ -228,10 +228,11 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     if address is None:
         raise HTTPException(status_code=404, detail="Shipping address not found")
     cart = _cart(db, customer)
-    rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
+    cart = db.scalar(select(Cart).where(Cart.id == cart.id).with_for_update()) or cart
+    rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()).all()
     if not rows:
         raise HTTPException(status_code=422, detail="Your cart is empty.")
-    products = [db.get(Product, row.product_id) for row in rows]
+    products = [db.scalar(select(Product).where(Product.id == row.product_id).with_for_update()) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="One or more cart products are unavailable.")
     quotes = quote_product_prices(db, products)
@@ -240,7 +241,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     discount_total = Decimal("0.00")
     grand_total = Decimal("0.00")
     for row, product in zip(rows, products):
-        variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
+        variant = db.scalar(select(ProductVariant).where(ProductVariant.id == row.variant_id).with_for_update()) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
             raise HTTPException(status_code=409, detail="A selected variant is no longer available.")
         available = variant.stock_quantity if variant else product.stock_quantity
