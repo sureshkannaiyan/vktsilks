@@ -267,3 +267,126 @@ def create_crm_follow_up(
     _audit(db, actor, "crm.follow_up_created", "follow_up", str(follow_up.id))
     db.commit()
     return {"id": follow_up.id, "status": follow_up.status, "due_at": follow_up.due_at}
+
+
+
+class LeadStageIn(BaseModel):
+    stage: Literal["new", "contacted", "interested", "converted", "lost"]
+    outcome_notes: str | None = None
+
+
+class FollowUpStatusIn(BaseModel):
+    status: Literal["pending", "completed", "cancelled"]
+
+
+@router.get("/campaigns")
+def admin_list_campaigns(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    rows = db.scalars(select(Campaign).order_by(Campaign.created_at.desc())).all()
+    return [{
+        "id": c.id, "name": c.name, "description": c.description,
+        "discount_type": c.discount_type, "discount_value": c.discount_value,
+        "starts_at": c.starts_at, "ends_at": c.ends_at, "priority": c.priority,
+        "status": c.status, "apply_to_all": c.apply_to_all,
+    } for c in rows]
+
+
+@router.get("/homepage/sections")
+def admin_list_homepage_sections(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    rows = db.scalars(select(HomepageSection).order_by(HomepageSection.sort_order, HomepageSection.id)).all()
+    return [{
+        "section_key": s.section_key, "title": s.title, "section_type": s.section_type,
+        "section_data": s.section_data, "image_path": s.image_path,
+        "sort_order": s.sort_order, "is_visible": s.is_visible, "is_published": s.is_published,
+    } for s in rows]
+
+
+@router.get("/site-settings")
+def admin_list_site_settings(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    rows = db.scalars(select(SiteSetting).order_by(SiteSetting.key)).all()
+    return {row.key: row.value for row in rows}
+
+
+@router.get("/crm/leads")
+def list_crm_leads(
+    stage: str | None = None,
+    assigned_to: int | None = None,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    stmt = select(CRMLead).order_by(CRMLead.created_at.desc()).limit(min(max(limit, 1), 100))
+    if stage:
+        stmt = stmt.where(CRMLead.stage == stage)
+    if assigned_to:
+        stmt = stmt.where(CRMLead.assigned_to == assigned_to)
+    return [{
+        "id": lead.id, "customer_id": lead.customer_id, "title": lead.title,
+        "enquiry_channel": lead.enquiry_channel, "stage": lead.stage,
+        "assigned_to": lead.assigned_to, "expected_value": lead.expected_value,
+        "outcome_notes": lead.outcome_notes, "created_at": lead.created_at,
+    } for lead in db.scalars(stmt).all()]
+
+
+@router.patch("/crm/leads/{lead_id}/stage")
+def update_crm_lead_stage(
+    lead_id: int,
+    payload: LeadStageIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    lead = db.get(CRMLead, lead_id)
+    if lead is None:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    previous = lead.stage
+    lead.stage = payload.stage
+    if payload.outcome_notes is not None:
+        lead.outcome_notes = payload.outcome_notes
+    _audit(db, actor, "crm.lead_stage_changed", "lead", str(lead.id), {"from": previous, "to": lead.stage})
+    db.commit()
+    return {"id": lead.id, "stage": lead.stage}
+
+
+@router.get("/crm/follow-ups")
+def list_crm_follow_ups(
+    status: str | None = None,
+    assigned_to: int | None = None,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    stmt = select(CRMFollowUp).order_by(CRMFollowUp.due_at.asc()).limit(min(max(limit, 1), 100))
+    if status:
+        stmt = stmt.where(CRMFollowUp.status == status)
+    if assigned_to:
+        stmt = stmt.where(CRMFollowUp.assigned_to == assigned_to)
+    return [{
+        "id": item.id, "lead_id": item.lead_id, "customer_id": item.customer_id,
+        "assigned_to": item.assigned_to, "due_at": item.due_at, "status": item.status,
+        "notes": item.notes, "completed_at": item.completed_at,
+    } for item in db.scalars(stmt).all()]
+
+
+@router.patch("/crm/follow-ups/{follow_up_id}/status")
+def update_crm_follow_up_status(
+    follow_up_id: int,
+    payload: FollowUpStatusIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    item = db.get(CRMFollowUp, follow_up_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Follow-up not found")
+    item.status = payload.status
+    item.completed_at = datetime.now(timezone.utc) if payload.status == "completed" else None
+    _audit(db, actor, "crm.follow_up_status_changed", "follow_up", str(item.id), {"status": item.status})
+    db.commit()
+    return {"id": item.id, "status": item.status}
