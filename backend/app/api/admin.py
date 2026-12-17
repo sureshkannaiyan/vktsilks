@@ -629,9 +629,10 @@ def _validate_product_payload(payload: ProductManageIn):
         raise HTTPException(status_code=422, detail="Product images must use a managed /media/ path.")
 
 
-def _replace_product_children(product: Product, payload: ProductManageIn):
+def _replace_product_children(db: Session, product: Product, payload: ProductManageIn):
     product.images.clear()
     product.variants.clear()
+    db.flush()
     for image in payload.images:
         product.images.append(ProductImage(**image.model_dump()))
     for variant in payload.variants:
@@ -677,12 +678,12 @@ def create_product(
     db.add(product)
     try:
         db.flush()
-        _replace_product_children(product, payload)
+        _replace_product_children(db, product, payload)
         _audit(db, actor, "product.created", "product", str(product.id), {"sku": product.sku})
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Product SKU, slug, or variant SKU already exists.")
+        raise HTTPException(status_code=409, detail="Product SKU/slug/variant SKU conflict, or a variant is still referenced by a cart or order.")
     return {"id": product.id, "sku": product.sku, "slug": product.slug, "is_active": product.is_active}
 
 
