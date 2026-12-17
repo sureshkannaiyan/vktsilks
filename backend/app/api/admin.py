@@ -710,7 +710,7 @@ def set_product_status(
     product_id: int,
     payload: ProductStatusIn,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin", "admin")),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     product = db.get(Product, product_id)
     if product is None:
