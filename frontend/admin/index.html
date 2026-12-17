@@ -43,6 +43,7 @@
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="branding">Website Branding</button>
         <button data-tab="homepage">Homepage Content</button>
+        <button data-tab="users" id="usersTab">Staff & Users</button>
       </nav>
 
       <section id="campaigns" class="section active">
@@ -111,6 +112,19 @@
         </div>
       </section>
 
+      <section id="users" class="section">
+        <div class="grid">
+          <div class="panel"><h2>Create Admin / Staff account</h2>
+            <label>Full name</label><input id="newUserName">
+            <label>Email</label><input id="newUserEmail" type="email">
+            <label>Temporary password (minimum 12 characters)</label><input id="newUserPassword" type="password">
+            <label>Role</label><select id="newUserRole"><option value="staff">Staff</option><option value="admin">Admin</option></select>
+            <button id="createUserBtn" style="margin-top:14px">Create account</button><p id="userMessage" class="muted"></p>
+          </div>
+          <div class="panel"><h2>Accounts</h2><button class="secondary" id="refreshUsers">Refresh accounts</button><div id="userList" class="list"></div></div>
+        </div>
+      </section>
+
       <section id="homepage" class="section">
         <div class="panel">
           <h2>Homepage section editor</h2><p class="hint">Save a section as draft first. Publish it when reviewed. section_data must be valid JSON and should follow the component type used by the storefront.</p>
@@ -155,7 +169,10 @@
       $("userLabel").textContent=user.full_name+" · "+user.role;
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
       await Promise.all([loadCampaigns(),loadCustomers(),loadLeads(),loadFollowups()]);
-      if(user.role==="super_admin") await Promise.all([loadSettings(),loadSections()]);
+      if(user.role==="super_admin") {
+        $("usersTab").classList.remove("hidden");
+        await Promise.all([loadSettings(),loadSections(),loadUsers()]);
+      } else $("usersTab").classList.add("hidden");
     } catch(e){message("loginMessage",e.message);}
   };
   $("logoutBtn").onclick=()=>{token="";user=null;$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";};
@@ -215,6 +232,15 @@
   }
   $("refreshLeads").onclick=()=>loadLeads().catch(e=>message("leadMessage",e.message));
   $("refreshFollowups").onclick=()=>loadFollowups().catch(e=>message("followMessage",e.message));
+  $("createUserBtn").onclick=async()=>{
+    try{const data=await request("/admin/users",{method:"POST",body:JSON.stringify({full_name:$("newUserName").value,email:$("newUserEmail").value,password:$("newUserPassword").value,role:$("newUserRole").value})});message("userMessage","Account created #"+data.id,true);$("newUserPassword").value="";await loadUsers();}
+    catch(e){message("userMessage",e.message);}
+  };
+  async function loadUsers(){
+    const rows=await request("/admin/users");$("userList").innerHTML="";
+    rows.forEach(u=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=u.full_name;const sub=document.createElement("div");sub.className="muted";sub.textContent=u.email+" · "+u.role;info.append(strong,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent=u.is_active?"Deactivate":"Activate";btn.disabled=u.id===user.id;btn.onclick=async()=>{try{await request("/admin/users/"+u.id+"/active",{method:"PATCH",body:JSON.stringify({is_active:!u.is_active})});await loadUsers();}catch(e){alert(e.message)}};el.append(info,btn);$("userList").append(el);});
+  }
+  $("refreshUsers").onclick=()=>loadUsers().catch(e=>message("userMessage",e.message));
   $("saveSettingBtn").onclick=async()=>{
     try{const key=$("settingKey").value,raw=$("settingValue").value;let value=raw;if(key==="social_links"){value=JSON.parse(raw);}await request("/admin/site-settings/"+key,{method:"PUT",body:JSON.stringify({value})});message("brandingMessage","Setting saved.",true);await loadSettings();}
     catch(e){message("brandingMessage",e.message);}
