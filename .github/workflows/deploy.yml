@@ -81,13 +81,22 @@ jobs:
           chmod 600 "$SHARED/.env"
 
           OLD_RELEASE="$(readlink -f "$APP_ROOT/current" 2>/dev/null || true)"
-          if [ -e "$RELEASE" ]; then
-            echo "Release already exists: $RELEASE"
-            exit 1
+          if [ -d "$RELEASE" ]; then
+            if [ "$OLD_RELEASE" = "$RELEASE" ]; then
+              echo "Reusing already activated release: $RELEASE"
+              rm -f "$ARCHIVE"
+            else
+              echo "Removing incomplete, inactive release before retry: $RELEASE"
+              rm -rf "$RELEASE"
+              mkdir -p "$RELEASE"
+              tar -xzf "$ARCHIVE" -C "$RELEASE"
+              rm -f "$ARCHIVE"
+            fi
+          else
+            mkdir -p "$RELEASE"
+            tar -xzf "$ARCHIVE" -C "$RELEASE"
+            rm -f "$ARCHIVE"
           fi
-          mkdir -p "$RELEASE"
-          tar -xzf "$ARCHIVE" -C "$RELEASE"
-          rm -f "$ARCHIVE"
 
           # Preserve secrets and database URL; only set known production paths/origins.
           python3 - "$SHARED/.env" "$DOMAIN" <<'PY'
