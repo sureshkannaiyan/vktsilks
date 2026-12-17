@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Product
 from ..models_platform import (
-    AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer,
+    AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User,
 )
 from ..security import require_roles
@@ -511,3 +511,66 @@ async def upload_brand_media(
         "height": image.height,
         "size_bytes": destination.stat().st_size,
     }
+
+
+class CustomerActivityIn(BaseModel):
+    activity_type: Literal["note", "call", "visit", "enquiry", "email", "whatsapp", "try_on"] = "note"
+    details: dict = Field(default_factory=dict)
+
+
+@router.get("/crm/customers/{customer_id}")
+def get_crm_customer_360(
+    customer_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    leads = db.scalars(select(CRMLead).where(CRMLead.customer_id == customer_id).order_by(CRMLead.created_at.desc())).all()
+    follow_ups = db.scalars(select(CRMFollowUp).where(CRMFollowUp.customer_id == customer_id).order_by(CRMFollowUp.due_at.desc()).limit(50)).all()
+    activities = db.scalars(select(CustomerActivity).where(
+        CustomerActivity.customer_id == customer_id
+    ).order_by(CustomerActivity.occurred_at.desc()).limit(100)).all()
+    return {
+        "customer": {
+            "id": customer.id, "full_name": customer.full_name, "email": customer.email,
+            "phone": customer.phone, "source": customer.source,
+            "lifecycle_status": customer.lifecycle_status,
+            "communication_consent": customer.communication_consent,
+            "notes": customer.notes, "created_at": customer.created_at,
+        },
+        "leads": [{
+            "id": lead.id, "title": lead.title, "stage": lead.stage,
+            "channel": lead.enquiry_channel, "assigned_to": lead.assigned_to,
+            "created_at": lead.created_at,
+        } for lead in leads],
+        "follow_ups": [{
+            "id": item.id, "due_at": item.due_at, "status": item.status,
+            "assigned_to": item.assigned_to, "notes": item.notes,
+        } for item in follow_ups],
+        "activities": [{
+            "id": item.id, "activity_type": item.activity_type,
+            "details": item.details, "occurred_at": item.occurred_at,
+        } for item in activities],
+    }
+
+
+@router.post("/crm/customers/{customer_id}/activities", status_code=201)
+def add_customer_activity(
+    customer_id: int,
+    payload: CustomerActivityIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if db.get(Customer, customer_id) is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    activity = CustomerActivity(
+        customer_id=customer_id, activity_type=payload.activity_type,
+        details=payload.details,
+    )
+    db.add(activity)
+    db.flush()
+    _audit(db, actor, "crm.customer_activity_added", "customer", str(customer_id), {"activity_type": payload.activity_type})
+    db.commit()
+    return {"id": activity.id, "customer_id": customer_id, "activity_type": activity.activity_type}
