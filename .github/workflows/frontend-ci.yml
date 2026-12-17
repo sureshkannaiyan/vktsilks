@@ -57,8 +57,8 @@ jobs:
           html = Path("frontend/storefront/index.html").read_text(encoding="utf-8")
           required = [
               "/storefront/settings", "/storefront/homepage", "/products?",
-              "/auth/login", "/auth/register", "/cart", "/wishlist",
-              "/checkout/cod", "campaign_price",
+              "/auth/", "/cart", "/wishlist", "/checkout/cod",
+              "campaign_price", "mode===\"login\"", "mode===\"register\"",
           ]
           missing = [item for item in required if item not in html]
           if missing:
