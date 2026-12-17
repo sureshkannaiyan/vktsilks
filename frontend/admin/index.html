@@ -40,6 +40,7 @@
       <nav class="nav">
         <button class="active" data-tab="campaigns">Campaigns</button>
         <button data-tab="products">Products & Stock</button>
+        <button data-tab="orders">Orders</button>
         <button data-tab="customers">CRM Customers</button>
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="branding">Website Branding</button>
@@ -82,6 +83,10 @@
           </div>
           <div class="panel"><h2>Product catalogue</h2><div class="row"><input id="productSearch" placeholder="Search product name or SKU"><button id="searchProducts" class="secondary">Search</button></div><div id="productList" class="list"></div></div>
         </div>
+      </section>
+
+      <section id="orders" class="section">
+        <div class="panel"><h2>Order management</h2><div class="row"><select id="orderStatusFilter"><option value="">All statuses</option><option>placed</option><option>confirmed</option><option>processing</option><option>shipped</option><option>delivered</option><option>cancelled</option></select><button id="refreshOrders" class="secondary">Refresh orders</button></div><div id="orderList" class="list"></div><pre id="orderDetails" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select an order to view details.</pre></div>
       </section>
 
       <section id="customers" class="section">
@@ -190,7 +195,7 @@
       $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
       $("userLabel").textContent=user.full_name+" · "+user.role;
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
-      await Promise.all([loadCampaigns(),loadProducts(),loadCustomers(),loadLeads(),loadFollowups()]);
+      await Promise.all([loadCampaigns(),loadProducts(),loadOrders(),loadCustomers(),loadLeads(),loadFollowups()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
         await Promise.all([loadSettings(),loadSections(),loadUsers()]);
@@ -250,6 +255,12 @@
     rows.forEach(p=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=p.name;const sub=document.createElement("div");sub.className="muted";sub.textContent=p.sku+" · ₹"+p.price+" · Stock "+p.stock_quantity;info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const edit=document.createElement("button");edit.className="secondary";edit.textContent="Edit";edit.onclick=()=>{$("productId").value=p.id;$("productSku").value=p.sku;$("productSlug").value=p.slug;$("productName").value=p.name;$("productCategory").value=p.category;$("productDescription").value=p.description;$("productPrice").value=p.price;$("productSalePrice").value=p.sale_price??"";$("productStock").value=p.stock_quantity;$("productImages").value=p.images.map(i=>i.image_path).join("\n");$("productVariants").value=JSON.stringify(p.variants.map(v=>({variant_type:v.variant_type,variant_value:v.variant_value,sku:v.sku,stock_quantity:v.stock_quantity,additional_price:v.additional_price})),null,2);$("productActive").value=String(p.is_active);$("productFormTitle").textContent="Edit product #"+p.id;};const status=document.createElement("button");status.className="secondary";status.textContent=p.is_active?"Unpublish":"Publish";status.onclick=async()=>{try{await request("/admin/products/"+p.id+"/status",{method:"PATCH",body:JSON.stringify({is_active:!p.is_active})});await loadProducts();}catch(e){alert(e.message)}};actions.append(edit,status);el.append(info,actions);$("productList").append(el);});
   }
   $("searchProducts").onclick=()=>loadProducts($("productSearch").value).catch(e=>message("productMessage",e.message));
+  async function loadOrders(){
+    const status=$("orderStatusFilter").value;const rows=await request("/admin/orders?limit=200"+(status?"&status="+encodeURIComponent(status):""));$("orderList").innerHTML="";
+    rows.forEach(o=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=o.order_number;const sub=document.createElement("div");sub.className="muted";sub.textContent="₹"+o.grand_total+" · "+o.status+" · "+o.payment_status;info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const detail=document.createElement("button");detail.className="secondary";detail.textContent="Details";detail.onclick=async()=>{try{const d=await request("/admin/orders/"+o.id);$("orderDetails").textContent=JSON.stringify(d,null,2);}catch(e){alert(e.message)}};actions.append(detail);if(!["delivered","cancelled"].includes(o.status)){const next={placed:["confirmed","cancelled"],confirmed:["processing","cancelled"],processing:["shipped","cancelled"],shipped:["delivered"]}[o.status]||[];if(next.length){const select=document.createElement("select");next.forEach(s=>{const option=document.createElement("option");option.value=s;option.textContent=s;select.append(option)});const update=document.createElement("button");update.textContent="Update";update.onclick=async()=>{try{await request("/admin/orders/"+o.id+"/status",{method:"PATCH",body:JSON.stringify({status:select.value})});await loadOrders();}catch(e){alert(e.message)}};actions.append(select,update);}}el.append(info,actions);$("orderList").append(el);});
+  }
+  $("refreshOrders").onclick=()=>loadOrders().catch(e=>alert(e.message));
+  $("orderStatusFilter").onchange=()=>loadOrders().catch(e=>alert(e.message));
   $("addCustomerBtn").onclick=async()=>{
     try{const data=await request("/admin/crm/customers",{method:"POST",body:JSON.stringify({full_name:$("customerName").value,phone:$("customerPhone").value||null,email:$("customerEmail").value||null,source:$("customerSource").value,notes:$("customerNotes").value})});message("customerMessage","Customer created #"+data.id,true);await loadCustomers();}
     catch(e){message("customerMessage",e.message);}
