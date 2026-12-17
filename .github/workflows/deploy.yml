@@ -1,0 +1,239 @@
+name: Deploy VKT to AIC VPS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "docs/**"
+      - ".github/workflows/deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vkt-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Release deploy with migration backup and health check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout merged source
+        uses: actions/checkout@v4
+
+      - name: Prepare release archive
+        run: |
+          tar -czf "$RUNNER_TEMP/vkt-release.tar.gz" \
+            --exclude=.git \
+            --exclude='backend/.env' \
+            --exclude='**/__pycache__' \
+            --exclude='**/.pytest_cache' \
+            .
+
+      - name: Configure SSH
+        env:
+          DEPLOY_KEY: \${{ secrets.VKT_DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::Missing repository secret VKT_DEPLOY_SSH_KEY"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/vkt_deploy
+          chmod 600 ~/.ssh/vkt_deploy
+          ssh-keyscan -p 20055 -H 148.113.20.48 >> ~/.ssh/known_hosts
+
+      - name: Upload release archive
+        env:
+          DEPLOY_SHA: \${{ github.sha }}
+        run: |
+          scp -i ~/.ssh/vkt_deploy -P 20055 \
+            "$RUNNER_TEMP/vkt-release.tar.gz" \
+            "root@148.113.20.48:/tmp/vkt-release-$DEPLOY_SHA.tar.gz"
+
+      - name: Install release, migrate, configure services and verify
+        env:
+          DEPLOY_SHA: \${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/vkt_deploy -p 20055 root@148.113.20.48 \
+            "bash -s -- '$DEPLOY_SHA'" <<'REMOTE'
+          set -Eeuo pipefail
+          SHA="$1"
+          APP_ROOT=/var/www/vktsilks
+          RELEASE="$APP_ROOT/releases/$SHA"
+          VENV="$APP_ROOT/venvs/$SHA"
+          SHARED="$APP_ROOT/shared"
+          BACKUPS="$APP_ROOT/backups"
+          ARCHIVE="/tmp/vkt-release-$SHA.tar.gz"
+          SERVICE=/etc/systemd/system/vktsilks-api.service
+          DOMAIN=vktsilksandsarees.in
+
+          test -s "$ARCHIVE"
+          test -s "$SHARED/.env"
+          mkdir -p "$APP_ROOT/releases" "$APP_ROOT/venvs" "$BACKUPS" \
+            "$SHARED/uploads" "$SHARED/private_media" "$SHARED/public_media" "$SHARED/logs"
+          chmod 700 "$SHARED"
+          chmod 600 "$SHARED/.env"
+
+          OLD_RELEASE="$(readlink -f "$APP_ROOT/current" 2>/dev/null || true)"
+          if [ -e "$RELEASE" ]; then
+            echo "Release already exists: $RELEASE"
+            exit 1
+          fi
+          mkdir -p "$RELEASE"
+          tar -xzf "$ARCHIVE" -C "$RELEASE"
+          rm -f "$ARCHIVE"
+
+          # Preserve secrets and database URL; only set known production paths/origins.
+          python3 - "$SHARED/.env" "$DOMAIN" <<'PY'
+          from pathlib import Path
+          import re, sys
+          path = Path(sys.argv[1])
+          domain = sys.argv[2]
+          lines = path.read_text().splitlines()
+          updates = {
+              "APP_ENV": "production",
+              "APP_NAME": '"VKT Silks & Sarees API"',
+              "API_PREFIX": "/api/v1",
+              "CORS_ORIGINS": f"https://{domain},https://www.{domain}",
+              "REDIS_URL": "redis://127.0.0.1:6379/0",
+              "MEDIA_ROOT": "/var/www/vktsilks/shared/private_media",
+              "PUBLIC_MEDIA_ROOT": "/var/www/vktsilks/shared/public_media",
+              "PUBLIC_MEDIA_BASE_URL": f"https://{domain}/media",
+          }
+          found = set()
+          result = []
+          for line in lines:
+              match = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
+              if match and match.group(1) in updates:
+                  key = match.group(1)
+                  result.append(f"{key}={updates[key]}")
+                  found.add(key)
+              else:
+                  result.append(line)
+          for key, value in updates.items():
+              if key not in found:
+                  result.append(f"{key}={value}")
+          text = "\n".join(result) + "\n"
+          values = {}
+          for line in result:
+              if "=" in line and not line.lstrip().startswith("#"):
+                  k, v = line.split("=", 1)
+                  values[k.strip()] = v.strip().strip('"').strip("'")
+          if not values.get("DATABASE_URL", "").startswith("postgresql"):
+              raise SystemExit("DATABASE_URL must point to PostgreSQL; refusing deployment.")
+          if "vkt_silks" not in values["DATABASE_URL"]:
+              raise SystemExit("DATABASE_URL must target the provisioned vkt_silks database.")
+          if len(values.get("JWT_SECRET", "")) < 32:
+              raise SystemExit("JWT_SECRET is missing or too short; refusing production startup.")
+          path.write_text(text)
+          path.chmod(0o600)
+          PY
+
+          # Create an unprivileged runtime identity; root remains the deployment SSH user.
+          if ! id vktapp >/dev/null 2>&1; then
+            useradd --system --home "$APP_ROOT" --shell /usr/sbin/nologin vktapp
+          fi
+          chown -R root:root "$APP_ROOT/releases" "$APP_ROOT/venvs"
+          chmod -R u=rwX,go=rX "$RELEASE"
+
+          python3 -m venv "$VENV"
+          "$VENV/bin/pip" install --upgrade pip
+          "$VENV/bin/pip" install -r "$RELEASE/backend/requirements.txt"
+
+          # Back up the existing PostgreSQL database before applying the first schema migration.
+          runuser -u postgres -- pg_dump -Fc -d vkt_silks \
+            -f "$BACKUPS/vkt_silks-before-$SHA.dump"
+          test -s "$BACKUPS/vkt_silks-before-$SHA.dump"
+
+          set -a
+          # shellcheck disable=SC1090
+          source "$SHARED/.env"
+          set +a
+          cd "$RELEASE/backend"
+          "$VENV/bin/alembic" upgrade head
+
+          cat > "$SERVICE" <<UNIT
+          [Unit]
+          Description=VKT Silks & Sarees FastAPI
+          After=network.target postgresql.service redis-server.service
+          Wants=postgresql.service redis-server.service
+
+          [Service]
+          Type=simple
+          User=vktapp
+          Group=vktapp
+          WorkingDirectory=$APP_ROOT/current/backend
+          EnvironmentFile=$SHARED/.env
+          ExecStart=$VENV/bin/uvicorn app.main:app --host 127.0.0.1 --port 8015 --workers 2
+          Restart=always
+          RestartSec=5
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=full
+          ReadWritePaths=$SHARED
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+
+          chown -R vktapp:vktapp "$SHARED/uploads" "$SHARED/private_media" "$SHARED/public_media" "$SHARED/logs"
+          chmod 755 "$APP_ROOT" "$APP_ROOT/releases" "$APP_ROOT/venvs"
+          ln -sfn "$RELEASE" "$APP_ROOT/current.next"
+          mv -Tf "$APP_ROOT/current.next" "$APP_ROOT/current"
+
+          systemctl daemon-reload
+          systemctl enable vktsilks-api.service
+          systemctl restart vktsilks-api.service
+
+          # Add a domain-specific Caddy site without replacing any other configured sites.
+          CADDYFILE=/etc/caddy/Caddyfile
+          if ! grep -q "$DOMAIN" "$CADDYFILE"; then
+            cp "$CADDYFILE" "$BACKUPS/Caddyfile-before-$SHA"
+            cat >> "$CADDYFILE" <<CADDY
+
+          $DOMAIN, www.$DOMAIN {
+              encode zstd gzip
+              @backend path /api/* /healthz /media/*
+              handle @backend {
+                  reverse_proxy 127.0.0.1:8015
+              }
+              @adminroot path /admin
+              redir @adminroot /admin/ 308
+              handle_path /admin/* {
+                  root * $APP_ROOT/current/frontend/admin
+                  try_files {path} /index.html
+                  file_server
+              }
+              handle {
+                  root * $APP_ROOT/current/frontend/storefront
+                  try_files {path} /index.html
+                  file_server
+              }
+          }
+          CADDY
+          fi
+          caddy validate --config "$CADDYFILE"
+          systemctl reload caddy
+
+          # Verify local API, then public HTTPS. Roll code back if local health fails.
+          if ! curl --fail --silent --show-error --retry 12 --retry-delay 2 \
+              http://127.0.0.1:8015/healthz; then
+            if [ -n "$OLD_RELEASE" ] && [ -d "$OLD_RELEASE" ]; then
+              ln -sfn "$OLD_RELEASE" "$APP_ROOT/current.rollback"
+              mv -Tf "$APP_ROOT/current.rollback" "$APP_ROOT/current"
+              systemctl restart vktsilks-api.service
+            else
+              systemctl stop vktsilks-api.service || true
+            fi
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 12 --retry-delay 5 \
+            "https://$DOMAIN/healthz"
+          echo "VKT release $SHA deployed and health-checked."
+          REMOTE
