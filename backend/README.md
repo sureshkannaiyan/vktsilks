@@ -28,9 +28,9 @@ The bootstrap utility refuses to create another Super Admin if one already exist
 
 - `GET /healthz`
 - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
-- Customer address book, cart, COD checkout and order history under `/api/v1/account/addresses`, `/api/v1/cart`, `/api/v1/checkout/cod`, and `/api/v1/orders`
+- Customer address book, wishlist, cart, COD checkout and order history under `/api/v1/account/addresses`, `/api/v1/wishlist`, `/api/v1/cart`, `/api/v1/checkout/cod`, and `/api/v1/orders`
 - Protected order processing and COD payment-status APIs under `/api/v1/admin/orders`
-- `GET /api/v1/products`, `GET /api/v1/products/{slug}` (includes campaign-adjusted display price)
+- `GET /api/v1/products`, `GET /api/v1/products/categories`, `GET /api/v1/products/{slug}` (includes campaign-adjusted display price, variants, search, filters and sorting)
 - `GET /api/v1/campaigns/active`, `GET /api/v1/campaigns/products/{id}/price`
 - `GET /api/v1/storefront/settings`, `GET /api/v1/storefront/homepage`
 - Protected product catalogue, variant, inventory, publish/unpublish and product-media operations under `/api/v1/admin/products` and `/api/v1/admin/media/products`
