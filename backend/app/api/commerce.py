@@ -127,7 +127,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
     cart = _cart(db, customer)
     db.commit()
     rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
-    products = [db.scalar(select(Product).where(Product.id == row.product_id).with_for_update()) for row in rows]
+    products = [db.get(Product, row.product_id) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="Your cart contains a product that is no longer available.")
     quotes = quote_product_prices(db, products)
@@ -136,7 +136,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
     discounts = Decimal("0.00")
     total = Decimal("0.00")
     for row, product in zip(rows, products):
-        variant = db.scalar(select(ProductVariant).where(ProductVariant.id == row.variant_id).with_for_update()) if row.variant_id else None
+        variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
             raise HTTPException(status_code=409, detail="A selected product variant is no longer available.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
@@ -305,6 +305,36 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
 
 
 @router.get("/api/v1/orders")
+def list_customer_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    rows = db.scalars(select(Order).where(Order.customer_id == customer.id).order_by(Order.created_at.desc())).all()
+    return [{
+        "id": order.id, "order_number": order.order_number, "status": order.status,
+        "payment_method": order.payment_method, "payment_status": order.payment_status,
+        "grand_total": order.grand_total, "created_at": order.created_at,
+    } for order in rows]
+
+
+@router.get("/api/v1/orders/{order_id}")
+def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    order = db.scalar(select(Order).where(Order.id == order_id, Order.customer_id == customer.id))
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    return {
+        "id": order.id, "order_number": order.order_number, "status": order.status,
+        "payment_method": order.payment_method, "payment_status": order.payment_status,
+        "shipping_address": order.shipping_address_snapshot, "subtotal": order.subtotal,
+        "discount_total": order.discount_total, "shipping_fee": order.shipping_fee,
+        "grand_total": order.grand_total, "created_at": order.created_at,
+        "items": [{
+            "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
+            "variant": item.variant_snapshot, "quantity": item.quantity,
+            "unit_price": item.unit_price, "discount_amount": item.discount_amount,
+            "line_total": item.line_total,
+        } for item in items],
+    }@router.get("/api/v1/orders")
 def list_customer_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     customer = _customer(db, user)
     rows = db.scalars(select(Order).where(Order.customer_id == customer.id).order_by(Order.created_at.desc())).all()
