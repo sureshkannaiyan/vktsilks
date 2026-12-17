@@ -196,59 +196,66 @@ jobs:
           echo "===== VKT API STARTUP JOURNAL ====="
           journalctl -u vktsilks-api.service --no-pager -n 100 || true
 
-          # Cloudflare terminates public TLS. Caddy must serve only a loopback HTTP origin.
+          # Cloudflare terminates public TLS. Keep exactly one explicit loopback HTTP origin.
           CADDYFILE=/etc/caddy/Caddyfile
           cp "$CADDYFILE" "$BACKUPS/Caddyfile-before-tunnel-$SHA"
 
-          # Remove the old domain site (which triggers Let's Encrypt on this VPS),
-          # and normalize any earlier tunnel listener to explicit loopback HTTP.
           python3 - "$CADDYFILE" "$DOMAIN" "$APP_ROOT" <<'PY'
           from pathlib import Path
           import sys
+
           path = Path(sys.argv[1])
           domain = sys.argv[2]
           app_root = sys.argv[3]
           lines = path.read_text().splitlines()
           kept = []
           i = 0
+
           while i < len(lines):
-              line = lines[i]
-              stripped = line.strip()
-              if stripped.startswith(domain + ",") and "{" in stripped:
-                  depth = line.count("{") - line.count("}")
+              stripped = lines[i].strip()
+              # Remove the legacy domain site so Caddy does not request origin TLS certificates.
+              if stripped.startswith(domain + ",") and stripped.endswith("{"):
+                  depth = lines[i].count("{") - lines[i].count("}")
                   i += 1
                   while i < len(lines) and depth > 0:
                       depth += lines[i].count("{") - lines[i].count("}")
                       i += 1
                   continue
-              kept.append(line)
+              # Remove any previous generated tunnel block in full; never string-rewrite its address.
+              if stripped == "# VKT_CLOUDFLARE_TUNNEL_ORIGIN":
+                  i += 1
+                  while i < len(lines) and lines[i].strip() != "}":
+                      i += 1
+                  if i < len(lines):
+                      i += 1
+                  continue
+              kept.append(lines[i])
               i += 1
-          text = "\n".join(kept) + "\n"
-          text = text.replace("127.0.0.1:8080 {", "http://127.0.0.1:8080 {")
-          if "# VKT_CLOUDFLARE_TUNNEL_ORIGIN" not in text:
-              text += """
+
+          block = f"""
           # VKT_CLOUDFLARE_TUNNEL_ORIGIN
-          http://127.0.0.1:8080 {
+          http://127.0.0.1:8080 {{
+              bind 127.0.0.1
               encode zstd gzip
               @backend path /api/* /healthz /media/*
-              handle @backend {
+              handle @backend {{
                   reverse_proxy 127.0.0.1:8015
-              }
+              }}
               @adminroot path /admin
               redir @adminroot /admin/ 308
-              handle_path /admin/* {
-                  root * APP_ROOT_PLACEHOLDER/frontend/admin
-                  try_files {path} /index.html
+              handle_path /admin/* {{
+                  root * {app_root}/current/frontend/admin
+                  try_files {{path}} /index.html
                   file_server
-              }
-              handle {
-                  root * APP_ROOT_PLACEHOLDER/frontend/storefront
-                  try_files {path} /index.html
+              }}
+              handle {{
+                  root * {app_root}/current/frontend/storefront
+                  try_files {{path}} /index.html
                   file_server
-              }
-          }
-          """.replace("APP_ROOT_PLACEHOLDER", app_root)
-          path.write_text(text)
+              }}
+          }}
+          """
+          path.write_text("\n".join(kept).rstrip() + "\n" + block.lstrip())
           PY
           caddy validate --config "$CADDYFILE"
           systemctl reload caddy
