@@ -19,4 +19,4 @@ The console currently supports campaign create/list/activate/pause, CRM customer
 
 ## Current limitations
 
-This is an operational starter screen, not the finished admin design. It does not upload images, edit product catalogue/inventory, manage orders/payments, or provide advanced CRM customer 360/segmentation. Use HTTPS in deployed environments. Access tokens are held in page memory only and are cleared on sign-out/page reload.
+This is an operational starter screen, not the finished admin design. It supports Super Admin brand-image uploads (JPEG/PNG/WebP normalized to WebP), but does not yet edit product catalogue/inventory, manage orders/payments, or provide advanced CRM customer 360/segmentation. Use HTTPS in deployed environments. Access tokens are held in page memory only and are cleared on sign-out/page reload.
