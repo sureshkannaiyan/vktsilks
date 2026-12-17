@@ -9,7 +9,7 @@ from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
-    Order, OrderItem, Payment, User,
+    Order, OrderItem, Payment, User, WishlistItem,
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
@@ -366,3 +366,64 @@ def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User 
             "line_total": item.line_total,
         } for item in items],
     }
+
+
+class WishlistAddIn(BaseModel):
+    product_id: int
+
+
+@router.get("/api/v1/wishlist")
+def get_wishlist(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    rows = db.scalars(select(WishlistItem).where(
+        WishlistItem.customer_id == customer.id
+    ).order_by(WishlistItem.created_at.desc())).all()
+    result = []
+    for row in rows:
+        product = db.get(Product, row.product_id)
+        if product is None or not product.is_active:
+            continue
+        result.append({
+            "product_id": product.id, "name": product.name, "slug": product.slug,
+            "price": product.sale_price if product.sale_price is not None else product.price,
+            "created_at": row.created_at,
+        })
+    return result
+
+
+@router.post("/api/v1/wishlist", status_code=201)
+def add_wishlist_item(payload: WishlistAddIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    product = db.get(Product, payload.product_id)
+    if product is None or not product.is_active:
+        raise HTTPException(status_code=404, detail="Product not found or unavailable")
+    existing = db.scalar(select(WishlistItem).where(
+        WishlistItem.customer_id == customer.id,
+        WishlistItem.product_id == product.id,
+    ))
+    if existing is None:
+        db.add(WishlistItem(customer_id=customer.id, product_id=product.id))
+        db.add(CustomerActivity(
+            customer_id=customer.id, activity_type="wishlist_added",
+            reference_type="product", reference_id=product.id,
+            details={"product_name": product.name},
+        ))
+        db.commit()
+    return {"product_id": product.id, "saved": True}
+
+
+@router.delete("/api/v1/wishlist/{product_id}", status_code=204)
+def remove_wishlist_item(product_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    item = db.scalar(select(WishlistItem).where(
+        WishlistItem.customer_id == customer.id,
+        WishlistItem.product_id == product_id,
+    ))
+    if item is not None:
+        db.delete(item)
+        db.add(CustomerActivity(
+            customer_id=customer.id, activity_type="wishlist_removed",
+            reference_type="product", reference_id=product_id,
+        ))
+        db.commit()
+    return None
