@@ -1,0 +1,71 @@
+name: VKT frontend CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  push:
+    branches: [main, "feature/ecommerce-virtual-tryon"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  storefront:
+    name: Validate customer and admin frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Extract and syntax-check inline JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [
+              Path("frontend/storefront/index.html"),
+              Path("frontend/admin/index.html"),
+          ]
+          for html_path in files:
+              if not html_path.exists():
+                  if html_path.parts[-2] == "admin":
+                      continue
+                  raise SystemExit(f"Missing required storefront: {html_path}")
+              html = html_path.read_text(encoding="utf-8")
+              scripts = re.findall(r"<script\\b[^>]*>(.*?)</script\\s*>", html, re.I | re.S)
+              if not scripts:
+                  raise SystemExit(f"No inline JavaScript found in {html_path}")
+              output = Path("/tmp") / (html_path.parent.name + "-inline.js")
+              output.write_text("\\n".join(scripts), encoding="utf-8")
+              print(f"Extracted {len(scripts)} script block(s) from {html_path}")
+          PY
+          node --check /tmp/storefront-inline.js
+          if [ -f /tmp/admin-inline.js ]; then node --check /tmp/admin-inline.js; fi
+      - name: Validate storefront API integration markers
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("frontend/storefront/index.html").read_text(encoding="utf-8")
+          required = [
+              "/storefront/settings", "/storefront/homepage", "/products?",
+              "/auth/login", "/auth/register", "/cart", "/wishlist",
+              "/checkout/cod", "campaign_price",
+          ]
+          missing = [item for item in required if item not in html]
+          if missing:
+              raise SystemExit("Missing storefront integration: " + ", ".join(missing))
+          print("Storefront API integration markers validated.")
+          PY
