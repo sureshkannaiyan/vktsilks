@@ -459,3 +459,60 @@ def set_user_active(
     _audit(db, actor, "user.active_changed", "user", str(user.id), {"is_active": user.is_active})
     db.commit()
     return {"id": user.id, "is_active": user.is_active}
+
+import io
+import uuid
+from pathlib import Path
+from fastapi import File, UploadFile
+from PIL import Image, ImageOps, UnidentifiedImageError
+from ..config import settings
+
+
+@router.post("/media/brand", status_code=201)
+async def upload_brand_media(
+    file: UploadFile = File(...),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    """Validate and normalize a public brand image; private customer photos use a separate store."""
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    await file.close()
+    if not raw or len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"Image must be smaller than {settings.max_upload_mb} MB.")
+    try:
+        with Image.open(io.BytesIO(raw)) as probe:
+            if probe.format not in {"JPEG", "PNG", "WEBP"}:
+                raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported.")
+            if probe.width * probe.height > 30_000_000:
+                raise HTTPException(status_code=413, detail="Image dimensions are too large.")
+            probe.verify()
+        with Image.open(io.BytesIO(raw)) as source:
+            image = ImageOps.exif_transpose(source)
+            has_alpha = image.mode in {"RGBA", "LA"} or "transparency" in image.info
+            image = image.convert("RGBA" if has_alpha else "RGB")
+            image.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+            filename = f"brand-{uuid.uuid4().hex}.webp"
+            root = Path(settings.public_media_root).resolve()
+            root.mkdir(parents=True, exist_ok=True)
+            destination = root / filename
+            image.save(destination, "WEBP", quality=86, method=6)
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid supported image.")
+    _audit(
+        actor=actor,
+        db=None,
+        action="brand_media.uploaded",
+        entity_type="media",
+        entity_id=filename,
+        details={"format": "WEBP", "size_bytes": destination.stat().st_size},
+    ) if False else None
+    return {
+        "path": f"/media/{filename}",
+        "filename": filename,
+        "content_type": "image/webp",
+        "width": image.width,
+        "height": image.height,
+        "size_bytes": destination.stat().st_size,
+    }
