@@ -1,0 +1,269 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from ..db import get_db
+from ..models import Product
+from ..models_platform import (
+    AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer,
+    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User,
+)
+from ..security import require_roles
+
+router = APIRouter(prefix="/admin", tags=["administration"])
+
+
+class CampaignCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=180)
+    description: str = ""
+    discount_type: Literal["percentage", "fixed"]
+    discount_value: Decimal = Field(gt=0)
+    max_discount_amount: Decimal | None = Field(default=None, gt=0)
+    starts_at: datetime
+    ends_at: datetime
+    priority: int = Field(default=100, ge=1, le=10000)
+    apply_to_all: bool = False
+    product_ids: list[int] = []
+    categories: list[str] = []
+
+
+class CampaignStatusIn(BaseModel):
+    status: Literal["draft", "active", "paused", "ended"]
+
+
+class SiteSettingIn(BaseModel):
+    value: dict | list | str | int | bool | None
+
+
+class HomepageSectionIn(BaseModel):
+    section_key: str = Field(min_length=2, max_length=100)
+    title: str = Field(default="", max_length=220)
+    section_type: str = Field(min_length=2, max_length=60)
+    section_data: dict = Field(default_factory=dict)
+    image_path: str | None = None
+    sort_order: int = 0
+    is_visible: bool = True
+    is_published: bool = False
+
+
+class CustomerCreate(BaseModel):
+    full_name: str = Field(min_length=2, max_length=180)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=30)
+    source: Literal["website", "phone", "showroom", "import"] = "showroom"
+    notes: str = ""
+
+
+class LeadCreate(BaseModel):
+    customer_id: int | None = None
+    title: str = Field(min_length=2, max_length=220)
+    enquiry_channel: Literal["website", "phone", "showroom", "social", "other"] = "showroom"
+    assigned_to: int | None = None
+    expected_value: Decimal | None = Field(default=None, ge=0)
+    outcome_notes: str = ""
+
+
+class FollowUpCreate(BaseModel):
+    lead_id: int | None = None
+    customer_id: int | None = None
+    assigned_to: int | None = None
+    due_at: datetime
+    notes: str = ""
+
+
+def _audit(db: Session, actor: User, action: str, entity_type: str, entity_id: str | None, details: dict | None = None):
+    db.add(AuditEvent(
+        actor_user_id=actor.id, action=action, entity_type=entity_type,
+        entity_id=entity_id, details=details or {},
+    ))
+
+
+@router.post("/campaigns", status_code=201)
+def create_campaign(
+    payload: CampaignCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    start = payload.starts_at if payload.starts_at.tzinfo else payload.starts_at.replace(tzinfo=timezone.utc)
+    end = payload.ends_at if payload.ends_at.tzinfo else payload.ends_at.replace(tzinfo=timezone.utc)
+    if end <= start:
+        raise HTTPException(status_code=422, detail="Campaign end must be after its start.")
+    if payload.discount_type == "percentage" and payload.discount_value > 100:
+        raise HTTPException(status_code=422, detail="Percentage discount cannot exceed 100.")
+    if not payload.apply_to_all and not payload.product_ids and not payload.categories:
+        raise HTTPException(status_code=422, detail="Select all products, specific products, or categories.")
+    if payload.product_ids:
+        found = set(db.scalars(select(Product.id).where(Product.id.in_(payload.product_ids))).all())
+        if found != set(payload.product_ids):
+            raise HTTPException(status_code=422, detail="One or more selected products do not exist.")
+    campaign = Campaign(
+        name=payload.name.strip(), description=payload.description,
+        discount_type=payload.discount_type, discount_value=payload.discount_value,
+        max_discount_amount=payload.max_discount_amount, starts_at=start, ends_at=end,
+        priority=payload.priority, status="draft", apply_to_all=payload.apply_to_all,
+        created_by=actor.id,
+    )
+    db.add(campaign)
+    db.flush()
+    db.add_all([CampaignProduct(campaign_id=campaign.id, product_id=pid) for pid in set(payload.product_ids)])
+    db.add_all([CampaignCategory(campaign_id=campaign.id, category=c.strip()) for c in set(payload.categories) if c.strip()])
+    _audit(db, actor, "campaign.created", "campaign", str(campaign.id), {"name": campaign.name})
+    db.commit()
+    return {"id": campaign.id, "name": campaign.name, "status": campaign.status}
+
+
+@router.patch("/campaigns/{campaign_id}/status")
+def set_campaign_status(
+    campaign_id: int,
+    payload: CampaignStatusIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    campaign = db.get(Campaign, campaign_id)
+    if campaign is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    if payload.status == "active":
+        now = datetime.now(timezone.utc)
+        start = campaign.starts_at
+        end = campaign.ends_at
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        if end <= now or end <= start:
+            raise HTTPException(status_code=422, detail="Cannot activate an expired or invalid campaign.")
+    previous = campaign.status
+    campaign.status = payload.status
+    _audit(db, actor, "campaign.status_changed", "campaign", str(campaign.id), {"from": previous, "to": campaign.status})
+    db.commit()
+    return {"id": campaign.id, "status": campaign.status}
+
+
+@router.put("/site-settings/{key}")
+def update_site_setting(
+    key: str,
+    payload: SiteSettingIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    allowed = {
+        "business_name", "logo_path", "favicon_path", "brand_primary",
+        "brand_secondary", "contact_phone", "contact_email", "social_links",
+    }
+    if key not in allowed:
+        raise HTTPException(status_code=404, detail="Setting key is not editable through this endpoint.")
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == key))
+    if setting is None:
+        setting = SiteSetting(key=key, value=payload.value, updated_by=actor.id)
+        db.add(setting)
+    else:
+        setting.value = payload.value
+        setting.updated_by = actor.id
+    _audit(db, actor, "site_setting.updated", "site_setting", key)
+    db.commit()
+    return {"key": key, "value": payload.value}
+
+
+@router.put("/homepage/sections/{section_key}")
+def upsert_homepage_section(
+    section_key: str,
+    payload: HomepageSectionIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    if section_key != payload.section_key:
+        raise HTTPException(status_code=422, detail="Path and payload section keys must match.")
+    section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key))
+    values = payload.model_dump()
+    values.pop("section_key")
+    if section is None:
+        section = HomepageSection(section_key=section_key, **values, updated_by=actor.id)
+        db.add(section)
+    else:
+        for key, value in values.items():
+            setattr(section, key, value)
+        section.updated_by = actor.id
+    _audit(db, actor, "homepage_section.saved", "homepage_section", section_key)
+    db.commit()
+    return {"section_key": section.section_key, "is_published": section.is_published}
+
+
+@router.post("/crm/customers", status_code=201)
+def create_crm_customer(
+    payload: CustomerCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    customer = Customer(
+        full_name=payload.full_name.strip(),
+        email=str(payload.email).lower() if payload.email else None,
+        phone=payload.phone, source=payload.source, notes=payload.notes,
+    )
+    db.add(customer)
+    db.flush()
+    _audit(db, actor, "crm.customer_created", "customer", str(customer.id))
+    db.commit()
+    return {"id": customer.id, "full_name": customer.full_name, "email": customer.email, "phone": customer.phone}
+
+
+@router.get("/crm/customers")
+def list_crm_customers(
+    q: str | None = None,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    stmt = select(Customer).order_by(Customer.created_at.desc()).limit(min(max(limit, 1), 100))
+    if q:
+        pattern = f"%{q.strip()}%"
+        stmt = select(Customer).where(
+            Customer.full_name.ilike(pattern) | Customer.email.ilike(pattern) | Customer.phone.ilike(pattern)
+        ).order_by(Customer.created_at.desc()).limit(min(max(limit, 1), 100))
+    return [{
+        "id": c.id, "full_name": c.full_name, "email": c.email, "phone": c.phone,
+        "source": c.source, "lifecycle_status": c.lifecycle_status,
+        "communication_consent": c.communication_consent, "created_at": c.created_at,
+    } for c in db.scalars(stmt).all()]
+
+
+@router.post("/crm/leads", status_code=201)
+def create_crm_lead(
+    payload: LeadCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if payload.customer_id and db.get(Customer, payload.customer_id) is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    if payload.assigned_to and db.get(User, payload.assigned_to) is None:
+        raise HTTPException(status_code=404, detail="Assigned staff account not found")
+    lead = CRMLead(**payload.model_dump())
+    db.add(lead)
+    db.flush()
+    _audit(db, actor, "crm.lead_created", "lead", str(lead.id))
+    db.commit()
+    return {"id": lead.id, "title": lead.title, "stage": lead.stage}
+
+
+@router.post("/crm/follow-ups", status_code=201)
+def create_crm_follow_up(
+    payload: FollowUpCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if not payload.customer_id and not payload.lead_id:
+        raise HTTPException(status_code=422, detail="A customer or lead must be linked.")
+    if payload.customer_id and db.get(Customer, payload.customer_id) is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    if payload.lead_id and db.get(CRMLead, payload.lead_id) is None:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    if payload.assigned_to and db.get(User, payload.assigned_to) is None:
+        raise HTTPException(status_code=404, detail="Assigned staff account not found")
+    follow_up = CRMFollowUp(**payload.model_dump())
+    db.add(follow_up)
+    db.flush()
+    _audit(db, actor, "crm.follow_up_created", "follow_up", str(follow_up.id))
+    db.commit()
+    return {"id": follow_up.id, "status": follow_up.status, "due_at": follow_up.due_at}
