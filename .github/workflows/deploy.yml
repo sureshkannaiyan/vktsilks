@@ -225,7 +225,6 @@ jobs:
               i += 1
           text = "\n".join(kept) + "\n"
           text = text.replace("127.0.0.1:8080 {", "http://127.0.0.1:8080 {")
-          text = text.replace(":8080 {", "http://127.0.0.1:8080 {") if "# VKT_CLOUDFLARE_TUNNEL_ORIGIN" in text else text
           if "# VKT_CLOUDFLARE_TUNNEL_ORIGIN" not in text:
               text += """
           # VKT_CLOUDFLARE_TUNNEL_ORIGIN
