@@ -1,11 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
-from .api import catalog, tryon, campaigns, storefront
+from .api import catalog, tryon, campaigns, storefront, auth
 # Register platform models with SQLAlchemy metadata for future Alembic migrations.
 from . import models, models_platform  # noqa: F401
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
+if settings.app_env == "production" and settings.jwt_secret == "local-development-only-change-me-32-bytes":
+    raise RuntimeError("Set a strong JWT_SECRET before starting in production.")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[],  # Set explicit production storefront origins before deployment.
@@ -17,6 +19,7 @@ app.include_router(catalog.router, prefix=settings.api_prefix)
 app.include_router(tryon.router, prefix=settings.api_prefix)
 app.include_router(campaigns.router, prefix=settings.api_prefix)
 app.include_router(storefront.router, prefix=settings.api_prefix)
+app.include_router(auth.router, prefix=settings.api_prefix)
 
 @app.get("/healthz", tags=["system"])
 def healthz():
