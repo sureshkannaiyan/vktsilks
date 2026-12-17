@@ -38,7 +38,8 @@
         <button class="secondary" id="logoutBtn">Sign out</button>
       </header>
       <nav class="nav">
-        <button class="active" data-tab="campaigns">Campaigns</button>
+        <button class="active" data-tab="dashboard">Dashboard</button>
+        <button data-tab="campaigns">Campaigns</button>
         <button data-tab="products">Products & Stock</button>
         <button data-tab="orders">Orders</button>
         <button data-tab="customers">CRM Customers</button>
@@ -48,7 +49,10 @@
         <button data-tab="users" id="usersTab">Staff & Users</button>
       </nav>
 
-      <section id="campaigns" class="section active">
+      <section id="dashboard" class="section active">
+        <div class="panel"><h2>Business overview</h2><button id="refreshDashboard" class="secondary">Refresh</button><div id="dashboardSummary" class="grid" style="margin-top:16px"></div></div>
+      </section>
+      <section id="campaigns" class="section">
         <div class="grid">
           <div class="panel">
             <h2>Create campaign</h2>
@@ -195,7 +199,7 @@
       $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
       $("userLabel").textContent=user.full_name+" · "+user.role;
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
-      await Promise.all([loadCampaigns(),loadProducts(),loadOrders(),loadCustomers(),loadLeads(),loadFollowups()]);
+      await Promise.all([loadDashboard(),loadCampaigns(),loadProducts(),loadOrders(),loadCustomers(),loadLeads(),loadFollowups()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
         await Promise.all([loadSettings(),loadSections(),loadUsers()]);
@@ -207,6 +211,19 @@
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
   });
+  async function loadDashboard(){
+    const data=await request("/admin/dashboard/summary");const cards=[
+      ["Products",data.products.total+" total · "+data.products.active+" published"],
+      ["Customers",data.customers.total],
+      ["Orders",data.orders.total+" total · "+data.orders.pending+" pending"],
+      ["Booked revenue","₹"+Number(data.revenue).toLocaleString("en-IN")],
+      ["Open CRM leads",data.crm.open_leads],
+      ["Pending follow-ups",data.crm.pending_follow_ups],
+      ["Active campaigns",data.active_campaigns]
+    ];$("dashboardSummary").innerHTML="";
+    cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const heading=document.createElement("div");heading.className="muted";heading.textContent=label;const strong=document.createElement("h2");strong.style.margin="8px 0 0";strong.textContent=value;card.append(heading,strong);$("dashboardSummary").append(card);});
+  }
+  $("refreshDashboard").onclick=()=>loadDashboard().catch(e=>alert(e.message));
   $("campTarget").onchange=()=>{
     const show=$("campTarget").value!=="all";
     $("campTargetLabel").classList.toggle("hidden",!show);$("campTargetValue").classList.toggle("hidden",!show);
