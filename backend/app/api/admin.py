@@ -471,6 +471,7 @@ from ..config import settings
 @router.post("/media/brand", status_code=201)
 async def upload_brand_media(
     file: UploadFile = File(...),
+    db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin")),
 ):
     """Validate and normalize a public brand image; private customer photos use a separate store."""
@@ -500,14 +501,8 @@ async def upload_brand_media(
         raise
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         raise HTTPException(status_code=415, detail="The uploaded file is not a valid supported image.")
-    _audit(
-        actor=actor,
-        db=None,
-        action="brand_media.uploaded",
-        entity_type="media",
-        entity_id=filename,
-        details={"format": "WEBP", "size_bytes": destination.stat().st_size},
-    ) if False else None
+    _audit(db, actor, "brand_media.uploaded", "media", filename, {"format": "WEBP", "size_bytes": destination.stat().st_size})
+    db.commit()
     return {
         "path": f"/media/{filename}",
         "filename": filename,
