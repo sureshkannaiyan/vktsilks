@@ -659,11 +659,7 @@ def _replace_product_children(db: Session, product: Product, payload: ProductMan
                 setattr(variant, field, value)
             keep_ids.add(variant.id)
     for variant in existing:
-        if variant.id not in keep_ids and not any(
-            (("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value)) in lookup
-            and lookup[(("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value))] is variant
-            for item in payload.variants
-        ):
+        if variant.id not in keep_ids:
             product.variants.remove(variant)
     db.flush()
     for image in payload.images:
