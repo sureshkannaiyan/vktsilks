@@ -574,3 +574,187 @@ def add_customer_activity(
     _audit(db, actor, "crm.customer_activity_added", "customer", str(customer_id), {"activity_type": payload.activity_type})
     db.commit()
     return {"id": activity.id, "customer_id": customer_id, "activity_type": activity.activity_type}
+
+
+from ..models import ProductImage, ProductVariant
+from sqlalchemy.orm import selectinload
+from sqlalchemy.exc import IntegrityError
+
+
+class ProductImageIn(BaseModel):
+    image_path: str = Field(min_length=8, max_length=500)
+    alt_text: str = Field(default="", max_length=220)
+    sort_order: int = 0
+    is_primary: bool = False
+
+
+class ProductVariantIn(BaseModel):
+    variant_type: str = Field(min_length=2, max_length=40)
+    variant_value: str = Field(min_length=1, max_length=100)
+    sku: str | None = Field(default=None, max_length=80)
+    stock_quantity: int = Field(default=0, ge=0)
+    additional_price: Decimal = Field(default=Decimal("0.00"), ge=0)
+
+
+class ProductManageIn(BaseModel):
+    sku: str = Field(min_length=2, max_length=80)
+    slug: str = Field(min_length=2, max_length=180)
+    name: str = Field(min_length=2, max_length=220)
+    category: str = Field(min_length=2, max_length=100)
+    description: str = ""
+    price: Decimal = Field(gt=0)
+    sale_price: Decimal | None = Field(default=None, ge=0)
+    stock_quantity: int = Field(default=0, ge=0)
+    is_active: bool = False
+    images: list[ProductImageIn] = Field(default_factory=list)
+    variants: list[ProductVariantIn] = Field(default_factory=list)
+
+
+class ProductStatusIn(BaseModel):
+    is_active: bool
+
+
+def _validate_product_payload(payload: ProductManageIn):
+    if payload.sale_price is not None and payload.sale_price > payload.price:
+        raise HTTPException(status_code=422, detail="Sale price cannot exceed the regular price.")
+    if sum(1 for image in payload.images if image.is_primary) > 1:
+        raise HTTPException(status_code=422, detail="Only one product image can be marked as primary.")
+    if any(not image.image_path.startswith("/media/") for image in payload.images):
+        raise HTTPException(status_code=422, detail="Product images must use a managed /media/ path.")
+
+
+def _replace_product_children(product: Product, payload: ProductManageIn):
+    product.images.clear()
+    product.variants.clear()
+    for image in payload.images:
+        product.images.append(ProductImage(**image.model_dump()))
+    for variant in payload.variants:
+        product.variants.append(ProductVariant(**variant.model_dump()))
+
+
+@router.get("/products")
+def admin_list_products(
+    q: str | None = None,
+    category: str | None = None,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    stmt = select(Product).options(
+        selectinload(Product.images), selectinload(Product.variants)
+    ).order_by(Product.created_at.desc()).limit(min(max(limit, 1), 200))
+    if category:
+        stmt = stmt.where(Product.category == category)
+    if q:
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(Product.name.ilike(pattern) | Product.sku.ilike(pattern))
+    products = db.scalars(stmt).all()
+    return [{
+        "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
+        "category": p.category, "description": p.description,
+        "price": p.price, "sale_price": p.sale_price,
+        "stock_quantity": p.stock_quantity, "is_active": p.is_active,
+        "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
+        "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
+    } for p in products]
+
+
+@router.post("/products", status_code=201)
+def create_product(
+    payload: ProductManageIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    _validate_product_payload(payload)
+    values = payload.model_dump(exclude={"images", "variants"})
+    product = Product(**values)
+    db.add(product)
+    try:
+        db.flush()
+        _replace_product_children(product, payload)
+        _audit(db, actor, "product.created", "product", str(product.id), {"sku": product.sku})
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Product SKU, slug, or variant SKU already exists.")
+    return {"id": product.id, "sku": product.sku, "slug": product.slug, "is_active": product.is_active}
+
+
+@router.put("/products/{product_id}")
+def update_product(
+    product_id: int,
+    payload: ProductManageIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    _validate_product_payload(payload)
+    product = db.scalar(select(Product).options(
+        selectinload(Product.images), selectinload(Product.variants)
+    ).where(Product.id == product_id))
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    for key, value in payload.model_dump(exclude={"images", "variants"}).items():
+        setattr(product, key, value)
+    _replace_product_children(product, payload)
+    _audit(db, actor, "product.updated", "product", str(product.id), {"sku": product.sku})
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Product SKU, slug, or variant SKU already exists.")
+    return {"id": product.id, "sku": product.sku, "slug": product.slug, "is_active": product.is_active}
+
+
+@router.patch("/products/{product_id}/status")
+def set_product_status(
+    product_id: int,
+    payload: ProductStatusIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    product.is_active = payload.is_active
+    _audit(db, actor, "product.status_changed", "product", str(product.id), {"is_active": product.is_active})
+    db.commit()
+    return {"id": product.id, "is_active": product.is_active}
+
+
+@router.post("/media/products", status_code=201)
+async def upload_product_media(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    await file.close()
+    if not raw or len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"Image must be smaller than {settings.max_upload_mb} MB.")
+    try:
+        with Image.open(io.BytesIO(raw)) as probe:
+            if probe.format not in {"JPEG", "PNG", "WEBP"}:
+                raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported.")
+            if probe.width * probe.height > 30_000_000:
+                raise HTTPException(status_code=413, detail="Image dimensions are too large.")
+            probe.verify()
+        with Image.open(io.BytesIO(raw)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            image.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+            filename = f"product-{uuid.uuid4().hex}.webp"
+            folder = Path(settings.public_media_root).resolve() / "products"
+            folder.mkdir(parents=True, exist_ok=True)
+            destination = folder / filename
+            image.save(destination, "WEBP", quality=86, method=6)
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid supported image.")
+    _audit(db, actor, "product_media.uploaded", "media", filename, {"format": "WEBP", "size_bytes": destination.stat().st_size})
+    db.commit()
+    return {
+        "path": f"/media/products/{filename}", "filename": filename,
+        "content_type": "image/webp", "width": image.width,
+        "height": image.height, "size_bytes": destination.stat().st_size,
+    }
