@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session, selectinload
 from ..db import get_db
 from ..models import Product
@@ -26,15 +26,35 @@ def _with_campaign_prices(products: list[Product], db: Session) -> list[dict]:
 
 
 @router.get("", response_model=list[ProductOut])
-def list_products(category: str | None = None, q: str | None = None, skip: int = 0, limit: int = 24, db: Session = Depends(get_db)):
+def list_products(category: str | None = None, q: str | None = None, min_price: float | None = None, max_price: float | None = None, sort: str = "newest", skip: int = 0, limit: int = 24, db: Session = Depends(get_db)):
     limit = min(max(limit, 1), 100)
     stmt = select(Product).options(selectinload(Product.images), selectinload(Product.variants)).where(Product.is_active.is_(True))
     if category:
         stmt = stmt.where(Product.category == category)
     if q:
-        stmt = stmt.where(Product.name.ilike(f"%{q.strip()}%"))
-    products = db.scalars(stmt.order_by(Product.created_at.desc()).offset(max(skip, 0)).limit(limit)).all()
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.sku.ilike(pattern), Product.description.ilike(pattern)))
+    base_price = func.coalesce(Product.sale_price, Product.price)
+    if min_price is not None:
+        stmt = stmt.where(base_price >= min_price)
+    if max_price is not None:
+        stmt = stmt.where(base_price <= max_price)
+    ordering = {
+        "newest": Product.created_at.desc(),
+        "price_asc": base_price.asc(),
+        "price_desc": base_price.desc(),
+        "name": Product.name.asc(),
+    }.get(sort, Product.created_at.desc())
+    products = db.scalars(stmt.order_by(ordering).offset(max(skip, 0)).limit(limit)).all()
     return _with_campaign_prices(products, db)
+
+
+@router.get("/categories")
+def list_categories(db: Session = Depends(get_db)):
+    rows = db.scalars(select(Product.category).where(
+        Product.is_active.is_(True)
+    ).distinct().order_by(Product.category.asc())).all()
+    return [{"name": category, "slug": category.lower().replace(" ", "-")} for category in rows]
 
 
 @router.get("/{slug}", response_model=ProductOut)
