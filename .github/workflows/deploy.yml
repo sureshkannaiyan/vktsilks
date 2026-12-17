@@ -44,7 +44,7 @@ jobs:
             exit 1
           fi
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/vkt_deploy
+          printf '%s\\n' "$DEPLOY_KEY" > ~/.ssh/vkt_deploy
           chmod 600 ~/.ssh/vkt_deploy
           ssh-keyscan -p 20055 -H 148.113.20.48 >> ~/.ssh/known_hosts
 
@@ -89,7 +89,6 @@ jobs:
           tar -xzf "$ARCHIVE" -C "$RELEASE"
           rm -f "$ARCHIVE"
 
-          # Preserve secrets and database URL; only set known production paths/origins.
           python3 - "$SHARED/.env" "$DOMAIN" <<'PY'
           from pathlib import Path
           import re, sys
@@ -109,7 +108,7 @@ jobs:
           found = set()
           result = []
           for line in lines:
-              match = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
+              match = re.match(r"^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=", line)
               if match and match.group(1) in updates:
                   key = match.group(1)
                   result.append(f"{key}={updates[key]}")
@@ -119,7 +118,7 @@ jobs:
           for key, value in updates.items():
               if key not in found:
                   result.append(f"{key}={value}")
-          text = "\n".join(result) + "\n"
+          text = "\\n".join(result) + "\\n"
           values = {}
           for line in result:
               if "=" in line and not line.lstrip().startswith("#"):
@@ -135,7 +134,6 @@ jobs:
           path.chmod(0o600)
           PY
 
-          # Create an unprivileged runtime identity; root remains the deployment SSH user.
           if ! id vktapp >/dev/null 2>&1; then
             useradd --system --home "$APP_ROOT" --shell /usr/sbin/nologin vktapp
           fi
@@ -146,13 +144,11 @@ jobs:
           "$VENV/bin/pip" install --upgrade pip
           "$VENV/bin/pip" install -r "$RELEASE/backend/requirements.txt"
 
-          # Back up the existing PostgreSQL database before applying the first schema migration.
           runuser -u postgres -- pg_dump -Fc -d vkt_silks \
             > "$BACKUPS/vkt_silks-before-$SHA.dump"
           test -s "$BACKUPS/vkt_silks-before-$SHA.dump"
 
           set -a
-          # shellcheck disable=SC1090
           source "$SHARED/.env"
           set +a
           cd "$RELEASE/backend"
@@ -191,7 +187,6 @@ jobs:
           systemctl enable vktsilks-api.service
           systemctl restart vktsilks-api.service
 
-          # Add a domain-specific Caddy site without replacing any other configured sites.
           CADDYFILE=/etc/caddy/Caddyfile
           if ! grep -q "$DOMAIN" "$CADDYFILE"; then
             cp "$CADDYFILE" "$BACKUPS/Caddyfile-before-$SHA"
@@ -221,7 +216,6 @@ jobs:
           caddy validate --config "$CADDYFILE"
           systemctl reload caddy
 
-          # Verify local API, then public HTTPS. Roll code back if local health fails.
           if ! curl --fail --silent --show-error --retry 12 --retry-delay 2 \
               http://127.0.0.1:8015/healthz; then
             if [ -n "$OLD_RELEASE" ] && [ -d "$OLD_RELEASE" ]; then
@@ -237,3 +231,5 @@ jobs:
             "https://$DOMAIN/healthz"
           echo "VKT release $SHA deployed and health-checked."
           REMOTE
+
+# Trigger deployment on the main branch after repository secret configuration.
