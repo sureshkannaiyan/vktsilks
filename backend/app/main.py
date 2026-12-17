@@ -10,7 +10,7 @@ if settings.app_env == "production" and settings.jwt_secret == "local-developmen
     raise RuntimeError("Set a strong JWT_SECRET before starting in production.")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[],  # Set explicit production storefront origins before deployment.
+    allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
