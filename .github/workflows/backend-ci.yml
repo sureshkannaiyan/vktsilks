@@ -29,6 +29,16 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Compile Python modules
         run: python -m compileall -q app scripts migrations
+      - name: Validate admin console JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("../frontend/admin/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+          Path("/tmp/vkt-admin.js").write_text("\\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/vkt-admin.js
       - name: Run unit tests
         env:
           DATABASE_URL: sqlite:///./ci_test.db
