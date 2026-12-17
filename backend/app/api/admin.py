@@ -758,3 +758,112 @@ async def upload_product_media(
         "content_type": "image/webp", "width": image.width,
         "height": image.height, "size_bytes": destination.stat().st_size,
     }
+
+
+from ..models_platform import Order, OrderItem, Payment
+
+
+class OrderStatusIn(BaseModel):
+    status: Literal["confirmed", "processing", "shipped", "delivered", "cancelled"]
+
+
+class OrderPaymentStatusIn(BaseModel):
+    payment_status: Literal["pending", "paid", "failed", "refunded"]
+
+
+@router.get("/orders")
+def admin_list_orders(
+    status: str | None = None,
+    payment_status: str | None = None,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    stmt = select(Order).order_by(Order.created_at.desc()).limit(min(max(limit, 1), 200))
+    if status:
+        stmt = stmt.where(Order.status == status)
+    if payment_status:
+        stmt = stmt.where(Order.payment_status == payment_status)
+    rows = db.scalars(stmt).all()
+    return [{
+        "id": order.id, "order_number": order.order_number,
+        "customer_id": order.customer_id, "status": order.status,
+        "payment_method": order.payment_method, "payment_status": order.payment_status,
+        "grand_total": order.grand_total, "created_at": order.created_at,
+    } for order in rows]
+
+
+@router.get("/orders/{order_id}")
+def admin_get_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    order = db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    return {
+        "id": order.id, "order_number": order.order_number, "customer_id": order.customer_id,
+        "status": order.status, "payment_method": order.payment_method,
+        "payment_status": order.payment_status, "shipping_address": order.shipping_address_snapshot,
+        "subtotal": order.subtotal, "discount_total": order.discount_total,
+        "shipping_fee": order.shipping_fee, "grand_total": order.grand_total,
+        "customer_notes": order.customer_notes, "created_at": order.created_at,
+        "items": [{
+            "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
+            "variant": item.variant_snapshot, "quantity": item.quantity,
+            "unit_price": item.unit_price, "discount_amount": item.discount_amount,
+            "line_total": item.line_total,
+        } for item in items],
+    }
+
+
+@router.patch("/orders/{order_id}/status")
+def admin_update_order_status(
+    order_id: int,
+    payload: OrderStatusIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    previous = order.status
+    if previous in {"cancelled", "delivered"}:
+        raise HTTPException(status_code=409, detail=f"Order is already {previous} and cannot change status.")
+    if payload.status == "cancelled":
+        items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+        for item in items:
+            if item.variant_id:
+                variant = db.scalar(select(ProductVariant).where(ProductVariant.id == item.variant_id).with_for_update())
+                if variant is not None:
+                    variant.stock_quantity += item.quantity
+            elif item.product_id:
+                product = db.scalar(select(Product).where(Product.id == item.product_id).with_for_update())
+                if product is not None:
+                    product.stock_quantity += item.quantity
+    order.status = payload.status
+    _audit(db, actor, "order.status_changed", "order", str(order.id), {"from": previous, "to": order.status})
+    db.commit()
+    return {"id": order.id, "order_number": order.order_number, "status": order.status}
+
+
+@router.patch("/orders/{order_id}/payment-status")
+def admin_update_order_payment_status(
+    order_id: int,
+    payload: OrderPaymentStatusIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    order = db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    previous = order.payment_status
+    order.payment_status = payload.payment_status
+    payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
+    for payment in payments:
+        payment.status = payload.payment_status
+    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": order.payment_status})
+    db.commit()
+    return {"id": order.id, "payment_status": order.payment_status}
