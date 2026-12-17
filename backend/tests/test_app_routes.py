@@ -1,0 +1,25 @@
+from fastapi.testclient import TestClient
+from app.main import app
+
+
+def test_health_endpoint():
+    response = TestClient(app).get("/healthz")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_expected_platform_routes_are_registered():
+    paths = {route.path for route in app.routes}
+    expected = {
+        "/api/v1/auth/login",
+        "/api/v1/auth/me",
+        "/api/v1/admin/campaigns",
+        "/api/v1/admin/crm/customers",
+        "/api/v1/admin/crm/leads",
+        "/api/v1/admin/crm/follow-ups",
+        "/api/v1/admin/site-settings/{key}",
+        "/api/v1/admin/homepage/sections/{section_key}",
+        "/api/v1/storefront/homepage",
+        "/api/v1/products",
+    }
+    assert expected.issubset(paths)
