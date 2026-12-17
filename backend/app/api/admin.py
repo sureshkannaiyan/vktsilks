@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Product
@@ -933,3 +933,73 @@ def update_customer_consent(
     })
     db.commit()
     return {"customer_id": customer.id, "communication_consent": customer.communication_consent}
+
+
+@router.get("/dashboard/summary")
+def admin_dashboard_summary(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    total_products = db.scalar(select(func.count(Product.id))) or 0
+    active_products = db.scalar(select(func.count(Product.id)).where(Product.is_active.is_(True))) or 0
+    total_customers = db.scalar(select(func.count(Customer.id))) or 0
+    total_orders = db.scalar(select(func.count(Order.id))) or 0
+    pending_orders = db.scalar(select(func.count(Order.id)).where(
+        Order.status.in_(["placed", "confirmed", "processing"])
+    )) or 0
+    revenue = db.scalar(select(func.coalesce(func.sum(Order.grand_total), 0)).where(
+        Order.status != "cancelled"
+    )) or Decimal("0.00")
+    open_leads = db.scalar(select(func.count(CRMLead.id)).where(
+        CRMLead.stage.in_(["new", "contacted", "interested"])
+    )) or 0
+    pending_follow_ups = db.scalar(select(func.count(CRMFollowUp.id)).where(
+        CRMFollowUp.status == "pending"
+    )) or 0
+    active_campaigns = db.scalar(select(func.count(Campaign.id)).where(
+        Campaign.status == "active",
+        Campaign.starts_at <= datetime.now(timezone.utc),
+        Campaign.ends_at > datetime.now(timezone.utc),
+    )) or 0
+    return {
+        "products": {"total": total_products, "active": active_products},
+        "customers": {"total": total_customers},
+        "orders": {"total": total_orders, "pending": pending_orders},
+        "revenue": revenue,
+        "crm": {"open_leads": open_leads, "pending_follow_ups": pending_follow_ups},
+        "active_campaigns": active_campaigns,
+    }
+
+
+@router.get("/reports/campaigns")
+def campaign_performance_report(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    aggregates = db.execute(
+        select(
+            OrderItem.campaign_id,
+            func.count(OrderItem.id),
+            func.coalesce(func.sum(OrderItem.quantity), 0),
+            func.coalesce(func.sum(OrderItem.line_total), 0),
+            func.coalesce(func.sum(OrderItem.discount_amount * OrderItem.quantity), 0),
+        )
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(Order.status != "cancelled", OrderItem.campaign_id.is_not(None))
+        .group_by(OrderItem.campaign_id)
+    ).all()
+    stats = {
+        campaign_id: {
+            "order_lines": int(lines), "units_sold": int(units),
+            "revenue": revenue, "discount_given": discount,
+        }
+        for campaign_id, lines, units, revenue, discount in aggregates
+    }
+    campaigns = db.scalars(select(Campaign).order_by(Campaign.created_at.desc())).all()
+    return [{
+        "campaign_id": campaign.id, "name": campaign.name, "status": campaign.status,
+        "priority": campaign.priority, **stats.get(campaign.id, {
+            "order_lines": 0, "units_sold": 0,
+            "revenue": Decimal("0.00"), "discount_given": Decimal("0.00"),
+        }),
+    } for campaign in campaigns]
