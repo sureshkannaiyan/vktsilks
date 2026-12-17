@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .api import catalog, tryon
+# Register platform models with SQLAlchemy metadata for future Alembic migrations.
+from . import models, models_platform  # noqa: F401
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
 app.add_middleware(
