@@ -627,18 +627,47 @@ def _validate_product_payload(payload: ProductManageIn):
         raise HTTPException(status_code=422, detail="Only one product image can be marked as primary.")
     if any(not image.image_path.startswith("/media/") for image in payload.images):
         raise HTTPException(status_code=422, detail="Product images must use a managed /media/ path.")
+    variant_keys = [
+        ("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value)
+        for item in payload.variants
+    ]
+    if len(variant_keys) != len(set(variant_keys)):
+        raise HTTPException(status_code=422, detail="Product variants must be unique.")
 
 
 def _replace_product_children(db: Session, product: Product, payload: ProductManageIn):
+    # Images have no order/cart references, so replace their metadata as a set.
     product.images.clear()
-    product.variants.clear()
+    db.flush()
+
+    existing = list(product.variants)
+    lookup = {}
+    for variant in existing:
+        key = ("sku", variant.sku) if variant.sku else ("option", variant.variant_type, variant.variant_value)
+        lookup[key] = variant
+
+    keep_ids = set()
+    for item in payload.variants:
+        values = item.model_dump()
+        key = ("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value)
+        variant = lookup.get(key)
+        if variant is None:
+            variant = ProductVariant(**values)
+            product.variants.append(variant)
+        else:
+            for field, value in values.items():
+                setattr(variant, field, value)
+            keep_ids.add(variant.id)
+    for variant in existing:
+        if variant.id not in keep_ids and not any(
+            (("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value)) in lookup
+            and lookup[(("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value))] is variant
+            for item in payload.variants
+        ):
+            product.variants.remove(variant)
     db.flush()
     for image in payload.images:
         product.images.append(ProductImage(**image.model_dump()))
-    for variant in payload.variants:
-        product.variants.append(ProductVariant(**variant.model_dump()))
-
-
 @router.get("/products")
 def admin_list_products(
     q: str | None = None,
