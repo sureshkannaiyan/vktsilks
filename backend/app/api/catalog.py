@@ -28,7 +28,7 @@ def _with_campaign_prices(products: list[Product], db: Session) -> list[dict]:
 @router.get("", response_model=list[ProductOut])
 def list_products(category: str | None = None, q: str | None = None, skip: int = 0, limit: int = 24, db: Session = Depends(get_db)):
     limit = min(max(limit, 1), 100)
-    stmt = select(Product).options(selectinload(Product.images)).where(Product.is_active.is_(True))
+    stmt = select(Product).options(selectinload(Product.images), selectinload(Product.variants)).where(Product.is_active.is_(True))
     if category:
         stmt = stmt.where(Product.category == category)
     if q:
