@@ -1,0 +1,1 @@
+Temporary DNS-only validation window confirmed by the site owner on 2026-12-17. This marker triggers a fresh deployment so Caddy/Let's Encrypt can retry origin certificate issuance. Remove this file after HTTPS is verified.
