@@ -1,0 +1,28 @@
+from datetime import datetime
+from decimal import Decimal
+from pydantic import BaseModel, ConfigDict
+
+class ProductImageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    image_path: str
+    alt_text: str
+    is_primary: bool
+
+class ProductOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    sku: str
+    slug: str
+    name: str
+    category: str
+    description: str
+    price: Decimal
+    sale_price: Decimal | None
+    stock_quantity: int
+    images: list[ProductImageOut] = []
+
+class TryOnJobOut(BaseModel):
+    id: int
+    product_id: int
+    status: str
+    created_at: datetime
