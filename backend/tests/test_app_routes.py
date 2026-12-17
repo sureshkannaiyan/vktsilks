@@ -15,6 +15,8 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/auth/me",
         "/api/v1/auth/register",
         "/api/v1/cart",
+        "/api/v1/wishlist",
+        "/api/v1/products/categories",
         "/api/v1/cart/items",
         "/api/v1/checkout/cod",
         "/api/v1/orders",
