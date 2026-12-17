@@ -104,6 +104,7 @@
         <div class="panel">
           <h2>Business identity and brand</h2><p class="hint">The Super Admin can update these values. Image upload and safe media processing will be added as a separate backend feature; for now this form accepts a managed media path only.</p>
           <div class="grid">
+            <div class="wide"><label>Upload logo / favicon / banner image</label><input id="brandImageFile" type="file" accept="image/jpeg,image/png,image/webp"><button id="uploadBrandImageBtn" class="secondary" style="margin-top:8px">Upload and copy media path</button><p id="uploadMessage" class="muted"></p></div>
             <div><label>Setting</label><select id="settingKey"><option>business_name</option><option>logo_path</option><option>favicon_path</option><option>brand_primary</option><option>brand_secondary</option><option>contact_phone</option><option>contact_email</option><option>social_links</option></select></div>
             <div><label>Value (JSON for social_links)</label><input id="settingValue" placeholder="VKT Silks & Sarees"></div>
           </div>
@@ -241,6 +242,17 @@
     rows.forEach(u=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=u.full_name;const sub=document.createElement("div");sub.className="muted";sub.textContent=u.email+" · "+u.role;info.append(strong,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent=u.is_active?"Deactivate":"Activate";btn.disabled=u.id===user.id;btn.onclick=async()=>{try{await request("/admin/users/"+u.id+"/active",{method:"PATCH",body:JSON.stringify({is_active:!u.is_active})});await loadUsers();}catch(e){alert(e.message)}};el.append(info,btn);$("userList").append(el);});
   }
   $("refreshUsers").onclick=()=>loadUsers().catch(e=>message("userMessage",e.message));
+  $("uploadBrandImageBtn").onclick=async()=>{
+    try{
+      const file=$("brandImageFile").files[0];if(!file)throw new Error("Choose an image first.");
+      const form=new FormData();form.append("file",file);
+      const response=await fetch(api()+"/admin/media/brand",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+      const data=await response.json().catch(()=>({detail:"Unexpected server response"}));
+      if(!response.ok)throw new Error(data?.detail||"Upload failed.");
+      $("settingKey").value="logo_path";$("settingValue").value=data.path;
+      message("uploadMessage","Image uploaded and normalized to WebP. Save the logo_path setting to publish it.",true);
+    }catch(e){message("uploadMessage",e.message);}
+  };
   $("saveSettingBtn").onclick=async()=>{
     try{const key=$("settingKey").value,raw=$("settingValue").value;let value=raw;if(key==="social_links"){value=JSON.parse(raw);}await request("/admin/site-settings/"+key,{method:"PUT",body:JSON.stringify({value})});message("brandingMessage","Setting saved.",true);await loadSettings();}
     catch(e){message("brandingMessage",e.message);}
