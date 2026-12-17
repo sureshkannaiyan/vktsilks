@@ -830,8 +830,18 @@ def admin_update_order_status(
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     previous = order.status
-    if previous in {"cancelled", "delivered"}:
-        raise HTTPException(status_code=409, detail=f"Order is already {previous} and cannot change status.")
+    transitions = {
+        "placed": {"confirmed", "cancelled"},
+        "confirmed": {"processing", "cancelled"},
+        "processing": {"shipped", "cancelled"},
+        "shipped": {"delivered"},
+        "delivered": set(),
+        "cancelled": set(),
+    }
+    if payload.status not in transitions.get(previous, set()):
+        raise HTTPException(status_code=409, detail=f"Invalid order status transition: {previous} -> {payload.status}.")
+    if payload.status == "cancelled" and order.payment_status == "paid":
+        raise HTTPException(status_code=409, detail="A paid order must be refunded through the payment workflow before cancellation.")
     if payload.status == "cancelled":
         items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
         for item in items:
