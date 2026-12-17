@@ -390,3 +390,72 @@ def update_crm_follow_up_status(
     _audit(db, actor, "crm.follow_up_status_changed", "follow_up", str(item.id), {"status": item.status})
     db.commit()
     return {"id": item.id, "status": item.status}
+
+
+class UserCreateIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=180)
+    email: EmailStr
+    password: str = Field(min_length=12, max_length=200)
+    role: Literal["admin", "staff"]
+
+
+class UserActiveIn(BaseModel):
+    is_active: bool
+
+
+@router.get("/users")
+def list_users(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    rows = db.scalars(select(User).order_by(User.created_at.desc())).all()
+    return [{
+        "id": row.id, "full_name": row.full_name, "email": row.email,
+        "role": row.role, "is_active": row.is_active, "created_at": row.created_at,
+    } for row in rows]
+
+
+@router.post("/users", status_code=201)
+def create_staff_user(
+    payload: UserCreateIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    email = str(payload.email).lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    from ..security import hash_password
+    user = User(
+        full_name=payload.full_name.strip(), email=email,
+        password_hash=hash_password(payload.password), role=payload.role,
+        is_active=True,
+    )
+    db.add(user)
+    db.flush()
+    _audit(db, actor, "user.created", "user", str(user.id), {"role": user.role})
+    db.commit()
+    return {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role}
+
+
+@router.patch("/users/{user_id}/active")
+def set_user_active(
+    user_id: int,
+    payload: UserActiveIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.id == actor.id and not payload.is_active:
+        raise HTTPException(status_code=422, detail="You cannot deactivate your own Super Admin account.")
+    if user.role == "super_admin" and not payload.is_active:
+        other_active = db.scalar(select(User.id).where(
+            User.role == "super_admin", User.is_active.is_(True), User.id != user.id
+        ).limit(1))
+        if other_active is None:
+            raise HTTPException(status_code=422, detail="At least one active Super Admin must remain.")
+    user.is_active = payload.is_active
+    _audit(db, actor, "user.active_changed", "user", str(user.id), {"is_active": user.is_active})
+    db.commit()
+    return {"id": user.id, "is_active": user.is_active}
