@@ -13,6 +13,13 @@ def test_expected_platform_routes_are_registered():
     expected = {
         "/api/v1/auth/login",
         "/api/v1/auth/me",
+        "/api/v1/auth/register",
+        "/api/v1/cart",
+        "/api/v1/cart/items",
+        "/api/v1/checkout/cod",
+        "/api/v1/orders",
+        "/api/v1/account/addresses",
+        "/api/v1/admin/orders",
         "/api/v1/admin/campaigns",
         "/api/v1/admin/crm/customers",
         "/api/v1/admin/crm/leads",
