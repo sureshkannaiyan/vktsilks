@@ -125,8 +125,9 @@ def delete_address(address_id: int, db: Session = Depends(get_db), user: User = 
 def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     customer = _customer(db, user)
     cart = _cart(db, customer)
+    db.commit()
     rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
-    products = [db.get(Product, row.product_id) for row in rows]
+    products = [db.scalar(select(Product).where(Product.id == row.product_id).with_for_update()) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="Your cart contains a product that is no longer available.")
     quotes = quote_product_prices(db, products)
@@ -135,7 +136,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
     discounts = Decimal("0.00")
     total = Decimal("0.00")
     for row, product in zip(rows, products):
-        variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
+        variant = db.scalar(select(ProductVariant).where(ProductVariant.id == row.variant_id).with_for_update()) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
             raise HTTPException(status_code=409, detail="A selected product variant is no longer available.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
@@ -194,7 +195,11 @@ def update_cart_item(item_id: int, payload: QuantityIn, db: Session = Depends(ge
     item = db.scalar(select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart.id))
     if item is None:
         raise HTTPException(status_code=404, detail="Cart item not found")
-    stock = db.get(ProductVariant, item.variant_id).stock_quantity if item.variant_id else db.get(Product, item.product_id).stock_quantity
+    variant = db.get(ProductVariant, item.variant_id) if item.variant_id else None
+    product = db.get(Product, item.product_id)
+    if product is None or (item.variant_id and variant is None):
+        raise HTTPException(status_code=409, detail="This cart item is no longer available.")
+    stock = variant.stock_quantity if variant else product.stock_quantity
     if payload.quantity > stock:
         raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
     item.quantity = payload.quantity
