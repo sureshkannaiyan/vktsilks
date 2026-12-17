@@ -27,7 +27,9 @@ The bootstrap utility refuses to create another Super Admin if one already exist
 ## API foundation
 
 - `GET /healthz`
-- `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
+- Customer address book, cart, COD checkout and order history under `/api/v1/account/addresses`, `/api/v1/cart`, `/api/v1/checkout/cod`, and `/api/v1/orders`
+- Protected order processing and COD payment-status APIs under `/api/v1/admin/orders`
 - `GET /api/v1/products`, `GET /api/v1/products/{slug}` (includes campaign-adjusted display price)
 - `GET /api/v1/campaigns/active`, `GET /api/v1/campaigns/products/{id}/price`
 - `GET /api/v1/storefront/settings`, `GET /api/v1/storefront/homepage`
@@ -43,4 +45,4 @@ Campaigns are created as drafts. Activation is a separate protected action. Only
 
 ## Current limitations
 
-This is an incremental backend foundation, not a production-ready ecommerce platform. The supplied original VKT homepage and image assets are not yet imported. The admin console is an initial operational screen, not the finished admin experience. Product CRUD, customer registration, wishlist, cart, checkout, payment integration, order management, private customer media handling, and full end-to-end tests remain outstanding. The Virtual Try-On job endpoint intentionally remains disabled until provider selection, credentials, secure customer-photo upload, consent, queueing, retention and result delivery are implemented. No third-party image generation API is called.
+This is an incremental backend foundation, not a production-ready ecommerce platform. The supplied original VKT homepage and image assets are not yet imported. The admin console is an initial operational screen, not the finished admin experience. Wishlist, Razorpay integration and webhook verification, shipping/tax configuration, private customer media handling, and full end-to-end tests remain outstanding. COD checkout and initial order processing are implemented but need integration testing. The Virtual Try-On job endpoint intentionally remains disabled until provider selection, credentials, secure customer-photo upload, consent, queueing, retention and result delivery are implemented. No third-party image generation API is called.
