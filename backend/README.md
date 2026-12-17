@@ -31,13 +31,15 @@ The bootstrap utility refuses to create another Super Admin if one already exist
 - `GET /api/v1/products`, `GET /api/v1/products/{slug}` (includes campaign-adjusted display price)
 - `GET /api/v1/campaigns/active`, `GET /api/v1/campaigns/products/{id}/price`
 - `GET /api/v1/storefront/settings`, `GET /api/v1/storefront/homepage`
-- Protected `/api/v1/admin/campaigns` create/list/status operations
-- Protected `/api/v1/admin/site-settings` and `/api/v1/admin/homepage/sections` Super Admin operations
-- Protected `/api/v1/admin/crm/customers`, `/leads`, and `/follow-ups` operations
+- Protected campaign create/list/status operations under `/api/v1/admin/campaigns`
+- Protected Super Admin branding and homepage settings under `/api/v1/admin/site-settings` and `/api/v1/admin/homepage/sections`
+- Protected Super Admin brand image upload: `POST /api/v1/admin/media/brand` (JPEG, PNG and WebP input; normalized to WebP)
+- Protected Super Admin user management under `/api/v1/admin/users`
+- Protected CRM customer, lead and follow-up operations under `/api/v1/admin/crm/`
 - `GET /api/v1/virtual-tryon/providers`
 
 Campaigns are created as drafts. Activation is a separate protected action. Only one eligible campaign is applied to a product: lowest numeric priority wins, then lowest campaign ID. The catalogue's base price is not mutated. Checkout must recalculate and validate the same campaign price server-side before an order is created.
 
 ## Current limitations
 
-This is an incremental backend foundation, not a production-ready ecommerce platform. The supplied VKT homepage and image assets are not yet imported. The admin console is an initial operational screen, not the finished storefront/admin experience. Product CRUD, customer registration, wishlist, cart, checkout, payment integration, order management, private customer media handling, and full automated end-to-end tests remain outstanding. The Virtual Try-On job endpoint intentionally remains disabled until provider selection, credentials, secure upload, consent, queueing, retention and result delivery are implemented. No third-party image generation API is called.
+This is an incremental backend foundation, not a production-ready ecommerce platform. The supplied original VKT homepage and image assets are not yet imported. The admin console is an initial operational screen, not the finished admin experience. Product CRUD, customer registration, wishlist, cart, checkout, payment integration, order management, private customer media handling, and full end-to-end tests remain outstanding. The Virtual Try-On job endpoint intentionally remains disabled until provider selection, credentials, secure customer-photo upload, consent, queueing, retention and result delivery are implemented. No third-party image generation API is called.
