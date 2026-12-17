@@ -15,10 +15,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   storefront:
     name: Validate customer and admin frontend
@@ -45,11 +41,11 @@ jobs:
                       continue
                   raise SystemExit(f"Missing required storefront: {html_path}")
               html = html_path.read_text(encoding="utf-8")
-              scripts = re.findall(r"<script\\b[^>]*>(.*?)</script\\s*>", html, re.I | re.S)
+              scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, re.I | re.S)
               if not scripts:
                   raise SystemExit(f"No inline JavaScript found in {html_path}")
               output = Path("/tmp") / (html_path.parent.name + "-inline.js")
-              output.write_text("\\n".join(scripts), encoding="utf-8")
+              output.write_text("\n".join(scripts), encoding="utf-8")
               print(f"Extracted {len(scripts)} script block(s) from {html_path}")
           PY
           node --check /tmp/storefront-inline.js
