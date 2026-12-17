@@ -223,9 +223,42 @@ jobs:
           }
           CADDY
           fi
+          # Cloudflare Tunnel uses a dedicated loopback-only HTTP origin.
+          # This avoids Caddy automatic HTTPS on the public hostname; Cloudflare terminates TLS.
+          if ! grep -q "VKT_CLOUDFLARE_TUNNEL_ORIGIN" "$CADDYFILE"; then
+            cp "$CADDYFILE" "$BACKUPS/Caddyfile-before-tunnel-$SHA"
+            cat >> "$CADDYFILE" <<CADDY
+
+          # VKT_CLOUDFLARE_TUNNEL_ORIGIN
+          127.0.0.1:8080 {
+              encode zstd gzip
+              @backend path /api/* /healthz /media/*
+              handle @backend {
+                  reverse_proxy 127.0.0.1:8015
+              }
+              @adminroot path /admin
+              redir @adminroot /admin/ 308
+              handle_path /admin/* {
+                  root * $APP_ROOT/current/frontend/admin
+                  try_files {path} /index.html
+                  file_server
+              }
+              handle {
+                  root * $APP_ROOT/current/frontend/storefront
+                  try_files {path} /index.html
+                  file_server
+              }
+          }
+          CADDY
+          fi
           caddy validate --config "$CADDYFILE"
           systemctl reload caddy
           sleep 3
+          echo "===== CLOUDFLARE TUNNEL ORIGIN CHECK ====="
+          curl --fail --silent --show-error --max-time 10 -H "Host: $DOMAIN" http://127.0.0.1:8080/healthz
+          echo
+          echo "===== CLOUDFLARED SERVICE STATUS ====="
+          systemctl --no-pager --full status cloudflared || true
           echo "===== CADDY SERVICE ====="
           systemctl --no-pager --full status caddy || true
           echo "===== CADDY CERTIFICATE / TLS LOGS ====="
