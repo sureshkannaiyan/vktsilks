@@ -529,6 +529,7 @@ def get_crm_customer_360(
         raise HTTPException(status_code=404, detail="Customer not found")
     leads = db.scalars(select(CRMLead).where(CRMLead.customer_id == customer_id).order_by(CRMLead.created_at.desc())).all()
     follow_ups = db.scalars(select(CRMFollowUp).where(CRMFollowUp.customer_id == customer_id).order_by(CRMFollowUp.due_at.desc()).limit(50)).all()
+    orders = db.scalars(select(Order).where(Order.customer_id == customer_id).order_by(Order.created_at.desc()).limit(50)).all()
     activities = db.scalars(select(CustomerActivity).where(
         CustomerActivity.customer_id == customer_id
     ).order_by(CustomerActivity.occurred_at.desc()).limit(100)).all()
@@ -549,6 +550,11 @@ def get_crm_customer_360(
             "id": item.id, "due_at": item.due_at, "status": item.status,
             "assigned_to": item.assigned_to, "notes": item.notes,
         } for item in follow_ups],
+        "orders": [{
+            "id": order.id, "order_number": order.order_number, "status": order.status,
+            "payment_status": order.payment_status, "grand_total": order.grand_total,
+            "created_at": order.created_at,
+        } for order in orders],
         "activities": [{
             "id": item.id, "activity_type": item.activity_type,
             "details": item.details, "occurred_at": item.occurred_at,
@@ -877,3 +883,27 @@ def admin_update_order_payment_status(
     _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": order.payment_status})
     db.commit()
     return {"id": order.id, "payment_status": order.payment_status}
+
+
+
+class CustomerConsentIn(BaseModel):
+    communication_consent: bool
+
+
+@router.patch("/crm/customers/{customer_id}/consent")
+def update_customer_consent(
+    customer_id: int,
+    payload: CustomerConsentIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    customer.communication_consent = payload.communication_consent
+    customer.consent_updated_at = datetime.now(timezone.utc)
+    _audit(db, actor, "crm.customer_consent_updated", "customer", str(customer.id), {
+        "communication_consent": customer.communication_consent,
+    })
+    db.commit()
+    return {"customer_id": customer.id, "communication_consent": customer.communication_consent}
