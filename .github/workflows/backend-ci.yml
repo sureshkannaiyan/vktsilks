@@ -43,9 +43,11 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./ci_test.db
           JWT_SECRET: ci-test-secret-not-for-production-0123456789
+          PYTHONPATH: .
         run: pytest -q
       - name: Validate Alembic migration
         env:
           DATABASE_URL: sqlite:///./ci_migration.db
           JWT_SECRET: ci-test-secret-not-for-production-0123456789
+          PYTHONPATH: .
         run: alembic upgrade head
