@@ -73,7 +73,7 @@
             <label>Notes</label><textarea id="customerNotes"></textarea>
             <button id="addCustomerBtn" style="margin-top:14px">Add customer</button><p id="customerMessage" class="muted"></p>
           </div>
-          <div class="panel"><h2>Customer directory</h2><div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div><div id="customerList" class="list"></div></div>
+          <div class="panel"><h2>Customer directory</h2><div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div><div id="customerList" class="list"></div><h3>Customer 360 profile</h3><pre id="customer360" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select a customer to view their CRM activity.</pre></div>
         </div>
       </section>
 
@@ -212,7 +212,7 @@
   };
   async function loadCustomers(q=""){
     const rows=await request("/admin/crm/customers?limit=100"+(q?"&q="+encodeURIComponent(q):""));$("customerList").innerHTML="";
-    rows.forEach(c=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=c.full_name;const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.source].filter(Boolean).join(" · ");info.append(strong,sub);const tag=document.createElement("span");tag.className="status";tag.textContent=c.lifecycle_status;el.append(info,tag);$("customerList").append(el);});
+    rows.forEach(c=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=c.full_name;const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.source].filter(Boolean).join(" · ");info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const tag=document.createElement("span");tag.className="status";tag.textContent=c.lifecycle_status;const view=document.createElement("button");view.className="secondary";view.textContent="View 360";view.onclick=async()=>{try{const profile=await request("/admin/crm/customers/"+c.id);$("customer360").textContent=JSON.stringify(profile,null,2);}catch(e){message("customerMessage",e.message)}};actions.append(tag,view);el.append(info,actions);$("customerList").append(el);});
   }
   $("searchCustomers").onclick=()=>loadCustomers($("customerSearch").value).catch(e=>message("customerMessage",e.message));
   $("createLeadBtn").onclick=async()=>{
