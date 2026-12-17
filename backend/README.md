@@ -34,7 +34,7 @@ The bootstrap utility refuses to create another Super Admin if one already exist
 - `GET /api/v1/campaigns/active`, `GET /api/v1/campaigns/products/{id}/price`
 - `GET /api/v1/storefront/settings`, `GET /api/v1/storefront/homepage`
 - Protected product catalogue, variant, inventory, publish/unpublish and product-media operations under `/api/v1/admin/products` and `/api/v1/admin/media/products`
-- Protected campaign create/list/status operations under `/api/v1/admin/campaigns
+- Protected campaign create/list/status operations under `/api/v1/admin/campaigns`
 - Protected Super Admin branding and homepage settings under `/api/v1/admin/site-settings` and `/api/v1/admin/homepage/sections`
 - Protected Super Admin brand image upload: `POST /api/v1/admin/media/brand` (JPEG, PNG and WebP input; normalized to WebP)
 - Protected Super Admin user management under `/api/v1/admin/users`
