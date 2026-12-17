@@ -39,7 +39,7 @@ def list_products(category: str | None = None, q: str | None = None, skip: int =
 
 @router.get("/{slug}", response_model=ProductOut)
 def get_product(slug: str, db: Session = Depends(get_db)):
-    stmt = select(Product).options(selectinload(Product.images)).where(Product.slug == slug, Product.is_active.is_(True))
+    stmt = select(Product).options(selectinload(Product.images), selectinload(Product.variants)).where(Product.slug == slug, Product.is_active.is_(True))
     product = db.scalar(stmt)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
