@@ -30,6 +30,7 @@ The bootstrap utility refuses to create another Super Admin if one already exist
 - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
 - Customer address book, wishlist, cart, COD checkout and order history under `/api/v1/account/addresses`, `/api/v1/wishlist`, `/api/v1/cart`, `/api/v1/checkout/cod`, and `/api/v1/orders`
 - Protected order processing and COD payment-status APIs under `/api/v1/admin/orders`
+- Admin dashboard KPIs and campaign performance under `/api/v1/admin/dashboard/summary` and `/api/v1/admin/reports/campaigns`
 - `GET /api/v1/products`, `GET /api/v1/products/categories`, `GET /api/v1/products/{slug}` (includes campaign-adjusted display price, variants, search, filters and sorting)
 - `GET /api/v1/campaigns/active`, `GET /api/v1/campaigns/products/{id}/price`
 - `GET /api/v1/storefront/settings`, `GET /api/v1/storefront/homepage`
