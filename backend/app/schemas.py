@@ -8,6 +8,15 @@ class ProductImageOut(BaseModel):
     alt_text: str
     is_primary: bool
 
+class ProductVariantOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    variant_type: str
+    variant_value: str
+    sku: str | None
+    stock_quantity: int
+    additional_price: Decimal
+
 class ProductOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -20,6 +29,7 @@ class ProductOut(BaseModel):
     sale_price: Decimal | None
     stock_quantity: int
     images: list[ProductImageOut] = []
+    variants: list[ProductVariantOut] = []
     campaign_price: Decimal | None = None
     discount_amount: Decimal = Decimal("0.00")
     campaign_id: int | None = None
