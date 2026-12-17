@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./vkt_dev.db"
     redis_url: str = "redis://localhost:6379/0"
     media_root: str = "./private_media"
+    public_media_root: str = "./public_media"
     public_media_base_url: str = ""
     tryon_provider: str = ""
     tryon_api_key: str = ""
