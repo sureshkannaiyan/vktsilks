@@ -20,9 +20,14 @@ class ProductOut(BaseModel):
     sale_price: Decimal | None
     stock_quantity: int
     images: list[ProductImageOut] = []
+    campaign_price: Decimal | None = None
+    discount_amount: Decimal = Decimal("0.00")
+    campaign_id: int | None = None
+    campaign_name: str | None = None
 
 class TryOnJobOut(BaseModel):
     id: int
     product_id: int
     status: str
     created_at: datetime
+
