@@ -476,8 +476,8 @@ async def upload_brand_media(
 ):
     """Validate and normalize a public brand image; private customer photos use a separate store."""
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    raw = await file.read(max_bytes + 1)
-    await file.close()
+    raw = file.file.read(max_bytes + 1)
+    file.file.close()
     if not raw or len(raw) > max_bytes:
         raise HTTPException(status_code=413, detail=f"Image must be smaller than {settings.max_upload_mb} MB.")
     try:
@@ -754,7 +754,7 @@ def set_product_status(
 
 
 @router.post("/media/products", status_code=201)
-async def upload_product_media(
+def upload_product_media(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
