@@ -19,6 +19,9 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/products/categories",
         "/api/v1/cart/items",
         "/api/v1/checkout/cod",
+        "/api/v1/payments/orders/{order_id}/razorpay",
+        "/api/v1/payments/verify",
+        "/api/v1/payments/razorpay/webhook",
         "/api/v1/orders",
         "/api/v1/account/addresses",
         "/api/v1/admin/orders",
@@ -36,3 +39,19 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/products",
     }
     assert expected.issubset(paths)
+
+
+def test_razorpay_checkout_route_is_registered():
+    from app.main import app
+    paths = {route.path for route in app.routes}
+    assert "/api/v1/checkout/razorpay" in paths
+    assert "/api/v1/payments/orders/{order_id}/razorpay" in paths
+
+
+def test_inventory_reservation_model_has_expiry_and_terminal_states():
+    from app.models_platform import InventoryReservation
+    columns = InventoryReservation.__table__.columns
+    assert "expires_at" in columns
+    assert "status" in columns
+    assert "released_at" in columns
+    assert "committed_at" in columns
