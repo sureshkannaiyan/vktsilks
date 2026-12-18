@@ -1,12 +1,11 @@
+import pytest
+from pydantic import ValidationError
 from datetime import datetime, timedelta
 from app.api.segments import SegmentRules, SegmentCreate, BUILT_INS, _matches
 
 def test_segment_rules_reject_unknown_fields():
-    try:
+    with pytest.raises(ValidationError):
         SegmentRules.model_validate({"min_orders":2,"raw_sql":"drop table customers"})
-        assert False
-    except Exception:
-        pass
 
 def test_segment_rules_bounds():
     assert SegmentRules(min_orders=2,max_orders=5).max_orders == 5
