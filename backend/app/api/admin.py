@@ -30,6 +30,10 @@ class CampaignCreate(BaseModel):
     ends_at: datetime
     priority: int = Field(default=100, ge=1, le=10000)
     apply_to_all: bool = False
+    campaign_type: Literal["short_term", "hourly"] = "short_term"
+    daily_start_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    daily_end_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    weekdays: list[int] | None = None
     product_ids: list[int] = []
     categories: list[str] = []
 
@@ -95,6 +99,10 @@ def create_campaign(
     end = payload.ends_at if payload.ends_at.tzinfo else payload.ends_at.replace(tzinfo=timezone.utc)
     if end <= start:
         raise HTTPException(status_code=422, detail="Campaign end must be after its start.")
+    if payload.campaign_type == "hourly" and (not payload.daily_start_time or not payload.daily_end_time or payload.daily_start_time >= payload.daily_end_time):
+        raise HTTPException(status_code=422, detail="Hourly campaigns require a valid daily start and end time.")
+    if payload.weekdays is not None and (not payload.weekdays or any(day < 0 or day > 6 for day in payload.weekdays)):
+        raise HTTPException(status_code=422, detail="Select valid weekdays (0=Monday through 6=Sunday).")
     if payload.discount_type == "percentage" and payload.discount_value > 100:
         raise HTTPException(status_code=422, detail="Percentage discount cannot exceed 100.")
     if not payload.apply_to_all and not payload.product_ids and not payload.categories:
@@ -108,6 +116,10 @@ def create_campaign(
         discount_type=payload.discount_type, discount_value=payload.discount_value,
         max_discount_amount=payload.max_discount_amount, starts_at=start, ends_at=end,
         priority=payload.priority, status="draft", apply_to_all=payload.apply_to_all,
+        campaign_type=payload.campaign_type,
+        daily_start_time=payload.daily_start_time if payload.campaign_type == "hourly" else None,
+        daily_end_time=payload.daily_end_time if payload.campaign_type == "hourly" else None,
+        weekdays=payload.weekdays if payload.campaign_type == "hourly" else None,
         created_by=actor.id,
     )
     db.add(campaign)
@@ -294,6 +306,8 @@ def admin_list_campaigns(
         "discount_type": c.discount_type, "discount_value": c.discount_value,
         "starts_at": c.starts_at, "ends_at": c.ends_at, "priority": c.priority,
         "status": c.status, "apply_to_all": c.apply_to_all,
+        "campaign_type": c.campaign_type, "daily_start_time": c.daily_start_time,
+        "daily_end_time": c.daily_end_time, "weekdays": c.weekdays,
     } for c in rows]
 
 
