@@ -34,7 +34,7 @@
 </main>
 <footer class="footer" id="footer"><div class="wrap footer-grid"><div><h3 id="footerName">VKT Silks & Sarees</h3><p>Tradition in Every Thread. Discover sarees, garments and textile essentials with a blend of heritage and contemporary style.</p><small>Woraiyur, Tiruchirappalli, Tamil Nadu, India</small></div><div><h3>Explore</h3><a href="#collections">Collections</a><a href="#handloom">The Woven Fabric</a><a href="#services">Boutique Services</a></div><div><h3>Contact</h3><a id="phoneLink" href="#">Contact VKT</a><a id="emailLink" href="#">Email VKT</a><small>Customer support and bulk enquiries</small></div></div></footer>
 <div class="toast" id="toast" role="status"></div>
-<div class="overlay" id="authOverlay"><div class="dialog"><div class="dialog-head"><h2 id="authTitle">Your VKT Account</h2><button class="close" data-close="authOverlay">×</button></div><form id="authForm"><div class="form-grid"><div class="field full" id="nameField" hidden><label>Full name</label><input id="authName" autocomplete="name"></div><div class="field full"><label>Email address</label><input id="authEmail" type="email" required autocomplete="email"></div><div class="field full"><label>Password</label><input id="authPassword" type="password" required minlength="12" autocomplete="current-password"></div><div class="field full" id="phoneField" hidden><label>Phone (optional)</label><input id="authPhone" type="tel"></div></div><button class="primary" id="authSubmit" type="submit">Sign in</button></form><p class="dialog-note"><span id="authSwitchText">New to VKT?</span> <a href="#" id="authSwitch" class="text-link">Create an account</a></p><p class="dialog-note">Password must contain at least 12 characters.</p></div></div>
+<div class="overlay" id="authOverlay"><div class="dialog"><div class="dialog-head"><h2 id="authTitle">Your VKT Account</h2><button class="close" data-close="authOverlay">×</button></div><form id="authForm"><div class="form-grid"><div class="field full" id="nameField" hidden><label>Full name</label><input id="authName" autocomplete="name"></div><div class="field full"><label>Email address</label><input id="authEmail" type="email" required autocomplete="email"></div><div class="field full"><label>Password</label><input id="authPassword" type="password" required minlength="8" maxlength="12" autocomplete="current-password"></div><div class="field full" id="phoneField" hidden><label>Phone (optional)</label><input id="authPhone" type="tel"></div><div class="field full" id="otpField" hidden><label>Email verification code</label><input id="authOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></div></div><button class="primary" id="authSubmit" type="submit">Sign in</button></form><p class="dialog-note"><span id="authSwitchText">New to VKT?</span> <a href="#" id="authSwitch" class="text-link">Create an account</a></p><p class="dialog-note" id="forgotLinkWrap"><a href="#" id="forgotLink" class="text-link">Forgot password?</a></p><p class="dialog-note" id="passwordHint">Password must be 8–12 characters.</p><p class="dialog-note" id="authMessage" role="status"></p></div></div>
 <div class="overlay" id="cartOverlay"><div class="dialog"><div class="dialog-head"><h2>Your Shopping Bag</h2><button class="close" data-close="cartOverlay">×</button></div><div id="cartContent"></div></div></div>
 <div class="overlay" id="checkoutOverlay"><div class="dialog"><div class="dialog-head"><h2>Delivery Details</h2><button class="close" data-close="checkoutOverlay">×</button></div><div id="checkoutContent"></div></div></div>
 <div class="overlay" id="wishlistOverlay"><div class="dialog"><div class="dialog-head"><h2>Your Wishlist</h2><button class="close" data-close="wishlistOverlay">×</button></div><div id="wishlistContent"></div></div></div>
@@ -101,13 +101,50 @@
   });
  }
  async function requireLogin(){if(state.token)return true;openAuth("login");toast("Please sign in to continue");return false}
- function openAuth(mode){state.authMode=mode;$("authTitle").textContent=mode==="login"?"Your VKT Account":"Create your VKT Account";$("authSubmit").textContent=mode==="login"?"Sign in":"Create account";$("nameField").hidden=mode==="login";$("phoneField").hidden=mode==="login";$("authSwitchText").textContent=mode==="login"?"New to VKT?":"Already have an account?";$("authSwitch").textContent=mode==="login"?"Create an account":"Sign in";open("authOverlay")}
+ function openAuth(mode){
+  state.authMode=mode;state.otpPending=false;
+  $("authTitle").textContent=mode==="login"?"Your VKT Account":mode==="register"?"Create your VKT Account":"Reset your password";
+  $("authSubmit").textContent=mode==="login"?"Sign in":mode==="register"?"Send verification code":"Send reset code";
+  $("nameField").hidden=mode!=="register";$("phoneField").hidden=mode!=="register";
+  $("otpField").hidden=true;$("authOtp").required=false;$("authPassword").required=mode!=="forgot";
+  $("authPassword").autocomplete=mode==="login"?"current-password":"new-password";
+  $("authPassword").minLength=mode==="login"?0:8;$("authPassword").maxLength=mode==="login"?200:12;
+  $("forgotLinkWrap").hidden=mode!=="login";$("authSwitchText").textContent=mode==="login"?"New to VKT?":"Already have an account?";
+  $("authSwitch").textContent=mode==="login"?"Create an account":"Sign in";
+  $("passwordHint").textContent=mode==="login"?"": "New passwords must be 8–12 characters.";
+  $("authMessage").textContent="";open("authOverlay");
+ }
  $("authSwitch").addEventListener("click",e=>{e.preventDefault();openAuth(state.authMode==="login"?"register":"login")});
+ $("forgotLink").addEventListener("click",e=>{e.preventDefault();openAuth("forgot")});
  $("authForm").addEventListener("submit",async e=>{
-  e.preventDefault();const mode=state.authMode;
-  const payload={email:$("authEmail").value,password:$("authPassword").value};
-  if(mode==="register"){payload.full_name=$("authName").value;payload.phone=$("authPhone").value||null}
-  try{const result=await api("/auth/"+(mode==="login"?"login":"register"),{method:"POST",body:JSON.stringify(payload)});state.token=result.access_token;state.user=result.user;localStorage.setItem("vkt_access_token",state.token);close("authOverlay");toast("Welcome to VKT, "+result.user.full_name);updateAccount();}catch(err){toast(err.message)}
+  e.preventDefault();const mode=state.authMode,email=$("authEmail").value.trim().toLowerCase(),password=$("authPassword").value;
+  const otp=$("authOtp").value.trim();
+  try{
+   if(mode==="login"){
+    const result=await api("/auth/login",{method:"POST",body:JSON.stringify({email,password})});
+    state.token=result.access_token;state.user=result.user;localStorage.setItem("vkt_access_token",state.token);close("authOverlay");toast("Welcome to VKT, "+result.user.full_name);updateAccount();return;
+   }
+   if(mode==="register"){
+    const payload={email,password,full_name:$("authName").value,phone:$("authPhone").value||null};
+    await api("/auth/register/request-otp",{method:"POST",body:JSON.stringify(payload)});
+    state.authMode="register_verify";$("otpField").hidden=false;$("authOtp").required=true;
+    $("authSubmit").textContent="Verify & create account";$("authMessage").textContent="Enter the 6-digit code sent to your email. It expires in 10 minutes.";toast("Verification code sent");return;
+   }
+   if(mode==="register_verify"){
+    const payload={email,password,full_name:$("authName").value,phone:$("authPhone").value||null,otp};
+    const result=await api("/auth/register/verify",{method:"POST",body:JSON.stringify(payload)});
+    state.token=result.access_token;state.user=result.user;localStorage.setItem("vkt_access_token",state.token);close("authOverlay");toast("Your VKT account is ready");updateAccount();return;
+   }
+   if(mode==="forgot"){
+    await api("/auth/password/forgot",{method:"POST",body:JSON.stringify({email})});
+    state.authMode="forgot_verify";$("otpField").hidden=false;$("authOtp").required=true;$("authPassword").required=true;
+    $("authSubmit").textContent="Reset password";$("authMessage").textContent="If an active account exists, a code has been sent. Enter it and your new password.";toast("If the account exists, a reset code was sent");return;
+   }
+   if(mode==="forgot_verify"){
+    await api("/auth/password/reset",{method:"POST",body:JSON.stringify({email,otp,new_password:password})});
+    $("authMessage").textContent="Password updated. Please sign in.";toast("Password updated");openAuth("login");$("authEmail").value=email;return;
+   }
+  }catch(err){$("authMessage").textContent=err.message;toast(err.message)}
  });
  function updateAccount(){$("accountBtn").innerHTML="<b>♙</b>"+(state.user?safe(state.user.full_name.split(" ")[0]):"Account")}
  $("accountBtn").addEventListener("click",async()=>{if(!state.token){openAuth("login");return}try{state.user=await api("/auth/me");updateAccount();toast("Signed in as "+state.user.email)}catch(e){logout()}});
