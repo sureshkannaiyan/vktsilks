@@ -178,42 +178,89 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
         except (jwt.PyJWTError, TypeError, ValueError):
             pass
     _rate_limit(request, user_id)
-    messages = [{"role":item.role,"content":[{"type":"input_text","text":item.content[:2000]}]}
-        for item in payload.history[-8:] if item.role in {"user","assistant"}]
-    messages.append({"role":"user","content":[{"type":"input_text","text":payload.message.strip()}]})
+    messages = [
+        {"role": item.role, "content": [{"type": "input_text", "text": item.content[:2000]}]}
+        for item in payload.history[-8:] if item.role in {"user", "assistant"}
+    ]
+    messages.append({"role": "user", "content": [{"type": "input_text", "text": payload.message.strip()}]})
     tools = _tool_definitions()
-    headers = {"Authorization":f"Bearer {settings.openai_api_key}","Content-Type":"application/json"}
+    headers = {"Authorization": f"Bearer {settings.openai_api_key}", "Content-Type": "application/json"}
     max_tokens = max(200, min(settings.chatbot_max_output_tokens, 2000))
-    started_at = time.monotonic()\n    tool_names: list[str] = []\n    body = {"model":settings.chatbot_model,"reasoning":{"effort":settings.chatbot_reasoning_effort},
-        "instructions":SYSTEM_PROMPT,"input":messages,"tools":tools,"tool_choice":"auto",
-        "max_output_tokens":max_tokens,"store":False}
+    started_at = time.monotonic()
+    tool_names: list[str] = []
+    body = {
+        "model": settings.chatbot_model,
+        "reasoning": {"effort": settings.chatbot_reasoning_effort},
+        "instructions": SYSTEM_PROMPT,
+        "input": messages,
+        "tools": tools,
+        "tool_choice": "auto",
+        "max_output_tokens": max_tokens,
+        "store": False,
+    }
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(35, connect=8)) as client:
-            response = await client.post("https://api.openai.com/v1/responses",headers=headers,json=body)
+            moderation = await client.post(
+                "https://api.openai.com/v1/moderations",
+                headers=headers,
+                json={"model": "omni-moderation-latest", "input": payload.message.strip()},
+            )
+            moderation.raise_for_status()
+            if moderation.json().get("results", [{}])[0].get("flagged"):
+                raise HTTPException(status_code=400, detail="Please rephrase your message and try again.")
+            response = await client.post("https://api.openai.com/v1/responses", headers=headers, json=body)
             response.raise_for_status()
             result = response.json()
-            calls = [item for item in result.get("output",[]) if item.get("type") == "function_call"]
+            calls = [item for item in result.get("output", []) if item.get("type") == "function_call"]
             if calls:
                 outputs = []
                 for call in calls[:5]:
+                    tool_names.append(str(call.get("name", "unknown"))[:80])
                     try:
                         args = json.loads(call.get("arguments") or "{}")
-                        if not isinstance(args, dict): raise ValueError("Invalid tool arguments")
-                        value = _execute_tool(call.get("name",""),args,db,user_id,user_role)
+                        if not isinstance(args, dict):
+                            raise ValueError("Invalid tool arguments")
+                        value = _execute_tool(call.get("name", ""), args, db, user_id, user_role)
                     except Exception:
-                        value = {"error":"The requested store information could not be retrieved."}
-                    outputs.append({"type":"function_call_output","call_id":call.get("call_id"),
-                        "output":json.dumps(value,ensure_ascii=False,default=str)})
-                followup = {"model":settings.chatbot_model,"reasoning":{"effort":settings.chatbot_reasoning_effort},
-                    "instructions":SYSTEM_PROMPT,"input":messages + result.get("output",[]) + outputs,
-                    "tools":tools,"tool_choice":"none","max_output_tokens":max_tokens,"store":False}
-                response = await client.post("https://api.openai.com/v1/responses",headers=headers,json=followup)
+                        value = {"error": "The requested store information could not be retrieved."}
+                    outputs.append({
+                        "type": "function_call_output",
+                        "call_id": call.get("call_id"),
+                        "output": json.dumps(value, ensure_ascii=False, default=str),
+                    })
+                followup = {
+                    "model": settings.chatbot_model,
+                    "reasoning": {"effort": settings.chatbot_reasoning_effort},
+                    "instructions": SYSTEM_PROMPT,
+                    "input": messages + result.get("output", []) + outputs,
+                    "tools": tools,
+                    "tool_choice": "none",
+                    "max_output_tokens": max_tokens,
+                    "store": False,
+                }
+                response = await client.post("https://api.openai.com/v1/responses", headers=headers, json=followup)
                 response.raise_for_status()
                 result = response.json()
         answer = _extract_text(result)
-        if not answer: raise RuntimeError("The model returned no text.")
-        db.add(AuditEvent(actor_user_id=user_id, action="chatbot.message", entity_type="chatbot",\n            details={"model":settings.chatbot_model,"user_role":user_role or "anonymous",\n                     "tools_called":tool_names,"duration_ms":int((time.monotonic()-started_at)*1000),\n                     "success":True}))\n        db.commit()\n        return {"answer":answer}
+        if not answer:
+            raise RuntimeError("The model returned no text.")
+        db.add(AuditEvent(
+            actor_user_id=user_id,
+            action="chatbot.message",
+            entity_type="chatbot",
+            details={
+                "model": settings.chatbot_model,
+                "user_role": user_role or "anonymous",
+                "tools_called": tool_names,
+                "duration_ms": int((time.monotonic() - started_at) * 1000),
+                "success": True,
+            },
+        ))
+        db.commit()
+        return {"answer": answer}
+    except HTTPException:
+        raise
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502,detail="The VKT chat assistant could not reach its language service.") from exc
-    except (httpx.TimeoutException,httpx.RequestError,ValueError,RuntimeError) as exc:
-        raise HTTPException(status_code=502,detail="The VKT chat assistant is temporarily unavailable. Please retry.") from exc
+        raise HTTPException(status_code=502, detail="The VKT chat assistant could not reach its language service.") from exc
+    except (httpx.TimeoutException, httpx.RequestError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=502, detail="The VKT chat assistant is temporarily unavailable. Please retry.") from exc
