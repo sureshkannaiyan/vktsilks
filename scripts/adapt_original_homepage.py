@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import re
 import shutil
-import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +15,7 @@ INTEGRATION_TAG = '<script src="/storefront-integration.js" defer></script>'
 REQUIRED_IDS = ("shop", "account", "cart", "virtual-tryon", "primaryNav", "q")
 
 def valid_original(html: str) -> bool:
-    return all(re.search(rf'\\bid=["\\']{re.escape(item)}["\\']', html) for item in REQUIRED_IDS)
+    return all(re.search(rf"""\bid=["']{re.escape(item)}["']""", html) for item in REQUIRED_IDS)
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -25,7 +24,6 @@ def main() -> None:
     parser.add_argument("--target", type=Path, default=DEFAULT_TARGET)
     args = parser.parse_args()
     target = args.target.resolve()
-    temp_path = None
 
     if args.source:
         source = args.source.resolve()
@@ -54,7 +52,7 @@ def main() -> None:
 
     if not valid_original(html):
         raise SystemExit("Source is not the expected original VKT homepage; required section IDs are missing.")
-    if not re.search(r"</body\\s*>", html, re.I):
+    if not re.search(r"</body\s*>", html, re.I):
         raise SystemExit("Original homepage has no closing body tag; refusing to overwrite the storefront.")
 
     old_backdrop = "if(e.target===m)m.classList.remove('show')"
@@ -65,7 +63,7 @@ def main() -> None:
         raise SystemExit("Original account modal handler was not found; refusing an unsafe restore.")
 
     if INTEGRATION_TAG not in html:
-        html = re.sub(r"</body\\s*>", INTEGRATION_TAG + "\\n</body>", html, count=1, flags=re.I)
+        html = re.sub(r"</body\s*>", INTEGRATION_TAG + "\n</body>", html, count=1, flags=re.I)
     if INTEGRATION_TAG not in html:
         raise SystemExit("Could not attach the existing live storefront integration module.")
 
