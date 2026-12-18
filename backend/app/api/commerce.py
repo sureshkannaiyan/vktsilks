@@ -347,36 +347,6 @@ def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User 
             "unit_price": item.unit_price, "discount_amount": item.discount_amount,
             "line_total": item.line_total,
         } for item in items],
-    }@router.get("/api/v1/orders")
-def list_customer_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    customer = _customer(db, user)
-    rows = db.scalars(select(Order).where(Order.customer_id == customer.id).order_by(Order.created_at.desc())).all()
-    return [{
-        "id": order.id, "order_number": order.order_number, "status": order.status,
-        "payment_method": order.payment_method, "payment_status": order.payment_status,
-        "grand_total": order.grand_total, "created_at": order.created_at,
-    } for order in rows]
-
-
-@router.get("/api/v1/orders/{order_id}")
-def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    customer = _customer(db, user)
-    order = db.scalar(select(Order).where(Order.id == order_id, Order.customer_id == customer.id))
-    if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-    items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
-    return {
-        "id": order.id, "order_number": order.order_number, "status": order.status,
-        "payment_method": order.payment_method, "payment_status": order.payment_status,
-        "shipping_address": order.shipping_address_snapshot, "subtotal": order.subtotal,
-        "discount_total": order.discount_total, "shipping_fee": order.shipping_fee,
-        "grand_total": order.grand_total, "created_at": order.created_at,
-        "items": [{
-            "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
-            "variant": item.variant_snapshot, "quantity": item.quantity,
-            "unit_price": item.unit_price, "discount_amount": item.discount_amount,
-            "line_total": item.line_total,
-        } for item in items],
     }
 
 
