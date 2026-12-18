@@ -19,7 +19,7 @@ async function load(){
    let unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
    return '<article class="product" data-id="'+p.id+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'">':'')+'<h3>'+esc(p.name)+'</h3><p>'+esc(p.description||p.category||'')+'</p>'+variantUI+'<strong>'+money(price)+'</strong>'+(Number(p.discount_amount)>0?'<small> '+esc(p.campaign_name||'Offer')+'</small>':'')+'<button class="vkt-add" type="button" '+(unavailable?'disabled':'')+'>'+(unavailable?'Out of Stock':'Add to Cart')+'</button><button class="vkt-wish" type="button">♡</button></article>';
   }).join(''):'<p>No products found.</p>';
-  $$('#shop .product').forEach(card=>{let p=products.find(x=>x.id===Number(card.dataset.id));$('.vkt-add',card).onclick=()=>{let sel=$('.vkt-variant',card);if((p.variants||[]).length&&!sel.value){note('Please select a size or variant.');sel.focus();return;}add(p,sel?.value?Number(sel.value):null);};$('.vkt-wish',card).onclick=()=>wish(p);});
+  $$('#shop .product').forEach(card=>{let p=products.find(x=>x.id===Number(card.dataset.id));$('.vkt-add',card).onclick=()=>{let sel=$('.vkt-variant',card);if((p.variants||[]).length&&!sel.value){note('Please select a size or variant.');sel.focus();return;}add(p,sel?.value?Number(sel.value):null);};$('.vkt-wish',card).onclick=()=>wish(p);$('.vkt-tryon',card).onclick=()=>tryOn(p);});
  }catch(e){note('Unable to load catalogue: '+e.message);}
 }
 async function loadCategories(){
@@ -48,7 +48,31 @@ async function add(p,variantId){
  catch(e){note(e.message);}
 }
 async function wish(p){if(!ensureLogin())return;try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});note('Added to wishlist.');}catch(e){note(e.message);}}
-function showCart(){
+
+async function tryOn(product){
+ if(!ensureLogin())return;
+ let input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.click();
+ input.onchange=async()=>{
+  const file=input.files?.[0];if(!file)return;
+  if(file.size>10*1024*1024){note('Please select a photo smaller than 10 MB.');return;}
+  if(!window.confirm('I consent to VKT processing my photograph for this virtual try-on. The image will be used to generate and display my try-on result. Continue?'))return;
+  const data=new FormData();data.append('product_id',String(product.id));data.append('consent','true');data.append('person_image',file);
+  try{
+   note('Creating your virtual try-on. Please wait…');
+   const response=await fetch(API+'/virtual-tryon/jobs',{method:'POST',headers:{Authorization:'Bearer '+token},body:data});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(result.detail||'Virtual Try-On failed.');
+   const imageResponse=await fetch(result.result_url,{headers:{Authorization:'Bearer '+token}});
+   if(!imageResponse.ok)throw Error('The generated image could not be loaded.');
+   const blob=await imageResponse.blob(),url=URL.createObjectURL(blob);
+   let modal=document.getElementById('vkt-tryon-viewer');
+   if(!modal){modal=document.createElement('div');modal.id='vkt-tryon-viewer';modal.innerHTML='<div><button type="button" aria-label="Close">×</button><h2>Your VKT Virtual Try-On</h2><img alt="Virtual try-on result"><a download="vkt-virtual-tryon.jpg">Download image</a></div>';document.body.append(modal);}
+   modal.querySelector('img').src=url;modal.querySelector('a').href=url;modal.style.display='flex';
+   modal.querySelector('button').onclick=()=>{modal.style.display='none';URL.revokeObjectURL(url);};
+  }catch(error){note(error.message||'Virtual Try-On failed. Please retry.');}
+ };
+}
+\nfunction showCart(){
  if(!token){login();return;}
  api('/cart').then(c=>{
   const rows=c.items||[],box=$('#cart .modal');if(!box)return;
@@ -89,7 +113,7 @@ function bind(){
  loadCategories().finally(load);
 }
 let st=document.createElement('style');
-st.textContent='.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
+st.textContent='.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}.vkt-tryon{margin:8px 0 0;padding:9px 14px;border:1px solid #d5a33b;border-radius:20px;background:#fff7e9;color:#8e174b;cursor:pointer;font-weight:700}#vkt-tryon-viewer{display:none;position:fixed;inset:0;z-index:9999;background:#101827cc;align-items:center;justify-content:center;padding:16px}#vkt-tryon-viewer>div{background:#fffdf8;border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto;text-align:center}#vkt-tryon-viewer img{display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:12px auto}#vkt-tryon-viewer button{float:right;border:0;background:transparent;font-size:26px}#vkt-tryon-viewer a{display:inline-block;background:#8e174b;color:#fff;padding:10px 18px;border-radius:22px}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
 document.head.append(st);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
