@@ -67,8 +67,8 @@ def get_outbound_email(
     if row.category == "otp":
         # OTP messages remain archived encrypted, but the dashboard never reveals live codes.
         import re
-        text_body = re.sub(r"(?<!\\d)\\d{6}(?!\\d)", "[REDACTED]", text_body)
-        html_body = re.sub(r"(?<!\\d)\\d{6}(?!\\d)", "[REDACTED]", html_body)
+        text_body = re.sub(r"(?<!\d)\d{6}(?!\d)", "[REDACTED]", text_body)
+        html_body = re.sub(r"(?<!\d)\d{6}(?!\d)", "[REDACTED]", html_body)
     return {
         "id": row.id, "recipient": row.recipient, "subject": row.subject,
         "category": row.category, "status": row.status,
