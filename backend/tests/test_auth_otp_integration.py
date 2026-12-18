@@ -24,7 +24,7 @@ def test_registration_login_and_password_reset_flow(monkeypatch):
 
     app.dependency_overrides[get_db] = override_db
     sent_codes = []
-    monkeypatch.setattr(auth_otp, "_send_otp", lambda email, code, purpose: sent_codes.append((email, code, purpose)))
+    monkeypatch.setattr(auth_otp, "_send_otp", lambda db, email, code, purpose: sent_codes.append((email, code, purpose)))
     client = TestClient(app)
     email = "vkt-otp-flow@example.com"
     original_password = "Vkt" + "12345"
