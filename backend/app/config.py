@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     tryon_fallback_provider: str = "openai"
     tryon_fallback_enabled: bool = True
     tryon_timeout_seconds: int = 75
+    tryon_result_retention_days: int = 7
     openai_api_key: str = ""
     openai_image_model: str = "gpt-image-2.6-sunburst"
     chatbot_enabled: bool = False
