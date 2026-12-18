@@ -34,8 +34,11 @@ jobs:
           from pathlib import Path
           p = Path("frontend/storefront/index.html")
           html = p.read_text()
-          script = '<script src="/storefront-integration.js" defer></script>'
-          if script not in html:
+          script = '<script src="/storefront-integration.js?v=20261218-account-flow-2" defer></script>'
+          legacy_script = '<script src="/storefront-integration.js" defer></script>'
+          if legacy_script in html:
+              html = html.replace(legacy_script, script, 1)
+          elif script not in html:
               if "</body>" not in html:
                   raise SystemExit("Storefront homepage is missing closing body tag")
               html = html.replace("</body>", script + "\n</body>", 1)
