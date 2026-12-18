@@ -166,7 +166,7 @@
           <div class="panel"><h2>Create Admin / Staff account</h2>
             <label>Full name</label><input id="newUserName">
             <label>Email</label><input id="newUserEmail" type="email">
-            <label>Temporary password (minimum 12 characters)</label><input id="newUserPassword" type="password">
+            <label>Temporary password (8–12 characters)</label><input id="newUserPassword" type="password" minlength="8" maxlength="12">
             <label>Role</label><select id="newUserRole"><option value="staff">Staff</option><option value="admin">Admin</option></select>
             <button id="createUserBtn" style="margin-top:14px">Create account</button><p id="userMessage" class="muted"></p>
           </div>
