@@ -734,7 +734,15 @@ footer{background:linear-gradient(115deg,#2e1023,#541a36)!important;color:#f8ead
 <section class="services">
 <div class="service"><i>🚚</i><span>Nationwide &amp; International<br/>Shipping</span></div><div class="service"><i>♢</i><span>Trusted Brands &amp;<br/>Quality Products</span></div><div class="service"><i>⟳</i><span>Easy Returns<br/>&amp; Exchanges</span></div><div class="service"><i>▣</i><span>Secure Payments<br/>(UPI, Cards, Net Banking)</span></div><div class="service"><i>▤</i><span>GST Bill<br/>Available</span></div><div class="service"><i>♧</i><span>Bulk &amp; Corporate<br/>Orders</span></div>
 </section>
-<section class="lower" id="shop"><h2>Discover VKT Collections</h2><p>Explore traditional clothing and everyday textile essentials for the whole family.</p><div class="products">
+<section class="lower" id="shop"><h2>Discover VKT Collections</h2><p>Explore traditional clothing and everyday textile essentials for the whole family.</p>
+<div class="vkt-catalog-toolbar" aria-label="Product catalogue filters">
+ <label>Category<select id="vkt-filter-category"><option value="">All collections</option></select></label>
+ <label>Minimum price<input id="vkt-min-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Min"></label>
+ <label>Maximum price<input id="vkt-max-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Max"></label>
+ <label>Sort by<select id="vkt-sort"><option value="newest">Latest arrivals</option><option value="price_asc">Price: Low to High</option><option value="price_desc">Price: High to Low</option><option value="name">Name: A to Z</option></select></label>
+ <button type="button" id="vkt-apply-filters" class="btn">Apply</button><button type="button" id="vkt-clear-filters" class="vkt-clear-filter">Clear</button>
+</div><div class="vkt-catalog-meta"><span id="vkt-result-count" aria-live="polite">Loading collections…</span><span>Tradition in Every Thread</span></div>
+<div class="products" aria-live="polite">
 <article class="product"><img alt="Silk saree" src="/assets/images/vkt-image-23.webp"/><h3>Silk Sarees</h3><p>Traditional silk styles for every celebration.</p></article>
 <article class="product"><img alt="Cotton saree" src="/assets/images/vkt-image-24.webp"/><h3>Cotton Sarees</h3><p>Comfortable cotton for everyday elegance.</p></article>
 <article class="product"><img alt="Cotton shirt" src="/assets/images/vkt-image-25.webp"/><h3>Cotton Shirts</h3><p>Classic essentials for men.</p></article>
@@ -1063,6 +1071,42 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
 /* Move the centered mobile/tablet hero caption slightly lower without changing its size. */
 @media (max-width:900px){.hero.vkt-hero .vkt-hero-copy{bottom:36px!important;}}
 @media (max-width:600px){.hero.vkt-hero .vkt-hero-copy{bottom:30px!important;}}
+</style>
+
+<style id="vkt-product-listing">
+#shop .vkt-catalog-toolbar{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.25fr auto auto;gap:10px;align-items:end;background:#fffaf1;border:1px solid #e7d6bd;border-radius:16px;padding:15px;margin:20px 0 12px}
+#shop .vkt-catalog-toolbar label{display:grid;gap:6px;color:#574537;font-size:12px;font-weight:700}
+#shop .vkt-catalog-toolbar input,#shop .vkt-catalog-toolbar select{width:100%;min-width:0;height:42px;border:1px solid #d9c5a7;border-radius:9px;padding:0 10px;background:#fff;color:#18243a}
+#shop .vkt-catalog-toolbar .btn{height:42px;margin:0;padding:0 18px;white-space:nowrap}
+#shop .vkt-clear-filter{height:42px;padding:0 15px;border:1px solid #9d124c;border-radius:24px;color:#9d124c;background:transparent;font-weight:700}
+#shop .vkt-catalog-meta{display:flex;justify-content:space-between;gap:12px;margin:12px 2px 15px;color:#75624f;font-size:13px}
+#shop .products{align-items:stretch}
+#shop .product{display:flex;flex-direction:column;min-width:0;box-shadow:0 3px 14px #6b4b2510;transition:transform .2s,box-shadow .2s}
+#shop .product:hover{transform:translateY(-3px);box-shadow:0 9px 24px #6b4b2520}
+#shop .product>img{height:auto!important;aspect-ratio:4/5;object-fit:cover;background:#f5ead9}
+#shop .product .vkt-product-category{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:#8b6a3e;margin:9px 0 0}
+#shop .product h3{font:600 16px Georgia,serif;line-height:1.35;color:#102b55}
+#shop .product .vkt-product-description{font-size:12px;line-height:1.5;color:#6c6257;min-height:36px}
+#shop .product .vkt-price-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:8px}
+#shop .product .vkt-price-row strong{display:inline!important;margin:0!important;font-size:17px}
+#shop .product del{font-size:12px;color:#8a8178}
+#shop .product .vkt-offer-badge{display:inline-block;background:#fff0e6;color:#9d124c;border-radius:20px;padding:4px 8px;font-size:10px;font-weight:700}
+#shop .product .vkt-product-actions{display:grid;grid-template-columns:1fr 42px;gap:7px;margin-top:12px}
+#shop .product .vkt-add{margin:0;min-height:40px}
+#shop .product .vkt-details{border:1px solid #d5a33b;border-radius:22px;background:#fffaf0;color:#8e174b;font-weight:700;padding:8px 10px}
+#shop .product .vkt-wish{margin:0;min-height:40px;font-size:19px}
+#shop .product .vkt-tryon{grid-column:1/-1;margin:0}
+#vkt-product-viewer{display:none;position:fixed;inset:0;z-index:10000;background:#152035c9;align-items:center;justify-content:center;padding:16px}
+#vkt-product-viewer .vkt-detail-panel{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;background:#fffaf1;border-radius:18px;max-width:900px;width:100%;max-height:90vh;overflow:auto;padding:22px}
+#vkt-product-viewer .vkt-detail-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+#vkt-product-viewer .vkt-detail-gallery img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:#f0e4d3}
+#vkt-product-viewer .vkt-detail-copy h2{font:30px Georgia,serif;color:#102b55;margin:8px 0}
+#vkt-product-viewer .vkt-detail-copy p{line-height:1.65;color:#64594e}
+#vkt-product-viewer .vkt-detail-close{position:absolute;right:12px;top:8px;border:0;background:transparent;font-size:30px;color:#102b55;z-index:2}
+#vkt-product-viewer .vkt-detail-price{font-size:23px;color:#9d124c;font-weight:700}
+#vkt-product-viewer .vkt-detail-copy .vkt-add{min-height:42px}
+@media(max-width:1000px){#shop .vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}#shop .vkt-catalog-toolbar .btn,#shop .vkt-clear-filter{width:100%}}
+@media(max-width:600px){#shop .vkt-catalog-toolbar{grid-template-columns:1fr 1fr;padding:11px;gap:8px}#shop .vkt-catalog-toolbar label:first-child,#shop .vkt-catalog-toolbar label:nth-child(4){grid-column:1/-1}#shop .vkt-catalog-toolbar input,#shop .vkt-catalog-toolbar select{height:39px;font-size:13px}#shop .vkt-catalog-meta{font-size:11px}#shop .product{padding:7px}#shop .product h3{font-size:14px}#shop .product .vkt-product-description{font-size:11px}#shop .product .vkt-add{font-size:11px;padding:8px 5px}#shop .product .vkt-wish{padding:6px}#shop .product .vkt-tryon{font-size:11px;padding:8px 5px}#vkt-product-viewer .vkt-detail-panel{grid-template-columns:1fr;padding:16px;gap:12px}#vkt-product-viewer .vkt-detail-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}#vkt-product-viewer .vkt-detail-copy h2{font-size:23px}}
 </style>
 <script src="/storefront-integration.js" defer></script>
 </body></html>
