@@ -12,11 +12,14 @@ from __future__ import annotations
 import argparse
 import re
 import shutil
+import tempfile
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = ROOT / "vktsilks.html"
+DEFAULT_ARCHIVE = ROOT / "vkt-original-homepage-handoff.zip"
 DEFAULT_TARGET = ROOT / "frontend" / "storefront" / "index.html"
 INTEGRATION_TAG = '<script src="/storefront-integration.js" defer></script>'
 
@@ -70,6 +73,8 @@ def main() -> None:
 
     target.write_text(html, encoding="utf-8")
     written = target.read_text(encoding="utf-8")
+    if temporary_source is not None:
+        temporary_source.unlink(missing_ok=True)
     if INTEGRATION_TAG not in written or "m.id!=='account'" not in written:
         raise SystemExit("Post-write validation failed; restore the backup before deployment.")
     print(f"Restored original VKT homepage to: {target}")
