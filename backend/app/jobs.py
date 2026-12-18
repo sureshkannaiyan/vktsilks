@@ -22,6 +22,8 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
             return {"status": "missing", "job_id": job_id}
         if job.status == "completed" and job.result_image_path:
             return {"status": "completed", "job_id": job_id}
+        if job.status == "expired":
+            return {"status": "expired", "job_id": job_id}
         job.status = "processing"
         job.error_message = None
         db.commit()
