@@ -39,7 +39,6 @@ class Settings(BaseSettings):
     imap_host: str = "imap.secureserver.net"
     imap_port: int = 993
     imap_sent_folder: str = "Sent"
-    email_archive_key: str = ""
     razorpay_enabled: bool = False
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
