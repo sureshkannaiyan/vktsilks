@@ -118,7 +118,7 @@
             <label>Last order within days</label><input id="segmentLastOrderDays" type="number" min="0">
             <label>No activity for days</label><input id="segmentNoActivityDays" type="number" min="1">
             <label>Customer source</label><select id="segmentSource"><option value="">Any source</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select>
-            <label>Recent activity type</label><select id="segmentActivity"><option value="">Any activity</option><option value="product_view">Product view</option><option value="search">Search</option><option value="try_on_started">Virtual Try-On</option><option value="cart_added">Added to cart</option></select>
+            <label>Activity type</label><select id="segmentActivity"><option value="">Any activity</option><option value="product_view">Product view</option><option value="search">Search</option><option value="try_on_started">Virtual Try-On</option><option value="cart_added">Added to cart</option></select>
             <button id="createSegmentBtn" style="margin-top:14px">Save segment</button>
           </div>
           <div class="panel"><h2>Segment customers</h2><div id="segmentMemberTitle" class="muted">Choose a segment to view matching customers.</div><div id="segmentMembers" class="list"></div></div>
@@ -363,7 +363,8 @@
       $("segmentSource").value="";$("segmentActivity").value="";await loadSegments();
     }catch(e){message("segmentMessage",e.message);}
   };
-\n  $("createUserBtn").onclick=async()=>{
+
+  $("createUserBtn").onclick=async()=>{
     try{const data=await request("/admin/users",{method:"POST",body:JSON.stringify({full_name:$("newUserName").value,email:$("newUserEmail").value,password:$("newUserPassword").value,role:$("newUserRole").value})});message("userMessage","Account created #"+data.id,true);$("newUserPassword").value="";await loadUsers();}
     catch(e){message("userMessage",e.message);}
   };
