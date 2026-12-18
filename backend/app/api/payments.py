@@ -199,10 +199,16 @@ async def razorpay_webhook(
     gateway_payment_id = entity.get("id")
     if not gateway_order_id or not gateway_payment_id:
         raise HTTPException(status_code=400, detail="Webhook payment reference is incomplete.")
-    payment = db.scalar(select(Payment).where(
+    # Use the same lock order as the expiry worker: order, payment, reservations.
+    # This prevents a webhook/expiry deadlock when capture arrives at the expiry boundary.
+    payment_ref = db.scalar(select(Payment).where(
         Payment.gateway == "razorpay",
         Payment.gateway_order_id == gateway_order_id,
-    ).with_for_update())
+    ))
+    if payment_ref is None:
+        return {"received": True, "processed": False}
+    order = db.scalar(select(Order).where(Order.id == payment_ref.order_id).with_for_update())
+    payment = db.scalar(select(Payment).where(Payment.id == payment_ref.id).with_for_update())
     if payment is None:
         return {"received": True, "processed": False}
     if payment.status == "captured":
@@ -213,7 +219,6 @@ async def razorpay_webhook(
         raise HTTPException(status_code=400, detail="Captured amount does not match the order.")
     if payment.gateway_payment_id and payment.gateway_payment_id != gateway_payment_id:
         raise HTTPException(status_code=409, detail="Captured payment ID does not match the verified checkout attempt.")
-    order = db.scalar(select(Order).where(Order.id == payment.order_id).with_for_update())
     reservations = db.scalars(select(InventoryReservation).where(
         InventoryReservation.order_id == payment.order_id
     ).with_for_update()).all()
