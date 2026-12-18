@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from .config import settings
-from .api import catalog, tryon, campaigns, storefront, auth, admin, commerce, payments, chatbot, activity, segments, auth_otp
+from .api import catalog, tryon, campaigns, storefront, auth, admin, commerce, payments, chatbot, activity, segments, auth_otp, emails
 from . import models, models_platform  # noqa: F401
 
 app = FastAPI(title=settings.app_name, version="0.2.0")
@@ -28,6 +28,7 @@ app.include_router(campaigns.router, prefix=settings.api_prefix)
 app.include_router(storefront.router, prefix=settings.api_prefix)
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(auth_otp.router, prefix=settings.api_prefix)
+app.include_router(emails.router, prefix=settings.api_prefix)
 app.include_router(admin.router, prefix=settings.api_prefix)
 app.include_router(commerce.router)
 app.include_router(payments.router)
