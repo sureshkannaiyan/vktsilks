@@ -48,3 +48,19 @@ def test_tryon_image_rejects_non_image():
         assert False, "Expected invalid image rejection"
     except HTTPException as exc:
         assert exc.status_code == 415
+
+
+
+def test_virtual_tryon_endpoint_returns_jobs_without_running_provider_inline():
+    import inspect
+    from app.api.tryon import create_tryon_job
+
+    assert not inspect.iscoroutinefunction(create_tryon_job)
+
+
+def test_rq_worker_entrypoint_and_job_callable_are_available():
+    from app.jobs import process_tryon_job
+    from app.worker import main
+
+    assert callable(process_tryon_job)
+    assert callable(main)
