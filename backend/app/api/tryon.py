@@ -172,12 +172,12 @@ def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
 
     try:
         connection = Redis.from_url(settings.redis_url, socket_connect_timeout=3, socket_timeout=3)
-        queue = Queue("tryon", connection=connection, default_timeout=max(180, settings.tryon_timeout_seconds * 2))
+        queue = Queue("tryon", connection=connection, default_timeout=max(300, settings.tryon_timeout_seconds * 3))
         from ..jobs import cleanup_failed_tryon_job
         queue.enqueue(
             "app.jobs.process_tryon_job",
             job.id,
-            job_timeout=max(180, settings.tryon_timeout_seconds * 2),
+            job_timeout=max(300, settings.tryon_timeout_seconds * 3),
             result_ttl=86400,
             failure_ttl=604800,
             retry=Retry(max=2, interval=[30, 120]),
