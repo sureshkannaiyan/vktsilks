@@ -44,7 +44,7 @@ jobs:
           if script not in html:
               if "</body>" not in html:
                   raise SystemExit("Original homepage is missing closing body tag")
-              html = html.replace("</body>", script + "\\n</body>", 1)
+              html = html.replace("</body>", script + "\n</body>", 1)
           p.write_text(html)
           PY
           test -s frontend/storefront/storefront-integration.js
