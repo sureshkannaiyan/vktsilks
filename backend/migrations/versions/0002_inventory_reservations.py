@@ -12,6 +12,11 @@ depends_on = None
 
 
 def upgrade():
+    # The initial migration uses Base.metadata.create_all; on a fresh database
+    # that may already create this newly-added model. Existing installations
+    # that have already applied 0001 still need the table created here.
+    if sa.inspect(op.get_bind()).has_table("inventory_reservations"):
+        return
     op.create_table(
         "inventory_reservations",
         sa.Column("id", sa.Integer(), primary_key=True),
