@@ -160,6 +160,11 @@ def _extract_text(payload: dict) -> str:
         for part in item.get("content", []) if part.get("type") == "output_text").strip()
 
 
+def _persist_audit_event(db: Session, event: AuditEvent) -> None:
+    db.add(event)
+    db.commit()
+
+
 @router.get("/status")
 def chatbot_status():
     return {"enabled":settings.chatbot_enabled,"configured":bool(settings.openai_api_key)}
@@ -259,7 +264,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
             output_check.raise_for_status()
             if output_check.json().get("results", [{}])[0].get("flagged"):
                 answer = "I can help with VKT Silks & Sarees products, offers and order enquiries. Please rephrase your question."
-        db.add(AuditEvent(
+        await run_in_threadpool(_persist_audit_event, db, AuditEvent(
             actor_user_id=user_id,
             action="chatbot.message",
             entity_type="chatbot",
@@ -271,7 +276,6 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
                 "success": True,
             },
         ))
-        db.commit()
         return {"answer": answer}
     except HTTPException:
         raise
