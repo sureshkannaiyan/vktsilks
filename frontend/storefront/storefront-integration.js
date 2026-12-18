@@ -1,37 +1,94 @@
 (() => {
 const API='/api/v1', $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let token=localStorage.getItem('vkt_access_token')||'', products=[];
+let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(n||0));
 async function api(path,opt={}){let h={'Content-Type':'application/json',...(opt.headers||{})};if(token)h.Authorization='Bearer '+token;let r=await fetch(API+path,{...opt,headers:h}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Request failed ('+r.status+')');return d;}
 function note(m){if(typeof window.notify==='function')window.notify(m);else alert(m);}
 function image(p){let x=(p.images||[]).find(i=>i.is_primary)||(p.images||[])[0];return x?(x.image_path.startsWith('/')||x.image_path.startsWith('http')?x.image_path:'/media/'+x.image_path):'';}
-async function load(){try{let q=new URLSearchParams({limit:'60',sort:'newest'}),term=$('#q')?.value.trim();if(term)q.set('q',term);let cat=window.vktCategory;if(cat)q.set('category',cat);products=await api('/products?'+q);let grid=$('#shop .products');if(!grid)return;grid.innerHTML=products.length?products.map(p=>{let im=image(p),price=p.campaign_price??p.sale_price??p.price;return '<article class="product" data-id="'+p.id+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'">':'')+'<h3>'+esc(p.name)+'</h3><p>'+esc(p.description||p.category||'')+'</p><strong>'+money(price)+'</strong>'+(Number(p.discount_amount)>0?'<small> '+esc(p.campaign_name||'Offer')+'</small>':'')+'<button class="vkt-add" type="button">Add to Cart</button><button class="vkt-wish" type="button">♡</button></article>';}).join(''):'<p>No products found.</p>';$$('#shop .product').forEach(card=>{let p=products.find(x=>x.id===Number(card.dataset.id));$('.vkt-add',card).onclick=()=>add(p);$('.vkt-wish',card).onclick=()=>wish(p);});}catch(e){note('Unable to load catalogue: '+e.message);}}
-function login(){let m=$('#account'),box=m?.querySelector('.modal');if(!box){note('Account sign-in is unavailable.');return;}box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>My Account</h2><form id="vkt-login"><label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required></label><button class="btn">Sign In</button></form><p>New customers can register with the VKT store team.</p>';$('#vkt-login').onsubmit=async e=>{e.preventDefault();try{let d=await api('/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});token=d.access_token;localStorage.setItem('vkt_access_token',token);hideModal('account');note('Signed in.');}catch(x){note(x.message);}};showModal('account');}
-function ensureLogin(){if(token)return true;login();return false;}
-async function add(p){if(!ensureLogin())return;try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,quantity:1})});note('Added to cart.');}catch(e){note(e.message);}}
-async function wish(p){if(!ensureLogin())return;try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});note('Added to wishlist.');}catch(e){note(e.message);}}
-function login(){
-  const box=$('#account .modal'); if(!box){note('Account sign-in is unavailable.');return;}
-  const render=(mode)=>{const reg=mode==='register';box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(reg?'<label>Full name<input name="full_name" required></label><label>Mobile number<input name="phone" type="tel"></label>':'')+'<label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required '+(reg?'minlength="12"':'')+'></label><button class="btn">'+(reg?'Create Account':'Sign In')+'</button></form><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
-    $('#vkt-auth').onsubmit=async e=>{e.preventDefault();try{const data=Object.fromEntries(new FormData(e.target));const d=await api(reg?'/auth/register':'/auth/login',{method:'POST',body:JSON.stringify(data)});token=d.access_token;localStorage.setItem('vkt_access_token',token);hideModal('account');note('Welcome to VKT Silks & Sarees.');}catch(x){note(x.message);}};
-    $('#vkt-auth-switch').onclick=e=>{e.preventDefault();render(reg?'login':'register');};};render('login');showModal('account');
+async function load(){
+ try{
+  let q=new URLSearchParams({limit:'60',sort:'newest'}),term=$('#q')?.value.trim();
+  if(term)q.set('q',term);
+  if(window.vktCategory)q.set('category',window.vktCategory);
+  products=await api('/products?'+q);
+  let grid=$('#shop .products');if(!grid)return;
+  grid.innerHTML=products.length?products.map(p=>{
+   let im=image(p),price=p.campaign_price??p.sale_price??p.price;
+   let variants=p.variants||[], variantUI=variants.length?'<label class="vkt-variant-label">Choose size / variant<select class="vkt-variant" required><option value="">Select an option</option>'+variants.map(v=>'<option value="'+v.id+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_type+': '+v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('')+'</select></label>':'';
+   let unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
+   return '<article class="product" data-id="'+p.id+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'">':'')+'<h3>'+esc(p.name)+'</h3><p>'+esc(p.description||p.category||'')+'</p>'+variantUI+'<strong>'+money(price)+'</strong>'+(Number(p.discount_amount)>0?'<small> '+esc(p.campaign_name||'Offer')+'</small>':'')+'<button class="vkt-add" type="button" '+(unavailable?'disabled':'')+'>'+(unavailable?'Out of Stock':'Add to Cart')+'</button><button class="vkt-wish" type="button">♡</button></article>';
+  }).join(''):'<p>No products found.</p>';
+  $$('#shop .product').forEach(card=>{let p=products.find(x=>x.id===Number(card.dataset.id));$('.vkt-add',card).onclick=()=>{let sel=$('.vkt-variant',card);if((p.variants||[]).length&&!sel.value){note('Please select a size or variant.');sel.focus();return;}add(p,sel?.value?Number(sel.value):null);};$('.vkt-wish',card).onclick=()=>wish(p);});
+ }catch(e){note('Unable to load catalogue: '+e.message);}
 }
+async function loadCategories(){
+ try{categories=await api('/products/categories');}catch(e){categories=[];}
+ $$('.cat').forEach(b=>b.addEventListener('click',()=>{
+  let label=b.textContent.trim().toLowerCase();
+  let match=categories.find(c=>String(c.name).trim().toLowerCase()===label)||categories.find(c=>String(c.name).trim().toLowerCase().includes(label)||label.includes(String(c.name).trim().toLowerCase()));
+  window.vktCategory=match?match.name:'';
+  load();
+ }));
+}
+function login(){
+ const box=$('#account .modal');if(!box){note('Account sign-in is unavailable.');return;}
+ const render=mode=>{
+  const reg=mode==='register';
+  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(reg?'<label>Full name<input name="full_name" required></label><label>Mobile number<input name="phone" type="tel"></label>':'')+'<label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required '+(reg?'minlength="12"':'')+'></label><button class="btn">'+(reg?'Create Account':'Sign In')+'</button></form><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
+  $('#vkt-auth').onsubmit=async e=>{e.preventDefault();try{let data=Object.fromEntries(new FormData(e.target));let d=await api(reg?'/auth/register':'/auth/login',{method:'POST',body:JSON.stringify(data)});token=d.access_token;localStorage.setItem('vkt_access_token',token);hideModal('account');note('Welcome to VKT Silks & Sarees.');}catch(x){note(x.message);}};
+  $('#vkt-auth-switch').onclick=e=>{e.preventDefault();render(reg?'login':'register');};
+ };
+ render('login');showModal('account');
+}
+function ensureLogin(){if(token)return true;login();return false;}
+async function add(p,variantId){
+ if(!ensureLogin())return;
+ try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity:1})});note('Added to cart.');}
+ catch(e){note(e.message);}
+}
+async function wish(p){if(!ensureLogin())return;try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});note('Added to wishlist.');}catch(e){note(e.message);}}
 function showCart(){
-  if(!token){login();return;}
-  api('/cart').then(c=>{const rows=c.items||[];const box=$('#cart .modal');if(!box)return;box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Your Cart</h2>'+(rows.length?rows.map(i=>'<p><strong>'+esc(i.name)+'</strong> '+esc(i.variant||'')+' × '+i.quantity+' — '+money(i.line_total)+' <button class="vkt-remove" data-id="'+i.id+'">Remove</button></p>').join(''):'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to COD Checkout</button>':'')+'<button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
-    $('.vkt-remove',box).forEach(b=>b.onclick=async()=>{try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});showCart();}catch(e){note(e.message);}});
-    $('#vkt-checkout')?.addEventListener('click',showCheckout);showModal('cart');
-  }).catch(e=>note(e.message));
+ if(!token){login();return;}
+ api('/cart').then(c=>{
+  const rows=c.items||[],box=$('#cart .modal');if(!box)return;
+  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Your Cart</h2>'+(rows.length?rows.map(i=>'<p><strong>'+esc(i.name)+'</strong> '+esc(i.variant||'')+' × '+i.quantity+' — '+money(i.line_total)+' <button class="vkt-remove" data-id="'+i.id+'">Remove</button></p>').join(''):'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to COD Checkout</button>':'')+'<button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
+  $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});showCart();}catch(e){note(e.message);}});
+  $('#vkt-checkout')?.addEventListener('click',showCheckout);showModal('cart');
+ }).catch(e=>note(e.message));
+}
+function addressForm(){
+ return '<h3>Add delivery address</h3><form id="vkt-address"><label>Full name<input name="full_name" required maxlength="160"></label><label>Mobile number<input name="phone" required type="tel" maxlength="30"></label><label>Address line 1<input name="address_line1" required maxlength="255"></label><label>Address line 2<input name="address_line2" maxlength="255"></label><label>City<input name="city" required maxlength="120"></label><label>State<input name="state" required maxlength="120"></label><label>PIN code<input name="postal_code" required maxlength="20"></label><label>Country<input name="country" value="India" required maxlength="100"></label><label><input name="is_default" type="checkbox" value="true"> Save as default address</label><button class="btn" type="submit">Save address and continue</button></form>';
 }
 async function showCheckout(){
-  try{const a=await api('/account/addresses');const box=$('#cart .modal');if(!box)return;
-    box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & COD Checkout</h2>'+(a.length?'<form id="vkt-cod"><label>Delivery address<select name="address_id" required>'+a.map(x=>'<option value="'+x.id+'" '+(x.is_default?'selected':'')+'>'+esc(x.full_name)+' — '+esc(x.address_line1)+', '+esc(x.city)+' '+esc(x.postal_code)+'</option>').join('')+'</select></label><label>Order notes<textarea name="customer_notes"></textarea></label><button class="btn">Place COD Order</button></form>':'<p>No saved address. Add an address from your customer account to place an order.</p>');
-    $('#vkt-cod')?.addEventListener('submit',async e=>{e.preventDefault();const fd=new FormData(e.target);try{const o=await api('/checkout/cod',{method:'POST',body:JSON.stringify({address_id:Number(fd.get('address_id')),customer_notes:fd.get('customer_notes')||''})});box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(o.order_number)+'</strong></p><p>Cash on Delivery · '+money(o.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';const n=$('#count');if(n)n.textContent='0';}catch(x){note(x.message);}});
-  }catch(e){note(e.message);}
+ try{
+  const a=await api('/account/addresses'),box=$('#cart .modal');if(!box)return;
+  const options=a.map(x=>'<option value="'+x.id+'" '+(x.is_default?'selected':'')+'>'+esc(x.full_name)+' — '+esc(x.address_line1)+', '+esc(x.city)+' '+esc(x.postal_code)+'</option>').join('');
+  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & COD Checkout</h2>'+(a.length?'<form id="vkt-cod"><label>Delivery address<select name="address_id" required>'+options+'</select></label><label>Order notes<textarea name="customer_notes"></textarea></label><button class="btn">Place COD Order</button></form>':'<p>Please add your delivery address to continue.</p>')+addressForm();
+  const submitOrder=async addressId=>{
+   const notes=$('#vkt-cod textarea')?.value||'';
+   try{const o=await api('/checkout/cod',{method:'POST',body:JSON.stringify({address_id:Number(addressId),customer_notes:notes})});box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(o.order_number)+'</strong></p><p>Cash on Delivery · '+money(o.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';const n=$('#count');if(n)n.textContent='0';}
+   catch(x){note(x.message);}
+  };
+  $('#vkt-cod')?.addEventListener('submit',e=>{e.preventDefault();submitOrder(new FormData(e.target).get('address_id'));});
+  $('#vkt-address').addEventListener('submit',async e=>{
+   e.preventDefault();const fd=new FormData(e.target),payload=Object.fromEntries(fd);
+   payload.is_default=fd.get('is_default')==='true';
+   try{const saved=await api('/account/addresses',{method:'POST',body:JSON.stringify(payload)});note('Delivery address saved.');await showCheckout();if(saved?.id){const select=$('#vkt-cod select');if(select)select.value=String(saved.id);}}
+   catch(x){note(x.message);}
+  });
+ }catch(e){note(e.message);}
 }
-function bind(){let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load();});$$('.signin-tool').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();login();}));$$('.cart-tool').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();showCart();}));$$('.cat').forEach(b=>b.addEventListener('click',()=>{let label=b.textContent.trim();window.vktCategory=label;load();}));$$('#shop .product').forEach(p=>p.remove());load();}
-let st=document.createElement('style');st.textContent='.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}';document.head.append(st);
+function bind(){
+ let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load();});
+ $$('.signin-tool').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();login();}));
+ $$('.cart-tool').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();showCart();}));
+ $$('#shop .product').forEach(p=>p.remove());
+ loadCategories().finally(load);
+}
+let st=document.createElement('style');
+st.textContent='.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
+document.head.append(st);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();
