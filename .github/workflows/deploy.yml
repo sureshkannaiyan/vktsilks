@@ -29,6 +29,7 @@ jobs:
       - name: Validate storefront source and OTP integration
         run: |
           set -euo pipefail
+          python3 scripts/adapt_original_homepage.py --archive vkt-original-homepage-handoff.zip
           test -s frontend/storefront/index.html
           test -s frontend/storefront/storefront-integration.js
           python3 - <<'PY'
