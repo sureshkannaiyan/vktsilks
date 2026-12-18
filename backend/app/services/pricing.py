@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -40,6 +41,15 @@ def quote_product_prices(db: Session, products: list[Product], now: datetime | N
         Campaign.starts_at <= instant,
         Campaign.ends_at > instant,
     ).order_by(Campaign.priority.asc(), Campaign.id.asc())).all()
+    local_now = instant.astimezone(ZoneInfo("Asia/Kolkata"))
+    candidates = [c for c in candidates if (
+        c.campaign_type != "hourly"
+        or (
+            c.daily_start_time and c.daily_end_time
+            and c.daily_start_time <= local_now.strftime("%H:%M") < c.daily_end_time
+            and (c.weekdays is None or local_now.weekday() in c.weekdays)
+        )
+    )]
     campaign_ids = [c.id for c in candidates]
     product_ids = [p.id for p in products]
     categories = {p.category for p in products}
