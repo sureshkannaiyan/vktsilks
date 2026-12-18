@@ -318,3 +318,28 @@ def test_variant_inventory_is_reserved_and_released_independently(
             InventoryReservation.order_id == order_id
         ))
         assert reservation.status == "released"
+
+
+def test_cod_checkout_remains_available_when_razorpay_is_disabled(lifecycle, monkeypatch):
+    ctx = lifecycle
+    monkeypatch.setattr(settings, "razorpay_enabled", False)
+    response = ctx["client"].post(
+        "/api/v1/checkout/cod",
+        headers=_headers(ctx),
+        json={"shipping_address": {
+            "full_name": "Lifecycle Test", "phone": "9000000000",
+            "address_line1": "1 Test Street", "city": "Trichy",
+            "state": "Tamil Nadu", "postal_code": "620001",
+            "country": "India",
+        }},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["payment_method"] == "cod"
+    assert body["status"] == "placed"
+    with ctx["Session"]() as db:
+        payment = db.scalar(select(Payment).where(Payment.order_id == body["order_id"]))
+        assert payment.gateway == "cod"
+        assert payment.status == "pending"
+        assert db.scalar(select(InventoryReservation)) is None
+        assert db.get(Product, ctx["product_id"]).stock_quantity == 3
