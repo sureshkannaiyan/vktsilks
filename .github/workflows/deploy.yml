@@ -45,6 +45,28 @@ jobs:
               if "</body>" not in html:
                   raise SystemExit("Original homepage is missing closing body tag")
               html = html.replace("</body>", script + "\n</body>", 1)
+
+          # Apply the account-modal/OTP stability fix to the canonical homepage
+          # extracted from the handoff archive. The archive is installed on every
+          # deploy, so patching only the tracked storefront HTML is insufficient.
+          patches = [
+              (
+                  'document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)close(o.id)}));',
+                  'document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o&&o.id!=="authOverlay")close(o.id)}));\n // Keep the authentication dialog stable while users focus, type, select, or delete form values.\n // Authentication is dismissed only with its explicit close button, never by an accidental backdrop click.'
+              ),
+              (
+                  ' $("authForm").addEventListener("submit",async e=>{\n  e.preventDefault();const mode=state.authMode,email=$("authEmail").value.trim().toLowerCase(),password=$("authPassword").value;\n  const otp=$("authOtp").value.trim();\n  try{',
+                  ' $("authForm").addEventListener("submit",async e=>{\n  e.preventDefault();\n  const submit=$("authSubmit");\n  if(submit.disabled)return;\n  const mode=state.authMode,email=$("authEmail").value.trim().toLowerCase(),password=$("authPassword").value;\n  const otp=$("authOtp").value.trim();\n  submit.disabled=true;\n  try{'
+              ),
+              (
+                  '  }catch(err){$("authMessage").textContent=err.message;toast(err.message)}\n });',
+                  '  }catch(err){$("authMessage").textContent=err.message;toast(err.message)}\n  finally{submit.disabled=false}\n });'
+              )
+          ]
+          for old, new in patches:
+              if old not in html:
+                  raise SystemExit("Required storefront authentication patch anchor not found; refusing unsafe deployment")
+              html = html.replace(old, new, 1)
           p.write_text(html)
           PY
           test -s frontend/storefront/storefront-integration.js
