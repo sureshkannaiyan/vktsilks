@@ -31,8 +31,8 @@ class CampaignCreate(BaseModel):
     priority: int = Field(default=100, ge=1, le=10000)
     apply_to_all: bool = False
     campaign_type: Literal["short_term", "hourly"] = "short_term"
-    daily_start_time: str | None = Field(default=None, pattern=r"^([01]\\d|2[0-3]):[0-5]\\d$")
-    daily_end_time: str | None = Field(default=None, pattern=r"^([01]\\d|2[0-3]):[0-5]\\d$")
+    daily_start_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    daily_end_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     weekdays: list[int] | None = None
     product_ids: list[int] = []
     categories: list[str] = []
