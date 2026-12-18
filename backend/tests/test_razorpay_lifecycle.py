@@ -13,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 from app.config import settings
 from app.db import Base, get_db
 from app.main import app
-from app.models import Product
+from app.models import Product, ProductVariant
 from app.models_platform import (
     Cart, CartItem, Customer, InventoryReservation, Order, Payment, User,
 )
@@ -158,8 +158,7 @@ def test_checkout_to_capture_commits_stock_and_is_idempotent(lifecycle, razorpay
         assert payment.status == "created"
 
     # Browser signature verification only authorizes the attempt; it is not proof of capture.
-    import urllib.parse
-    signature_message = "order_gateway_123|pay_gateway_123"
+        signature_message = "order_gateway_123|pay_gateway_123"
     checkout_signature = hmac.new(
         b"checkout-secret", signature_message.encode(), hashlib.sha256
     ).hexdigest()
@@ -277,3 +276,45 @@ def test_insufficient_stock_checkout_rolls_back_without_creating_order(
         assert db.scalar(select(Order)) is None
         assert db.scalar(select(InventoryReservation)) is None
         assert db.scalar(select(CartItem)).quantity == 6
+
+
+def test_variant_inventory_is_reserved_and_released_independently(
+    lifecycle, razorpay_config, monkeypatch
+):
+    ctx = lifecycle
+    with ctx["Session"]() as db:
+        cart_item = db.scalar(select(CartItem))
+        db.delete(cart_item)
+        variant = ProductVariant(
+            product_id=ctx["product_id"], variant_type="colour",
+            variant_value="Maroon", sku="LIFE-001-MAR",
+            stock_quantity=4, additional_price=Decimal("25.00"),
+        )
+        db.add(variant)
+        db.flush()
+        db.add(CartItem(
+            cart_id=db.scalar(select(Cart)).id,
+            product_id=ctx["product_id"], variant_id=variant.id, quantity=2,
+        ))
+        db.commit()
+        variant_id = variant.id
+
+    order_id = _start_checkout(ctx, monkeypatch)
+    with ctx["Session"]() as db:
+        assert db.get(Product, ctx["product_id"]).stock_quantity == 5
+        assert db.get(ProductVariant, variant_id).stock_quantity == 2
+        reservation = db.scalar(select(InventoryReservation).where(
+            InventoryReservation.order_id == order_id
+        ))
+        assert reservation.variant_id == variant_id
+        assert reservation.quantity == 2
+
+    monkeypatch.setattr(expiry, "SessionLocal", ctx["Session"])
+    assert expiry.expire_reservations(now=datetime.utcnow() + timedelta(minutes=16)) == 1
+    with ctx["Session"]() as db:
+        assert db.get(Product, ctx["product_id"]).stock_quantity == 5
+        assert db.get(ProductVariant, variant_id).stock_quantity == 4
+        reservation = db.scalar(select(InventoryReservation).where(
+            InventoryReservation.order_id == order_id
+        ))
+        assert reservation.status == "released"
