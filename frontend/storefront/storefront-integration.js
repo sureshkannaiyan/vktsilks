@@ -33,13 +33,39 @@ async function loadCategories(){
 }
 function login(){
  const box=$('#account .modal');if(!box){note('Account sign-in is unavailable.');return;}
- const render=mode=>{
-  const reg=mode==='register';
-  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(reg?'<label>Full name<input name="full_name" required></label><label>Mobile number<input name="phone" type="tel"></label>':'')+'<label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required '+(reg?'minlength="12"':'')+'></label><button class="btn">'+(reg?'Create Account':'Sign In')+'</button></form><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
-  $('#vkt-auth').onsubmit=async e=>{e.preventDefault();try{let data=Object.fromEntries(new FormData(e.target));let d=await api(reg?'/auth/register':'/auth/login',{method:'POST',body:JSON.stringify(data)});token=d.access_token;localStorage.setItem('vkt_access_token',token);track('page_view',{page_key:location.hash==='#shop'?'shop':location.hash==='#account'?'account':'home'});hideModal('account');note('Welcome to VKT Silks & Sarees.');}catch(x){note(x.message);}};
-  $('#vkt-auth-switch').onclick=e=>{e.preventDefault();render(reg?'login':'register');};
+ const values={full_name:'',phone:'',email:'',password:'',otp:''};
+ let mode='login';
+ const render=()=>{
+  const reg=mode==='register'||mode==='register_verify';
+  const verify=mode==='register_verify';
+  box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required autocomplete="name"></label><label>Mobile number<input name="phone" type="tel" autocomplete="tel"></label>':'')+'<label>Email<input name="email" type="email" required autocomplete="email"></label>'+(mode!=='register_verify'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"></label>':'')+(verify?'<label>Email verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>':'')+'<button class="btn">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':'Verify & Create Account')+'</button></form><p id="vkt-auth-message" role="status">'+(verify?'Enter the 6-digit code sent to your email. It expires in 10 minutes.':'')+'</p><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
+  const form=$('#vkt-auth');
+  for(const key of ['full_name','phone','email','password','otp']){const input=form.elements.namedItem(key);if(input&&values[key])input.value=values[key];}
+  form.onsubmit=async e=>{
+   e.preventDefault();
+   const data=Object.fromEntries(new FormData(form));
+   Object.assign(values,data);
+   const message=$('#vkt-auth-message'),submit=form.querySelector('button[type="submit"],button');
+   submit.disabled=true;
+   try{
+    if(mode==='login'){
+     const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);track('page_view',{page_key:location.hash==='#shop'?'shop':location.hash==='#account'?'account':'home'});hideModal('account');note('Welcome to VKT Silks & Sarees.');return;
+    }
+    if(mode==='register'){
+     await api('/auth/register/request-otp',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password})});
+     mode='register_verify';render();return;
+    }
+    if(mode==='register_verify'){
+     const d=await api('/auth/register/verify',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password,otp:values.otp})});
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);track('page_view',{page_key:location.hash==='#shop'?'shop':location.hash==='#account'?'account':'home'});hideModal('account');note('Your VKT account is ready.');return;
+    }
+   }catch(x){message.textContent=x.message||'Unable to complete this request.';}
+   finally{submit.disabled=false;}
+  };
+  $('#vkt-auth-switch').onclick=e=>{e.preventDefault();mode=reg?'login':'register';Object.keys(values).forEach(k=>values[k]='');render();};
  };
- render('login');showModal('account');
+ render();showModal('account');
 }
 function ensureLogin(){if(token)return true;login();return false;}
 async function add(p,variantId){
