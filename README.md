@@ -10,7 +10,7 @@ Customer ecommerce and store-management platform for VKT Silks & Sarees, Woraiyu
 - Reads public brand settings and published homepage sections from the CMS API.
 - Product catalogue with category selection, search, sorting, pagination and campaign prices.
 - Customer registration/login, wishlist, cart, saved delivery addresses and COD checkout.
-- Virtual Try-On is clearly marked as pending provider integration; the storefront does not pretend that image generation is active.
+- Virtual Try-On product action with explicit photo consent, private result delivery and provider failover.
 
 ### Backend
 - FastAPI application, SQLAlchemy models and Alembic migrations.
@@ -29,10 +29,10 @@ Customer ecommerce and store-management platform for VKT Silks & Sarees, Woraiyu
 ## Important current limitations
 
 - The original supplied `vktsilks.html` (13.86 MB) and extracted image/CSS/JS package are available as the project source reference but are **not yet committed into this repository**. The new storefront is an API-connected first implementation and is not yet a pixel-faithful import of that original homepage. Preserve and integrate the original design/assets in the next storefront pass.
-- Razorpay checkout, payment signature/webhook verification, shipping configuration and tax calculation are not implemented. Checkout currently supports COD only.
-- Virtual Try-On provider, secure customer-image upload, consent workflow and processing queue are not configured. The API intentionally reports that it is unavailable until those pieces are implemented.
-- CRM email/WhatsApp automation, advanced segmentation, product reviews and customer-facing order detail screens remain pending.
-- The first storefront pass needs browser/device integration testing and review of variant selection, empty states, accessibility and checkout edge cases.
+- Razorpay checkout and payment signature/webhook lifecycle are implemented separately; production activation still requires the inventory-expiry worker and webhook end-to-end verification. COD remains available.
+- Virtual Try-On now uses Pruna P-Image-Try-On as primary and GPT-Image-2.6 Sunburst as a configurable fallback. Processing currently runs synchronously in the API request; move to the RQ worker before high-volume production. Customer originals are removed from local storage after processing, while generated results remain private behind authenticated delivery.
+- The GPT-6.3 Astra storefront chatbot is available when CHATBOT_ENABLED=true. It uses an allowlisted read-only data-tool layer for products, campaigns, the authenticated customer's orders, and admin-only aggregate sales. It does not expose raw SQL or database writes. Redis-backed request limiting and moderation are enabled.
+- The new AI flows require live-provider smoke tests using configured Pruna/OpenAI credentials, plus browser/device testing for upload, fallback, chat and accessibility.
 - No production deployment or production security review is claimed.
 
 ## Local development
