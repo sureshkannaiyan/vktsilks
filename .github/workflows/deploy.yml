@@ -42,6 +42,16 @@ jobs:
               if "</body>" not in html:
                   raise SystemExit("Storefront homepage is missing closing body tag")
               html = html.replace("</body>", script + "\n</body>", 1)
+          required = [
+              'if(e.target===o&&o.id!=="authOverlay")close(o.id)',
+              '/auth/register/request-otp',
+              '/auth/register/verify',
+              'submit.disabled=true',
+              'finally{submit.disabled=false}'
+          ]
+          for marker in required:
+              if marker not in html:
+                  raise SystemExit("Storefront is missing required OTP/modal fix: " + marker)
           p.write_text(html)
           PY
           test -s frontend/storefront/storefront-integration.js
