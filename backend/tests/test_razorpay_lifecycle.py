@@ -90,7 +90,7 @@ def _headers(ctx):
     return {"Authorization": f"Bearer {ctx['token']}"}
 
 
-def _start_checkout(ctx, monkeypatch):
+def _start_checkout(ctx, monkeypatch, expected_total=Decimal("200.00")):
     monkeypatch.setattr(
         payments_api, "_gateway_request",
         lambda payload: {
@@ -113,13 +113,13 @@ def _start_checkout(ctx, monkeypatch):
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["status"] == "pending_payment"
-    assert Decimal(str(body["grand_total"])) == Decimal("200.00")
+    assert Decimal(str(body["grand_total"])) == expected_total
     gateway = ctx["client"].post(
         f"/api/v1/payments/orders/{body['order_id']}/razorpay",
         headers=_headers(ctx),
     )
     assert gateway.status_code == 200, gateway.text
-    assert gateway.json()["amount"] == 20000
+    assert gateway.json()["amount"] == int(expected_total * 100)
     return body["order_id"]
 
 
@@ -299,7 +299,7 @@ def test_variant_inventory_is_reserved_and_released_independently(
         db.commit()
         variant_id = variant.id
 
-    order_id = _start_checkout(ctx, monkeypatch)
+    order_id = _start_checkout(ctx, monkeypatch, expected_total=Decimal("250.00"))
     with ctx["Session"]() as db:
         assert db.get(Product, ctx["product_id"]).stock_quantity == 5
         assert db.get(ProductVariant, variant_id).stock_quantity == 2
