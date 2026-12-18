@@ -23,7 +23,6 @@
   const panel = document.createElement("section");
   panel.id = "vkt-chat-panel";
   panel.innerHTML = '<div id="vkt-chat-head"><div><strong>VKT Store Assistant</strong><small>Products · Offers · Order help</small></div><button id="vkt-chat-close" aria-label="Close chat">×</button></div><div id="vkt-chat-log" aria-live="polite"><div class="vkt-chat-bubble vkt-chat-assistant">Vanakkam! How can I help you explore VKT collections today?</div></div><form id="vkt-chat-form"><input id="vkt-chat-input" maxlength="2000" placeholder="Ask about sarees, prices or offers…" autocomplete="off" required><button id="vkt-chat-send" type="submit">Send</button></form>';
-  document.head.append(style);
   document.body.append(launch, panel);
   const log = panel.querySelector("#vkt-chat-log"), form = panel.querySelector("#vkt-chat-form");
   const input = panel.querySelector("#vkt-chat-input"), send = panel.querySelector("#vkt-chat-send");
