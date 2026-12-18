@@ -9,7 +9,7 @@ from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
-    Order, OrderItem, Payment, User, WishlistItem,
+    Order, OrderItem, Payment, User, WishlistItem, InventoryReservation,
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
@@ -314,6 +314,105 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     db.commit()
     return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_method": "cod", "payment_status": order.payment_status,
+            "subtotal": subtotal, "discount_total": discount_total, "grand_total": grand_total}
+
+
+@router.post("/api/v1/checkout/razorpay", status_code=201)
+def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    if payload.shipping_address is not None:
+        # Checkout-only address: snapshot it on the order without adding it to the address book.
+        address_snapshot = payload.shipping_address.model_dump(exclude={"is_default"})
+    else:
+        address = db.scalar(select(CustomerAddress).where(
+            CustomerAddress.id == payload.address_id, CustomerAddress.customer_id == customer.id
+        ))
+        if address is None:
+            raise HTTPException(status_code=404, detail="Shipping address not found")
+        address_snapshot = _address_dict(address)
+    cart = _cart(db, customer)
+    cart = db.scalar(select(Cart).where(Cart.id == cart.id).with_for_update()) or cart
+    rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()).all()
+    if not rows:
+        raise HTTPException(status_code=422, detail="Your cart is empty.")
+    products = [db.scalar(select(Product).where(Product.id == row.product_id).with_for_update()) for row in rows]
+    if any(product is None or not product.is_active for product in products):
+        raise HTTPException(status_code=409, detail="One or more cart products are unavailable.")
+    quotes = quote_product_prices(db, products)
+    order_items = []
+    subtotal = Decimal("0.00")
+    discount_total = Decimal("0.00")
+    grand_total = Decimal("0.00")
+    for row, product in zip(rows, products):
+        variant = db.scalar(select(ProductVariant).where(ProductVariant.id == row.variant_id).with_for_update()) if row.variant_id else None
+        if row.variant_id and (variant is None or variant.product_id != product.id):
+            raise HTTPException(status_code=409, detail="A selected variant is no longer available.")
+        available = variant.stock_quantity if variant else product.stock_quantity
+        if available < row.quantity:
+            raise HTTPException(status_code=409, detail=f"Insufficient stock for {product.name}.")
+        extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
+        quote = quotes[product.id]
+        unit_base = quote.base_price + extra
+        unit_final = quote.final_price + extra
+        discount = quote.discount_amount * row.quantity
+        line_total = unit_final * row.quantity
+        subtotal += unit_base * row.quantity
+        discount_total += discount
+        grand_total += line_total
+        order_items.append({
+            "row": row, "product": product, "variant": variant,
+            "unit_base": unit_base, "discount": quote.discount_amount,
+            "line_total": line_total, "campaign_id": quote.campaign_id,
+        })
+
+    shipping = Decimal("0.00")
+    order = Order(
+        order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
+        customer_id=customer.id,
+        shipping_address_snapshot=address_snapshot,
+        status="pending_payment", payment_method="razorpay", payment_status="pending",
+        subtotal=subtotal, discount_total=discount_total,
+        shipping_fee=shipping, grand_total=grand_total,
+        customer_notes=payload.customer_notes,
+    )
+    db.add(order)
+    db.flush()
+    for data in order_items:
+        row, product, variant = data["row"], data["product"], data["variant"]
+        variant_snapshot = f"{variant.variant_type}: {variant.variant_value}" if variant else ""
+        db.add(OrderItem(
+            order_id=order.id, product_id=product.id,
+            variant_id=variant.id if variant else None,
+            product_name_snapshot=product.name, sku_snapshot=product.sku,
+            variant_snapshot=variant_snapshot, quantity=row.quantity,
+            unit_price=data["unit_base"], campaign_id=data["campaign_id"],
+            discount_amount=data["discount"], line_total=data["line_total"],
+        ))
+        if variant:
+            variant.stock_quantity -= row.quantity
+        else:
+            product.stock_quantity -= row.quantity
+        db.delete(row)
+    db.add(Payment(
+        order_id=order.id, gateway="razorpay", amount=grand_total,
+        currency="INR", status="pending", signature_verified=False,
+    ))
+    expires_at = datetime.utcnow() + __import__("datetime").timedelta(minutes=15)
+    for data in order_items:
+        row, product, variant = data["row"], data["product"], data["variant"]
+        db.add(InventoryReservation(
+            order_id=order.id, product_id=product.id,
+            variant_id=variant.id if variant else None,
+            quantity=row.quantity, status="reserved", expires_at=expires_at,
+        ))
+    db.add(CustomerActivity(
+        customer_id=customer.id, activity_type="order_placed",
+        reference_type="order", reference_id=order.id,
+        details={"order_number": order.order_number, "grand_total": str(grand_total)},
+    ))
+    db.commit()
+    return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
+            "payment_method": "razorpay", "payment_status": order.payment_status,
             "subtotal": subtotal, "discount_total": discount_total, "grand_total": grand_total}
 
 
