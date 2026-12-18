@@ -102,7 +102,8 @@ def create_campaign(
     if payload.campaign_type == "hourly" and (not payload.daily_start_time or not payload.daily_end_time or payload.daily_start_time >= payload.daily_end_time):
         raise HTTPException(status_code=422, detail="Hourly campaigns require a valid daily start and end time.")
     if payload.weekdays is not None and (not payload.weekdays or any(day < 0 or day > 6 for day in payload.weekdays)):
-        raise HTTPException(status_code=422, detail="Select valid weekdays (0=Monday through 6=Sunday).")\n    if payload.discount_type == "percentage" and payload.discount_value > 100:
+        raise HTTPException(status_code=422, detail="Select valid weekdays (0=Monday through 6=Sunday).")
+    if payload.discount_type == "percentage" and payload.discount_value > 100:
         raise HTTPException(status_code=422, detail="Percentage discount cannot exceed 100.")
     if not payload.apply_to_all and not payload.product_ids and not payload.categories:
         raise HTTPException(status_code=422, detail="Select all products, specific products, or categories.")
