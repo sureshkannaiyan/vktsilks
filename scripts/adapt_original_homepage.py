@@ -38,7 +38,7 @@ def main() -> None:
     html = source.read_text(encoding="utf-8")
     required_ids = ("shop", "account", "cart", "virtual-tryon", "primaryNav", "q")
     missing = [item for item in required_ids if not re.search(
-        rf'\\bid=["\\']{re.escape(item)}["\\']', html
+        rf'\bid=["\']{re.escape(item)}["\']', html
     )]
     if missing:
         raise SystemExit("Source is not the expected original VKT homepage; missing IDs: " + ", ".join(missing))
@@ -57,7 +57,7 @@ def main() -> None:
     # The original markup already has .signin-tool, .cart-tool, #shop .products,
     # .cat, and #q hooks expected by storefront-integration.js.
     if INTEGRATION_TAG not in html:
-        html = re.sub(r"</body\\s*>", INTEGRATION_TAG + "\\n</body>", html, count=1, flags=re.I)
+        html = re.sub(r"</body\s*>", INTEGRATION_TAG + "\n</body>", html, count=1, flags=re.I)
     if INTEGRATION_TAG not in html:
         raise SystemExit("Failed to attach the live storefront integration script.")
 
