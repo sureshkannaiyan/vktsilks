@@ -14,6 +14,7 @@ from ..models_platform import (
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
+from ..services.email import send_order_email
 
 router = APIRouter(tags=["customer-commerce"])
 CENT = Decimal("0.01")
