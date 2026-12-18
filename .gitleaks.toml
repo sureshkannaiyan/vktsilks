@@ -11,3 +11,5 @@ regexes = [
 paths = [
   '''backend/tests/test_auth_otp\.py''',
 ]
+
+# Keep the exception scoped to the historical synthetic test fixtures above.
