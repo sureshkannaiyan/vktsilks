@@ -951,6 +951,11 @@ def admin_update_order_payment_status(
         payment.status = payload.payment_status
     _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": order.payment_status})
     db.commit()
+    if order.payment_status == "paid" and previous != "paid":
+        try:
+            send_order_email(db, order.id, invoice=True, created_by=actor.id)
+        except Exception:
+            pass
     return {"id": order.id, "payment_status": order.payment_status}
 
 
