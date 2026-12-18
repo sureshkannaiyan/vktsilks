@@ -40,10 +40,10 @@ The bootstrap utility refuses to create another Super Admin if one already exist
 - Protected Super Admin brand image upload: `POST /api/v1/admin/media/brand` (JPEG, PNG and WebP input; normalized to WebP)
 - Protected Super Admin user management under `/api/v1/admin/users`
 - Protected CRM customer, lead and follow-up operations under `/api/v1/admin/crm/`
-- `GET /api/v1/virtual-tryon/providers`
+- `GET /api/v1/virtual-tryon/providers`, authenticated `POST /api/v1/virtual-tryon/jobs`, job status and private result delivery. Pruna P-Image-Try-On is primary; GPT-Image-2.6 Sunburst is the automatic fallback when enabled. Photo consent is mandatory.
 
 Campaigns are created as drafts. Activation is a separate protected action. Only one eligible campaign is applied to a product: lowest numeric priority wins, then lowest campaign ID. The catalogue's base price is not mutated. Checkout must recalculate and validate the same campaign price server-side before an order is created.
 
 ## Current limitations
 
-This is an incremental backend foundation, not a production-ready ecommerce platform. The supplied original VKT homepage and image assets are not yet imported. The admin console is an initial operational screen, not the finished admin experience. Wishlist, Razorpay integration and webhook verification, shipping/tax configuration, private customer media handling, and full end-to-end tests remain outstanding. COD checkout and initial order processing are implemented but need integration testing. The Virtual Try-On job endpoint intentionally remains disabled until provider selection, credentials, secure customer-photo upload, consent, queueing, retention and result delivery are implemented. No third-party image generation API is called.
+This is an incremental backend foundation, not a production-ready ecommerce platform. The supplied original VKT homepage and image assets are not yet imported. The admin console is an initial operational screen, not the finished admin experience. Live Pruna/OpenAI credentials, provider smoke tests, asynchronous RQ processing, retention automation for generated results, and full end-to-end tests remain to be completed before production-scale usage. The current Virtual Try-On request is synchronous and requires authenticated customer access plus explicit photo consent. GPT-6.3 Astra chatbot uses allowlisted read-only SQLAlchemy queries and does not provide arbitrary SQL or write access. Chatbot is controlled by CHATBOT_ENABLED and requires OPENAI_API_KEY.
