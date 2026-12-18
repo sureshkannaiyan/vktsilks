@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models_platform import Customer, Order, Payment, User
+from ..models_platform import Customer, Order, Payment, User, InventoryReservation
 from ..security import get_current_user
 
 router = APIRouter(tags=["payments"])
@@ -205,13 +205,27 @@ async def razorpay_webhook(
         raise HTTPException(status_code=400, detail="Captured amount does not match the order.")
     if payment.gateway_payment_id and payment.gateway_payment_id != gateway_payment_id:
         raise HTTPException(status_code=409, detail="Captured payment ID does not match the verified checkout attempt.")
+    order = db.scalar(select(Order).where(Order.id == payment.order_id).with_for_update())
+    reservations = db.scalars(select(InventoryReservation).where(
+        InventoryReservation.order_id == payment.order_id
+    ).with_for_update()).all()
     payment.gateway_payment_id = gateway_payment_id
     payment.status = "captured"
     payment.signature_verified = True
     payment.gateway_response = {"captured": True, "event": event_type}
-    order = db.get(Order, payment.order_id)
     if order:
-        order.payment_status = "paid"
         order.payment_method = "razorpay"
+        if reservations and any(row.status == "released" for row in reservations):
+            # Money arrived after the reservation expired. Do not make the order fulfillable.
+            # Flag for refund/manual reconciliation instead.
+            payment.gateway_response = {"captured": True, "event": event_type, "late_capture": True}
+            order.payment_status = "refund_required"
+            order.status = "payment_review"
+        else:
+            for row in reservations:
+                if row.status == "reserved":
+                    row.status = "committed"
+                    row.committed_at = __import__("datetime").datetime.utcnow()
+            order.payment_status = "paid"
     db.commit()
-    return {"received": True, "processed": True}
+    return {"received": True, "processed": True, "payment_status": order.payment_status if order else "captured"}
