@@ -760,8 +760,8 @@ def upload_product_media(
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    raw = await file.read(max_bytes + 1)
-    await file.close()
+    raw = file.file.read(max_bytes + 1)
+    file.file.close()
     if not raw or len(raw) > max_bytes:
         raise HTTPException(status_code=413, detail=f"Image must be smaller than {settings.max_upload_mb} MB.")
     try:
