@@ -2,7 +2,7 @@
 useDefault = true
 
 [[allowlists]]
-description = "This dedicated unit-test file contains deterministic fake password strings only; integration tests still exercise the real registration, login and reset paths."
-paths = [
-  '''backend/tests/test_auth_otp\.py''',
+description = "Commit a3aef32 adds deterministic fake password strings in OTP validation tests; it contains no production credentials."
+commits = [
+  "a3aef32da8a81047808f0e2dcefdaca38390ab94",
 ]
