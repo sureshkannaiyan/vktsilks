@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     jwt_secret: str = "local-development-only-change-me-32-bytes"
     access_token_minutes: int = 30
     cors_origins: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_from_name: str = "VKT Silks & Sarees"
+    smtp_use_tls: bool = True
     razorpay_enabled: bool = False
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
