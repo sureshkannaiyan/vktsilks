@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     jwt_secret: str = "local-development-only-change-me-32-bytes"
     access_token_minutes: int = 30
     cors_origins: str = ""
+    razorpay_enabled: bool = False
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
