@@ -3,12 +3,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from .config import settings
-from .api import catalog, tryon, campaigns, storefront, auth, admin, commerce, payments
-# Register platform models with SQLAlchemy metadata for future Alembic migrations.
+from .api import catalog, tryon, campaigns, storefront, auth, admin, commerce, payments, chatbot
 from . import models, models_platform  # noqa: F401
 
-app = FastAPI(title=settings.app_name, version="0.1.0")
+app = FastAPI(title=settings.app_name, version="0.2.0")
 Path(settings.public_media_root).mkdir(parents=True, exist_ok=True)
+Path(settings.media_root).mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=settings.public_media_root), name="public-media")
 if settings.app_env == "production":
     if len(settings.jwt_secret) < 32 or "replace-with" in settings.jwt_secret or settings.jwt_secret == "local-development-only-change-me-32-bytes":
@@ -30,6 +30,8 @@ app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(admin.router, prefix=settings.api_prefix)
 app.include_router(commerce.router)
 app.include_router(payments.router)
+app.include_router(chatbot.router, prefix=settings.api_prefix)
+
 
 @app.get("/healthz", tags=["system"])
 def healthz():

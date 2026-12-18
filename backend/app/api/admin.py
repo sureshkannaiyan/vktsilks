@@ -5,6 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
+from redis import Redis
+from rq import Queue
+from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
 from ..models import Product
 from ..models_platform import (
@@ -476,8 +479,8 @@ async def upload_brand_media(
 ):
     """Validate and normalize a public brand image; private customer photos use a separate store."""
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    raw = await file.read(max_bytes + 1)
-    await file.close()
+    raw = file.file.read(max_bytes + 1)
+    file.file.close()
     if not raw or len(raw) > max_bytes:
         raise HTTPException(status_code=413, detail=f"Image must be smaller than {settings.max_upload_mb} MB.")
     try:
@@ -754,14 +757,14 @@ def set_product_status(
 
 
 @router.post("/media/products", status_code=201)
-async def upload_product_media(
+def upload_product_media(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    raw = await file.read(max_bytes + 1)
-    await file.close()
+    raw = file.file.read(max_bytes + 1)
+    file.file.close()
     if not raw or len(raw) > max_bytes:
         raise HTTPException(status_code=413, detail=f"Image must be smaller than {settings.max_upload_mb} MB.")
     try:
@@ -1003,3 +1006,27 @@ def campaign_performance_report(
             "revenue": Decimal("0.00"), "discount_given": Decimal("0.00"),
         }),
     } for campaign in campaigns]
+
+
+
+@router.get("/virtual-tryon/queue")
+def admin_virtual_tryon_queue(
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    """Expose aggregate queue health only; never expose customer job payloads."""
+    connection = None
+    try:
+        connection = Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
+        queue = Queue("tryon", connection=connection)
+        return {
+            "queue": "tryon",
+            "queued": queue.count,
+            "started": StartedJobRegistry(queue=queue).count,
+            "scheduled_retries": ScheduledJobRegistry(queue=queue).count,
+            "failed": FailedJobRegistry(queue=queue).count,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Virtual Try-On queue monitoring is temporarily unavailable.") from exc
+    finally:
+        if connection is not None:
+            connection.close()

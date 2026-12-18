@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from .api.tryon import _normalise_image, _private_path, _run_openai_fallback, _run_pruna
+from .config import settings
+from .db import SessionLocal
+from .models import Product, TryOnJob
+
+
+def process_tryon_job(job_id: int) -> dict[str, object]:
+    """Run one persisted Virtual Try-On job in an RQ worker process."""
+    db: Session = SessionLocal()
+    input_path: Path | None = None
+    try:
+        job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
+        if job is None:
+            return {"status": "missing", "job_id": job_id}
+        if job.status == "completed" and job.result_image_path:
+            return {"status": "completed", "job_id": job_id}
+        if job.status == "expired":
+            return {"status": "expired", "job_id": job_id}
+        job.status = "processing"
+        job.error_message = None
+        db.commit()
+
+        input_path = _private_path(job.input_image_path)
+        if not input_path.is_file():
+            raise FileNotFoundError("The private customer image is no longer available.")
+        person = input_path.read_bytes()
+
+        product = db.scalar(
+            select(Product)
+            .options(selectinload(Product.images))
+            .where(Product.id == job.product_id, Product.is_active.is_(True))
+        )
+        if product is None:
+            raise RuntimeError("The selected product is no longer available.")
+        image = next((item for item in product.images if item.is_primary), None) or (
+            product.images[0] if product.images else None
+        )
+        if image is None:
+            raise RuntimeError("The selected product has no approved image.")
+        if image.image_path.startswith("/media/"):
+            product_path = Path(settings.public_media_root).resolve() / image.image_path.removeprefix("/media/")
+        elif image.image_path.startswith(("http://", "https://")):
+            raise RuntimeError("The selected product image is not stored on the VKT media server.")
+        else:
+            product_path = Path(settings.public_media_root).resolve() / image.image_path.lstrip("/")
+        product_path = product_path.resolve()
+        public_root = Path(settings.public_media_root).resolve()
+        if public_root not in product_path.parents or not product_path.is_file():
+            raise RuntimeError("The selected product image is unavailable.")
+        garment = product_path.read_bytes()
+
+        try:
+            if settings.tryon_provider.lower() != "pruna":
+                raise RuntimeError("Unsupported primary Virtual Try-On provider.")
+            result = asyncio.run(_run_pruna(person, garment, product_path.name))
+            provider_used = "primary"
+        except Exception as primary_error:
+            if not settings.tryon_fallback_enabled:
+                raise
+            result = asyncio.run(_run_openai_fallback(person, garment, product.name))
+            provider_used = "fallback"
+
+        result = _normalise_image(
+            result, max(settings.max_upload_mb * 4, 20) * 1024 * 1024
+        )
+        relative_result = f"tryon/{job.id}/result.jpg"
+        result_path = _private_path(relative_result)
+        result_path.parent.mkdir(parents=True, exist_ok=True)
+        result_path.write_bytes(result)
+
+        job.result_image_path = relative_result
+        job.provider = provider_used
+        job.status = "completed"
+        job.error_message = None
+        db.commit()
+        return {"status": "completed", "job_id": job.id}
+    except Exception as exc:
+        db.rollback()
+        job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
+        if job is not None:
+            job.status = "failed"
+            job.error_message = f"tryon_worker:{type(exc).__name__}"[:500]
+            db.commit()
+        raise
+    finally:
+        # Keep the private input available while RQ may retry this failed job.
+        # Successful jobs delete it immediately; terminal failures use the RQ failure callback.
+        try:
+            current = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
+            if current is not None and current.status == "completed":
+                _private_path(current.input_image_path).unlink(missing_ok=True)
+        except Exception:
+            pass
+        db.close()
+
+
+def cleanup_failed_tryon_job(job, connection, exc_type, exc_value, traceback) -> None:
+    """Remove customer-photo bytes after RQ has exhausted all configured retries."""
+    job_id = int(job.args[0]) if job.args else None
+    if job_id is None:
+        return
+    db: Session = SessionLocal()
+    try:
+        record = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
+        if record is not None:
+            _private_path(record.input_image_path).unlink(missing_ok=True)
+            if record.status != "completed":
+                record.status = "failed"
+                record.error_message = f"tryon_terminal_failure:{exc_type.__name__ if exc_type else 'Error'}"[:500]
+                db.commit()
+    finally:
+        db.close()

@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class Settings(BaseSettings):
     app_env: str = "development"
     app_name: str = "VKT Silks & Sarees API"
@@ -9,9 +10,21 @@ class Settings(BaseSettings):
     media_root: str = "./private_media"
     public_media_root: str = "./public_media"
     public_media_base_url: str = ""
-    tryon_provider: str = ""
+    tryon_provider: str = "pruna"
     tryon_api_key: str = ""
-    tryon_api_base_url: str = ""
+    tryon_api_base_url: str = "https://api.pruna.ai/v1"
+    tryon_model: str = "p-image-try-on"
+    tryon_fallback_provider: str = "openai"
+    tryon_fallback_enabled: bool = True
+    tryon_timeout_seconds: int = 75
+    tryon_result_retention_days: int = 7
+    openai_api_key: str = ""
+    openai_image_model: str = "gpt-image-2.6-sunburst"
+    chatbot_enabled: bool = False
+    chatbot_model: str = "gpt-6.3-astra"
+    chatbot_reasoning_effort: str = "medium"
+    chatbot_max_output_tokens: int = 900
+    chatbot_rate_limit_per_minute: int = 20
     max_upload_mb: int = 10
     jwt_secret: str = "local-development-only-change-me-32-bytes"
     access_token_minutes: int = 30
@@ -20,7 +33,7 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
-
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
 
 settings = Settings()

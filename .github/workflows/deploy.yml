@@ -222,6 +222,78 @@ jobs:
           systemctl daemon-reload
           systemctl enable vktsilks-api.service
           systemctl restart vktsilks-api.service
+
+          # Dedicated asynchronous Virtual Try-On worker (Redis/RQ).
+          WORKER_SERVICE=/etc/systemd/system/vktsilks-tryon-worker.service
+          cat > "$WORKER_SERVICE" <<UNIT
+          [Unit]
+          Description=VKT Silks & Sarees Virtual Try-On RQ Worker
+          After=network.target postgresql.service redis-server.service
+          Wants=postgresql.service redis-server.service
+
+          [Service]
+          Type=simple
+          User=vktapp
+          Group=vktapp
+          WorkingDirectory=$APP_ROOT/current/backend
+          EnvironmentFile=$SHARED/.env
+          ExecStart=$VENV/bin/python -m app.worker
+          Restart=always
+          RestartSec=5
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=full
+          ReadWritePaths=$SHARED
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable vktsilks-tryon-worker.service
+          systemctl restart vktsilks-tryon-worker.service
+          sleep 2
+          if ! systemctl is-active --quiet vktsilks-tryon-worker.service; then
+            echo "===== VKT TRY-ON WORKER FAILURE DETAILS ====="
+            systemctl --no-pager --full status vktsilks-tryon-worker.service || true
+            journalctl -u vktsilks-tryon-worker.service --no-pager -n 100 || true
+            exit 1
+          fi
+
+          # Daily private-media retention cleanup; preserve job metadata for customer history.
+          CLEANUP_SERVICE=/etc/systemd/system/vktsilks-tryon-cleanup.service
+          CLEANUP_TIMER=/etc/systemd/system/vktsilks-tryon-cleanup.timer
+          cat > "$CLEANUP_SERVICE" <<UNIT
+          [Unit]
+          Description=VKT Virtual Try-On private media retention cleanup
+          After=network.target postgresql.service
+
+          [Service]
+          Type=oneshot
+          User=vktapp
+          Group=vktapp
+          WorkingDirectory=$APP_ROOT/current/backend
+          EnvironmentFile=$SHARED/.env
+          ExecStart=$VENV/bin/python -m scripts.cleanup_tryon_media
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=full
+          ReadWritePaths=$SHARED
+          UNIT
+          cat > "$CLEANUP_TIMER" <<UNIT
+          [Unit]
+          Description=Daily VKT Virtual Try-On media retention cleanup
+
+          [Timer]
+          OnCalendar=daily
+          Persistent=true
+          RandomizedDelaySec=900
+          Unit=vktsilks-tryon-cleanup.service
+
+          [Install]
+          WantedBy=timers.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now vktsilks-tryon-cleanup.timer
           sleep 5
           echo "===== VKT API SERVICE STATUS ====="
           systemctl --no-pager --full status vktsilks-api.service || true
