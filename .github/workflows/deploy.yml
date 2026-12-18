@@ -38,7 +38,7 @@ jobs:
           if script not in html:
               if "</body>" not in html:
                   raise SystemExit("Storefront homepage is missing closing body tag")
-              html = html.replace("</body>", script + "\\n</body>", 1)
+              html = html.replace("</body>", script + "\n</body>", 1)
           p.write_text(html)
           integration = Path("frontend/storefront/storefront-integration.js").read_text(encoding="utf-8")
           page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
