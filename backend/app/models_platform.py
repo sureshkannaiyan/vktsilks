@@ -249,3 +249,14 @@ class InventoryReservation(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     released_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     committed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class CustomerSegment(Base):
+    __tablename__ = "customer_segments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    description: Mapped[str] = mapped_column(String(500), default="")
+    rules: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
