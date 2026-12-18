@@ -2,10 +2,11 @@
 useDefault = true
 
 [[allowlists]]
-description = "Exact dummy password literals in one historical OTP unit-test commit; these are not credentials."
+description = "Suppress only the exact deterministic dummy password assignments in the historical OTP validation test file."
+regexTarget = "line"
 regexes = [
-  '''^Abcd1234$''',
-  '''^short$''',
+  '''password="Abcd1234"''',
+  '''new_password="Abcd123456789"''',
 ]
 paths = [
   '''backend/tests/test_auth_otp\.py''',
