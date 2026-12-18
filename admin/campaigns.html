@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VKT Silks & Sarees | Campaign Manager</title>
+<style>
+:root{--wine:#5b1e38;--wine2:#7c304b;--gold:#c69a50;--cream:#fffaf2;--ink:#33252a;--muted:#75666a;--line:#eadcc8;--green:#24734e}
+*{box-sizing:border-box}body{margin:0;background:#f8f3eb;color:var(--ink);font:14px/1.5 Arial,sans-serif}
+header{background:var(--wine);color:#fff;padding:18px 4vw;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{font:700 20px Georgia,serif;letter-spacing:.04em}.brand small{display:block;color:#e8c98f;font:10px Arial;letter-spacing:.2em;margin-top:3px}
+header span{font-size:12px;color:#f5e9dc}
+main{max-width:1180px;margin:28px auto;padding:0 20px}.heading{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+h1{font:32px Georgia,serif;color:var(--wine);margin:0}.sub{color:var(--muted);margin:6px 0 0}
+.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(270px,.8fr);gap:20px;align-items:start}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 8px 24px #45200b0a}
+.panel h2{font:22px Georgia,serif;color:var(--wine);margin:0 0 18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}
+label{font-weight:700;color:#514047;font-size:12px}
+input,select,textarea{width:100%;border:1px solid #ddcfbd;border-radius:8px;padding:11px 12px;background:#fff;color:var(--ink);font:14px Arial;min-height:42px}
+input:focus,select:focus,textarea:focus{outline:2px solid #c69a5066;border-color:var(--gold)}
+.hint{font-size:11px;color:var(--muted)}
+.checks{display:flex;gap:14px;flex-wrap:wrap;padding:8px 0}.checks label{font-weight:400;display:flex;align-items:center;gap:7px}.checks input{width:auto;min-height:auto}
+.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+button{border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer}
+.primary{background:var(--wine);color:white}.secondary{background:#f4eadb;color:var(--wine)}
+.preview{background:linear-gradient(145deg,#fffaf2,#f5e8d7);border:1px solid #e8d5b7;border-radius:12px;padding:18px}
+.preview .tag{font-size:10px;letter-spacing:.16em;color:#956c30;font-weight:bold}.price{font:30px Georgia,serif;color:var(--wine);margin:10px 0 2px}.old{text-decoration:line-through;color:#8b7b7e;font-size:13px}.save{color:var(--green);font-weight:bold;margin-top:7px}
+.note{font-size:12px;color:var(--muted);margin:14px 0 0}
+.rules{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.rules h3{font:17px Georgia,serif;color:var(--wine);margin:0 0 8px}.rules ul{padding-left:18px;color:var(--muted);font-size:12px;margin:0}
+.notice{margin-top:18px;padding:12px 14px;border-radius:8px;background:#fff4df;border:1px solid #efd7a9;color:#694d24;font-size:12px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}}@media(max-width:520px){main{padding:0 12px}.panel{padding:16px}.grid{grid-template-columns:1fr}.field.full{grid-column:auto}h1{font-size:27px}}
+</style>
+</head>
+<body>
+<header><div class="brand">VKT SILKS & SAREES<small>TRADITION IN EVERY THREAD</small></div><span>Campaign Management · Admin / Staff</span></header>
+<main>
+<div class="heading"><div><h1>Create a sales campaign</h1><p class="sub">Configure short-term and hour-based offers that adjust eligible product prices.</p></div></div>
+<div class="layout">
+<section class="panel">
+<h2>Campaign details</h2>
+<form id="campaignForm">
+<div class="grid">
+<div class="field full"><label for="campaignName">Campaign name *</label><input id="campaignName" required maxlength="80" placeholder="e.g. Evening Silk Saree Special"></div>
+<div class="field"><label for="campaignType">Campaign type *</label><select id="campaignType"><option value="short">Short-term offer</option><option value="hourly">Hour-based offer</option></select></div>
+<div class="field"><label for="discountType">Discount method *</label><select id="discountType"><option value="percent">Percentage discount (%)</option><option value="flat">Flat discount (₹)</option></select></div>
+<div class="field"><label for="discountValue">Discount value *</label><input id="discountValue" type="number" min="0.01" step="0.01" value="10" required></div>
+<div class="field"><label for="priority">Campaign priority</label><select id="priority"><option value="100">Normal</option><option value="200">High</option><option value="300">Highest</option></select></div>
+<div class="field"><label for="startsAt">Starts on *</label><input id="startsAt" type="datetime-local" required></div>
+<div class="field"><label for="endsAt">Ends on *</label><input id="endsAt" type="datetime-local" required></div>
+<div class="field" id="hourStartWrap"><label for="dailyStart">Daily offer starts at</label><input id="dailyStart" type="time" value="17:00"></div>
+<div class="field" id="hourEndWrap"><label for="dailyEnd">Daily offer ends at</label><input id="dailyEnd" type="time" value="20:00"></div>
+<div class="field full"><label>Applicable days</label><div class="checks">
+<label><input type="checkbox" name="days" value="1" checked> Mon</label><label><input type="checkbox" name="days" value="2" checked> Tue</label><label><input type="checkbox" name="days" value="3" checked> Wed</label><label><input type="checkbox" name="days" value="4" checked> Thu</label><label><input type="checkbox" name="days" value="5" checked> Fri</label><label><input type="checkbox" name="days" value="6" checked> Sat</label><label><input type="checkbox" name="days" value="0" checked> Sun</label>
+</div><span class="hint">Used for hour-based offers. Times are interpreted in Asia/Kolkata.</span></div>
+<div class="field"><label for="scope">Apply campaign to *</label><select id="scope"><option value="all">All products</option><option value="category">Selected categories</option><option value="products">Selected products</option></select></div>
+<div class="field"><label for="status">Initial status</label><select id="status"><option value="draft">Save as draft</option><option value="active">Activate when saved</option></select></div>
+<div class="field full" id="categoryWrap" hidden><label for="categories">Category IDs (comma-separated)</label><input id="categories" placeholder="silk-sarees,cotton-sarees"></div>
+<div class="field full" id="productWrap" hidden><label for="products">Product IDs (comma-separated)</label><input id="products" placeholder="SKU-1001,SKU-1002"></div>
+<div class="field full"><label for="description">Internal note</label><textarea id="description" rows="3" placeholder="Campaign purpose or staff instructions"></textarea></div>
+</div>
+<div class="actions"><button type="reset" class="secondary">Reset</button><button type="submit" class="primary">Validate campaign</button></div>
+</form>
+<div class="notice">Price changes must be calculated by the server at product display, cart and checkout. This form is a UI prototype; it is not connected to authentication, database persistence or live pricing yet.</div>
+</section>
+<aside class="panel">
+<h2>Price preview</h2>
+<div class="preview"><div class="tag">CAMPAIGN PRICE ESTIMATE</div><label for="basePrice">Regular product price (₹)</label><input id="basePrice" type="number" min="0" step=".01" value="4999" style="margin-top:7px">
+<div class="old" id="oldPrice">₹4,999.00</div><div class="price" id="newPrice">₹4,499.10</div><div class="save" id="saving">You save ₹499.90</div><p class="note" id="previewRule">Estimate only. Final eligibility is checked against campaign dates, days and time on the server.</p></div>
+<div class="rules"><h3>Pricing rules</h3><ul><li>Only campaigns within their configured date and time window should apply.</li><li>For hour-based offers, daily start/end times and selected weekdays determine eligibility.</li><li>Campaign priority resolves overlapping offers; do not stack discounts by default.</li><li>Revalidate the final price on the server during cart updates and checkout.</li><li>Record the campaign ID and original price in the order line for audit history.</li></ul></div>
+</aside>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function preview(){const base=Math.max(0,Number($('basePrice').value)||0),v=Math.max(0,Number($('discountValue').value)||0),pct=$('discountType').value==='percent',off=Math.min(base,pct?base*v/100:v),final=Math.max(0,base-off);$('oldPrice').textContent=money(base);$('newPrice').textContent=money(final);$('saving').textContent='You save '+money(off)}
+function scope(){const v=$('scope').value;$('categoryWrap').hidden=v!=='category';$('productWrap').hidden=v!=='products'}
+function type(){const hourly=$('campaignType').value==='hourly';$('hourStartWrap').hidden=!hourly;$('hourEndWrap').hidden=!hourly}
+['basePrice','discountValue','discountType'].forEach(id=>$(id).addEventListener('input',preview));
+$('scope').addEventListener('change',scope);$('campaignType').addEventListener('change',type);
+$('campaignForm').addEventListener('reset',()=>setTimeout(()=>{preview();scope();type()},0));
+$('campaignForm').addEventListener('submit',e=>{e.preventDefault();const start=new Date($('startsAt').value),end=new Date($('endsAt').value),v=Number($('discountValue').value);if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<=start){alert('Please provide a valid campaign period. End must be after start.');return}if(v<=0){alert('Discount value must be greater than zero.');return}if($('campaignType').value==='hourly'&&$('dailyEnd').value===$('dailyStart').value){alert('Daily start and end times cannot be identical.');return}if($('scope').value==='category'&&!$('categories').value.trim()){alert('Enter at least one category ID.');return}if($('scope').value==='products'&&!$('products').value.trim()){alert('Enter at least one product ID.');return}alert('Form validation passed. Backend API integration is the next implementation step; no campaign has been saved or activated.');});
+preview();scope();type();
+</script>
+</body>
+</html>
