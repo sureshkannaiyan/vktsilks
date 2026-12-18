@@ -62,6 +62,17 @@ async function tryOn(product){
    const response=await fetch(API+'/virtual-tryon/jobs',{method:'POST',headers:{Authorization:'Bearer '+token},body:data});
    const result=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(result.detail||'Virtual Try-On failed.');
+   if(!result.job_id)throw Error('The try-on request was not queued correctly.');
+   let jobStatus=result.status||'queued';
+   for(let attempt=0;attempt<90;attempt++){
+    if(jobStatus==='completed')break;
+    if(jobStatus==='failed')throw Error('Virtual Try-On could not complete. Please try again.');
+    note(jobStatus==='processing'?'Your virtual try-on is being created…':'Your virtual try-on is queued. You can keep this page open…');
+    await new Promise(resolve=>setTimeout(resolve,2000));
+    const job=await api('/virtual-tryon/jobs/'+encodeURIComponent(result.job_id));
+    jobStatus=job.status;
+   }
+   if(jobStatus!=='completed')throw Error('Your virtual try-on is taking longer than expected. Please check your account shortly.');
    const imageResponse=await fetch(result.result_url,{headers:{Authorization:'Bearer '+token}});
    if(!imageResponse.ok)throw Error('The generated image could not be loaded.');
    const blob=await imageResponse.blob(),url=URL.createObjectURL(blob);
