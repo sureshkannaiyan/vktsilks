@@ -118,3 +118,4 @@ document.head.append(st);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();
+const vktChatScript=document.createElement('script');vktChatScript.src='/chatbot-widget.js';vktChatScript.defer=true;document.head.append(vktChatScript);
