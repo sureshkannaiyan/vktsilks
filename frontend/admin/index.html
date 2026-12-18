@@ -318,10 +318,16 @@
     $("campTargetLabel").classList.toggle("hidden",!show);$("campTargetValue").classList.toggle("hidden",!show);
     $("campTargetLabel").textContent=$("campTarget").value==="category"?"Categories (comma separated)":"Product IDs (comma separated)";
   };
+  $("campSchedule").onchange=()=> $("hourlyScheduleFields").classList.toggle("hidden",$("campSchedule").value!=="hourly");
+  $("campTarget").onchange=()=>{const show=$("campTarget").value!=="all";$("campTargetLabel").classList.toggle("hidden",!show);$("campTargetValue").classList.toggle("hidden",!show);$("campTargetValue").placeholder=$("campTarget").value==="products"?"12,15,18":"Silk Sarees,Cotton Sarees";};
   $("createCampaignBtn").onclick=async()=>{
     try{
-      const target=$("campTarget").value, value=$("campTargetValue").value.split(",").map(x=>x.trim()).filter(Boolean);
-      const payload={name:$("campName").value,description:$("campDescription").value,discount_type:$("campType").value,discount_value:Number($("campValue").value),starts_at:new Date($("campStart").value).toISOString(),ends_at:new Date($("campEnd").value).toISOString(),priority:Number($("campPriority").value),apply_to_all:target==="all",product_ids:target==="products"?value.map(Number):[],categories:target==="category"?value:[]};
+      const target=$("campTarget").value,value=$("campTargetValue").value.split(",").map(x=>x.trim()).filter(Boolean),schedule=$("campSchedule").value;
+      const startValue=$("campStart").value,endValue=$("campEnd").value;
+      if(!startValue||!endValue||new Date(endValue)<=new Date(startValue))throw new Error("Enter a valid campaign start and end date.");
+      const weekdays=Array.from($("campWeekdays").querySelectorAll("input:checked")).map(x=>Number(x.value));
+      const payload={name:$("campName").value.trim(),description:$("campDescription").value,discount_type:$("campType").value,discount_value:Number($("campValue").value),starts_at:new Date(startValue).toISOString(),ends_at:new Date(endValue).toISOString(),priority:Number($("campPriority").value),apply_to_all:target==="all",product_ids:target==="products"?value.map(Number):[],categories:target==="category"?value:[],campaign_type:schedule,daily_start_time:schedule==="hourly"?$("campDailyStart").value:null,daily_end_time:schedule==="hourly"?$("campDailyEnd").value:null,weekdays:schedule==="hourly"?weekdays:null};
+      if(schedule==="hourly"&&(!payload.daily_start_time||!payload.daily_end_time||payload.daily_start_time>=payload.daily_end_time||!weekdays.length))throw new Error("Choose a valid daily time window and at least one weekday.");
       const data=await request("/admin/campaigns",{method:"POST",body:JSON.stringify(payload)});
       message("campaignMessage","Campaign saved as draft #"+data.id,true);await loadCampaigns();
     }catch(e){message("campaignMessage",e.message);}
