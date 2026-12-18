@@ -146,13 +146,16 @@ async function showCheckout(){
 }
 function bind(){
  let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load();});
- // Capture account/cart triggers before legacy inline onclick handlers. This keeps every
- // entry point on the live storefront connected to the authenticated workflows.
+ // Capture account/cart actions before legacy inline handlers so all entry points
+ // consistently open the live sign-in, OTP registration and cart workflows.
  document.addEventListener('click',e=>{
-  const account=e.target.closest('.signin-tool, [onclick*="showModal(\\'account\\')"], [onclick*="showModal(\\"account\\")"]');
-  if(account){e.preventDefault();e.stopImmediatePropagation();login();return;}
-  const cart=e.target.closest('.cart-tool, [onclick*="showModal(\\'cart\\')"], [onclick*="showModal(\\"cart\\")"]');
-  if(cart){e.preventDefault();e.stopImmediatePropagation();showCart();}
+  const trigger=e.target.closest('.signin-tool, .cart-tool, [onclick*="showModal"]');
+  if(!trigger)return;
+  const inline=trigger.getAttribute('onclick')||'';
+  const isCart=trigger.classList.contains('cart-tool')||inline.includes("'cart'")||inline.includes('"cart"');
+  const isAccount=trigger.classList.contains('signin-tool')||inline.includes("'account'")||inline.includes('"account"');
+  if(isCart){e.preventDefault();e.stopImmediatePropagation();showCart();}
+  else if(isAccount){e.preventDefault();e.stopImmediatePropagation();login();}
  },true);
  $$('#shop .product').forEach(p=>p.remove());
  loadCategories().finally(load);
