@@ -11,6 +11,8 @@ branch_labels = None
 depends_on = None
 
 def upgrade():
+    if sa.inspect(op.get_bind()).has_table("email_otps"):
+        return
     op.create_table(
         "email_otps",
         sa.Column("id",sa.Integer(),primary_key=True),
