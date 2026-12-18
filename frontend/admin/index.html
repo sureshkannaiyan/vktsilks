@@ -42,7 +42,7 @@
         <button data-tab="campaigns">Campaigns</button>
         <button data-tab="products">Products & Stock</button>
         <button data-tab="orders">Orders</button>
-        <button data-tab="customers">CRM Customers</button>
+        <button data-tab="customers">CRM Customers</button>\n        <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="branding">Website Branding</button>
         <button data-tab="homepage">Homepage Content</button>
@@ -104,6 +104,24 @@
             <button id="addCustomerBtn" style="margin-top:14px">Add customer</button><p id="customerMessage" class="muted"></p>
           </div>
           <div class="panel"><h2>Customer directory</h2><div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div><div id="customerList" class="list"></div><h3>Customer 360 profile</h3><pre id="customer360" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select a customer to view their CRM activity.</pre></div>
+        </div>
+      </section>
+
+      <section id="segments" class="section">
+        <div class="grid">
+          <div class="panel wide"><h2>Customer segments</h2><p class="muted">Live rule-based groups using order history and storefront activity. Membership updates automatically as customer behaviour changes.</p><button class="secondary" id="refreshSegments">Refresh segments</button><div id="segmentCards" class="grid" style="margin-top:14px"></div><p id="segmentMessage" class="muted"></p></div>
+          <div class="panel"><h2>Create a saved segment</h2>
+            <label>Segment name</label><input id="segmentName" maxlength="120">
+            <label>Description</label><input id="segmentDescription" maxlength="500">
+            <label>Minimum orders</label><input id="segmentMinOrders" type="number" min="0">
+            <label>Minimum lifetime order value (₹)</label><input id="segmentMinSpend" type="number" min="0" step="0.01">
+            <label>Last order within days</label><input id="segmentLastOrderDays" type="number" min="0">
+            <label>No activity for days</label><input id="segmentNoActivityDays" type="number" min="1">
+            <label>Customer source</label><select id="segmentSource"><option value="">Any source</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select>
+            <label>Recent activity type</label><select id="segmentActivity"><option value="">Any activity</option><option value="product_view">Product view</option><option value="search">Search</option><option value="try_on_started">Virtual Try-On</option><option value="cart_added">Added to cart</option></select>
+            <button id="createSegmentBtn" style="margin-top:14px">Save segment</button>
+          </div>
+          <div class="panel"><h2>Segment customers</h2><div id="segmentMemberTitle" class="muted">Choose a segment to view matching customers.</div><div id="segmentMembers" class="list"></div></div>
         </div>
       </section>
 
@@ -199,7 +217,7 @@
       $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
       $("userLabel").textContent=user.full_name+" · "+user.role;
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
-      await Promise.all([loadDashboard(),loadCampaigns(),loadProducts(),loadOrders(),loadCustomers(),loadLeads(),loadFollowups()]);
+      await Promise.all([loadDashboard(),loadCampaigns(),loadProducts(),loadOrders(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
         await Promise.all([loadSettings(),loadSections(),loadUsers()]);
@@ -305,7 +323,47 @@
   }
   $("refreshLeads").onclick=()=>loadLeads().catch(e=>message("leadMessage",e.message));
   $("refreshFollowups").onclick=()=>loadFollowups().catch(e=>message("followMessage",e.message));
-  $("createUserBtn").onclick=async()=>{
+
+  async function loadSegments(){
+    try{
+      const rows=await request("/admin/crm/segments");$("segmentCards").innerHTML="";
+      rows.forEach(s=>{
+        const card=document.createElement("div");card.className="panel";
+        const title=document.createElement("h3");title.textContent=s.name;
+        const desc=document.createElement("p");desc.className="muted";desc.textContent=s.description;
+        const count=document.createElement("strong");count.textContent=s.customer_count+" customers";
+        const btn=document.createElement("button");btn.className="secondary";btn.textContent="View customers";btn.onclick=()=>loadSegmentMembers(s.key,s.name);
+        card.append(title,desc,count,document.createElement("br"),btn);$("segmentCards").append(card);
+      });
+    }catch(e){message("segmentMessage",e.message);}
+  }
+  async function loadSegmentMembers(key,name){
+    try{
+      const data=await request("/admin/crm/segments/members?segment="+encodeURIComponent(key)+"&limit=100");
+      $("segmentMemberTitle").textContent=name+" · "+data.total+" matching customers"+(data.truncated?" · first 10,000 records scanned":"");
+      $("segmentMembers").innerHTML="";
+      data.items.forEach(c=>{
+        const el=document.createElement("div");el.className="item";
+        const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=c.full_name;
+        const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.order_count+" orders","₹"+Number(c.lifetime_order_value).toLocaleString("en-IN")].filter(Boolean).join(" · ");
+        info.append(strong,sub);el.append(info);$("segmentMembers").append(el);
+      });
+    }catch(e){message("segmentMessage",e.message);}
+  }
+  $("refreshSegments").onclick=loadSegments;
+  $("createSegmentBtn").onclick=async()=>{
+    try{
+      const rules={};const add=(key,id)=>{const v=$(id).value;if(v!=="")rules[key]=Number(v);};
+      add("min_orders","segmentMinOrders");add("min_spend","segmentMinSpend");add("last_order_days","segmentLastOrderDays");add("no_activity_days","segmentNoActivityDays");
+      if($("segmentSource").value)rules.source=$("segmentSource").value;
+      if($("segmentActivity").value)rules.activity_type=$("segmentActivity").value;
+      const result=await request("/admin/crm/segments",{method:"POST",body:JSON.stringify({name:$("segmentName").value,description:$("segmentDescription").value,rules})});
+      message("segmentMessage","Saved "+result.name+" · "+result.customer_count+" matching customers",true);
+      ["segmentName","segmentDescription","segmentMinOrders","segmentMinSpend","segmentLastOrderDays","segmentNoActivityDays"].forEach(id=>$(id).value="");
+      $("segmentSource").value="";$("segmentActivity").value="";await loadSegments();
+    }catch(e){message("segmentMessage",e.message);}
+  };
+\n  $("createUserBtn").onclick=async()=>{
     try{const data=await request("/admin/users",{method:"POST",body:JSON.stringify({full_name:$("newUserName").value,email:$("newUserEmail").value,password:$("newUserPassword").value,role:$("newUserRole").value})});message("userMessage","Account created #"+data.id,true);$("newUserPassword").value="";await loadUsers();}
     catch(e){message("userMessage",e.message);}
   };
