@@ -89,8 +89,14 @@ def create_razorpay_order(
     payment = db.scalar(select(Payment).where(
         Payment.order_id == order.id
     ).order_by(Payment.id.desc()).with_for_update())
-    if payment is None or payment.status == "captured":
-        raise HTTPException(status_code=409, detail="No payable payment record exists for this order.")
+    if (
+        payment is None
+        or payment.gateway != "razorpay"
+        or order.payment_method != "razorpay"
+        or payment.currency != "INR"
+        or payment.status in {"captured", "failed", "refunded", "expired"}
+    ):
+        raise HTTPException(status_code=409, detail="No active Razorpay payment attempt exists for this order.")
     amount = _paise(Decimal(order.grand_total))
     if payment.gateway_order_id and payment.gateway == "razorpay":
         db.rollback()
@@ -147,6 +153,10 @@ def verify_razorpay_payment(
     message = payload.razorpay_order_id + "|" + payload.razorpay_payment_id
     if not _signature_valid(settings.razorpay_key_secret, message, payload.razorpay_signature):
         raise HTTPException(status_code=400, detail="Payment signature verification failed.")
+    if payment.currency != "INR":
+        raise HTTPException(status_code=409, detail="Payment currency does not match this order.")
+    if payment.gateway_payment_id and payment.gateway_payment_id != payload.razorpay_payment_id:
+        raise HTTPException(status_code=409, detail="A different payment attempt is already associated with this order.")
     payment.gateway_payment_id = payload.razorpay_payment_id
     payment.signature_verified = True
     payment.status = "authorized"
@@ -189,8 +199,12 @@ async def razorpay_webhook(
         return {"received": True, "processed": False}
     if payment.status == "captured":
         return {"received": True, "processed": True}
+    if entity.get("currency") != "INR" or payment.currency != "INR":
+        raise HTTPException(status_code=400, detail="Captured currency does not match the order.")
     if int(entity.get("amount", -1)) != _paise(Decimal(payment.amount)):
         raise HTTPException(status_code=400, detail="Captured amount does not match the order.")
+    if payment.gateway_payment_id and payment.gateway_payment_id != gateway_payment_id:
+        raise HTTPException(status_code=409, detail="Captured payment ID does not match the verified checkout attempt.")
     payment.gateway_payment_id = gateway_payment_id
     payment.status = "captured"
     payment.signature_verified = True
