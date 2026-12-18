@@ -84,5 +84,5 @@ def retry_email_sent_sync(
         raise HTTPException(status_code=404, detail="Email record not found.")
     try:
         return retry_sent_archive(db, row)
-    except (RuntimeError, OSError) as exc:
+    except Exception as exc:
         raise HTTPException(status_code=503, detail="Unable to save this message to the mailbox Sent folder.") from exc
