@@ -58,24 +58,26 @@ function showCart(){
  }).catch(e=>note(e.message));
 }
 function addressForm(){
- return '<h3>Add delivery address</h3><form id="vkt-address"><label>Full name<input name="full_name" required maxlength="160"></label><label>Mobile number<input name="phone" required type="tel" maxlength="30"></label><label>Address line 1<input name="address_line1" required maxlength="255"></label><label>Address line 2<input name="address_line2" maxlength="255"></label><label>City<input name="city" required maxlength="120"></label><label>State<input name="state" required maxlength="120"></label><label>PIN code<input name="postal_code" required maxlength="20"></label><label>Country<input name="country" value="India" required maxlength="100"></label><label><input name="is_default" type="checkbox" value="true"> Save as default address</label><button class="btn" type="submit">Save address and continue</button></form>';
+ return '<h3>Delivery address for this order</h3><form id="vkt-address"><label>Full name<input name="full_name" required maxlength="160"></label><label>Mobile number<input name="phone" required type="tel" maxlength="30"></label><label>Address line 1<input name="address_line1" required maxlength="250"></label><label>Address line 2<input name="address_line2" maxlength="250"></label><label>City<input name="city" required maxlength="100"></label><label>State<input name="state" required maxlength="100"></label><label>PIN code<input name="postal_code" required maxlength="20"></label><label>Country<input name="country" value="India" required maxlength="80"></label><label><input name="save_address" type="checkbox" value="true"> Save this address to my account for future orders</label><label>Order notes<textarea name="customer_notes" maxlength="1000"></textarea></label><button class="btn" type="submit">Continue with this address</button></form>';
 }
 async function showCheckout(){
  try{
   const a=await api('/account/addresses'),box=$('#cart .modal');if(!box)return;
   const options=a.map(x=>'<option value="'+x.id+'" '+(x.is_default?'selected':'')+'>'+esc(x.full_name)+' — '+esc(x.address_line1)+', '+esc(x.city)+' '+esc(x.postal_code)+'</option>').join('');
-  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & COD Checkout</h2>'+(a.length?'<form id="vkt-cod"><label>Delivery address<select name="address_id" required>'+options+'</select></label><label>Order notes<textarea name="customer_notes"></textarea></label><button class="btn">Place COD Order</button></form>':'<p>Please add your delivery address to continue.</p>')+addressForm();
-  const submitOrder=async addressId=>{
-   const notes=$('#vkt-cod textarea')?.value||'';
-   try{const o=await api('/checkout/cod',{method:'POST',body:JSON.stringify({address_id:Number(addressId),customer_notes:notes})});box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(o.order_number)+'</strong></p><p>Cash on Delivery · '+money(o.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';const n=$('#count');if(n)n.textContent='0';}
+  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & Payment</h2>'+(a.length?'<form id="vkt-saved-checkout"><label>Use a saved address<select name="address_id" required>'+options+'</select></label><label>Order notes<textarea name="customer_notes"></textarea></label><button class="btn">Use saved address and continue with COD</button></form><p>Or enter a different delivery address for this order:</p>':'<p>Enter your delivery address to continue. You do not need to save it to your account.</p>')+addressForm();
+  const placeCod=async payload=>{
+   try{const o=await api('/checkout/cod',{method:'POST',body:JSON.stringify(payload)});box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(o.order_number)+'</strong></p><p>Cash on Delivery · '+money(o.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';const n=$('#count');if(n)n.textContent='0';}
    catch(x){note(x.message);}
   };
-  $('#vkt-cod')?.addEventListener('submit',e=>{e.preventDefault();submitOrder(new FormData(e.target).get('address_id'));});
+  $('#vkt-saved-checkout')?.addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(e.target);placeCod({address_id:Number(fd.get('address_id')),customer_notes:fd.get('customer_notes')||''});});
   $('#vkt-address').addEventListener('submit',async e=>{
-   e.preventDefault();const fd=new FormData(e.target),payload=Object.fromEntries(fd);
-   payload.is_default=fd.get('is_default')==='true';
-   try{const saved=await api('/account/addresses',{method:'POST',body:JSON.stringify(payload)});note('Delivery address saved.');await showCheckout();if(saved?.id){const select=$('#vkt-cod select');if(select)select.value=String(saved.id);}}
-   catch(x){note(x.message);}
+   e.preventDefault();const fd=new FormData(e.target),data=Object.fromEntries(fd);
+   const save=data.save_address==='true';delete data.save_address;
+   const notes=data.customer_notes||'';delete data.customer_notes;
+   try{
+    if(save){await api('/account/addresses',{method:'POST',body:JSON.stringify({...data,is_default:false})});}
+    await placeCod({shipping_address:{...data,is_default:false},customer_notes:notes});
+   }catch(x){note(x.message);}
   });
  }catch(e){note(e.message);}
 }
