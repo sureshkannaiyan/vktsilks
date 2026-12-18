@@ -305,7 +305,9 @@ def admin_list_campaigns(
         "id": c.id, "name": c.name, "description": c.description,
         "discount_type": c.discount_type, "discount_value": c.discount_value,
         "starts_at": c.starts_at, "ends_at": c.ends_at, "priority": c.priority,
-        "status": c.status, "apply_to_all": c.apply_to_all,\n        "campaign_type": c.campaign_type, "daily_start_time": c.daily_start_time,\n        "daily_end_time": c.daily_end_time, "weekdays": c.weekdays,
+        "status": c.status, "apply_to_all": c.apply_to_all,
+        "campaign_type": c.campaign_type, "daily_start_time": c.daily_start_time,
+        "daily_end_time": c.daily_end_time, "weekdays": c.weekdays,
     } for c in rows]
 
 
