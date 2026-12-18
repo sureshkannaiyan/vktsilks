@@ -112,9 +112,11 @@ class CRMFollowUp(Base):
 
 
 class CustomerActivity(Base):
+    """Customer and pseudonymous visitor activity; raw browser session IDs are never stored."""
     __tablename__ = "customer_activities"
     id: Mapped[int] = mapped_column(primary_key=True)
-    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), nullable=True, index=True)
+    session_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     activity_type: Mapped[str] = mapped_column(String(50), index=True)
     reference_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reference_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

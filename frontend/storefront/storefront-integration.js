@@ -36,7 +36,7 @@ function login(){
  const render=mode=>{
   const reg=mode==='register';
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(reg?'<label>Full name<input name="full_name" required></label><label>Mobile number<input name="phone" type="tel"></label>':'')+'<label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required '+(reg?'minlength="12"':'')+'></label><button class="btn">'+(reg?'Create Account':'Sign In')+'</button></form><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
-  $('#vkt-auth').onsubmit=async e=>{e.preventDefault();try{let data=Object.fromEntries(new FormData(e.target));let d=await api(reg?'/auth/register':'/auth/login',{method:'POST',body:JSON.stringify(data)});token=d.access_token;localStorage.setItem('vkt_access_token',token);hideModal('account');note('Welcome to VKT Silks & Sarees.');}catch(x){note(x.message);}};
+  $('#vkt-auth').onsubmit=async e=>{e.preventDefault();try{let data=Object.fromEntries(new FormData(e.target));let d=await api(reg?'/auth/register':'/auth/login',{method:'POST',body:JSON.stringify(data)});token=d.access_token;localStorage.setItem('vkt_access_token',token);track('page_view',{page_key:location.hash==='#shop'?'shop':location.hash==='#account'?'account':'home'});hideModal('account');note('Welcome to VKT Silks & Sarees.');}catch(x){note(x.message);}};
   $('#vkt-auth-switch').onclick=e=>{e.preventDefault();render(reg?'login':'register');};
  };
  render('login');showModal('account');

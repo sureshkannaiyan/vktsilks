@@ -19,7 +19,7 @@ from rq import Queue, Retry
 from ..config import settings
 from ..db import get_db
 from ..models import Product, TryOnJob
-from ..models_platform import Customer, User
+from ..models_platform import Customer, CustomerActivity, User
 from ..security import get_current_user
 
 router = APIRouter(prefix="/virtual-tryon", tags=["virtual-tryon"])
@@ -167,6 +167,8 @@ def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
     job = TryOnJob(customer_id=customer.id, product_id=product.id, status="queued",
         input_image_path=relative_input, consent_recorded_at=datetime.utcnow())
     db.add(job)
+    db.flush()
+    db.add(CustomerActivity(customer_id=customer.id, activity_type="try_on_started", reference_type="tryon_job", reference_id=job.id, details={"product_id": product.id, "product_name": product.name}))
     db.commit()
     db.refresh(job)
 
