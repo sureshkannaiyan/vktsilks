@@ -71,27 +71,49 @@ class ResetVerify(OTPVerify):
 
 def _issue(db: Session, email: str, purpose: str, request: Request):
     now = datetime.utcnow()
-    db.query(EmailOTP).filter(EmailOTP.expires_at < now - timedelta(days=1)).delete(synchronize_session=False)\n    recent = db.scalar(select(func.count(EmailOTP.id)).where(
-        EmailOTP.email == email, EmailOTP.purpose == purpose,
+    db.query(EmailOTP).filter(
+        EmailOTP.expires_at < now - timedelta(days=1)
+    ).delete(synchronize_session=False)
+    recent = db.scalar(select(func.count(EmailOTP.id)).where(
+        EmailOTP.email == email,
+        EmailOTP.purpose == purpose,
         EmailOTP.created_at >= now - timedelta(hours=1)
     )) or 0
     latest = db.scalar(select(EmailOTP).where(
-        EmailOTP.email == email, EmailOTP.purpose == purpose,
+        EmailOTP.email == email,
+        EmailOTP.purpose == purpose,
         EmailOTP.consumed_at.is_(None)
     ).order_by(EmailOTP.created_at.desc()).limit(1))
     if latest and (now - latest.created_at).total_seconds() < OTP_RESEND_SECONDS:
         raise HTTPException(status_code=429, detail="Please wait before requesting another code.")
     if recent >= 5:
         raise HTTPException(status_code=429, detail="Too many verification requests. Try again later.")
+    fingerprint = _fingerprint(request)
+    if fingerprint:
+        ip_recent = db.scalar(select(func.count(EmailOTP.id)).where(
+            EmailOTP.request_fingerprint == fingerprint,
+            EmailOTP.created_at >= now - timedelta(hours=1)
+        )) or 0
+        if ip_recent >= 20:
+            raise HTTPException(status_code=429, detail="Too many verification requests. Try again later.")
     code = f"{secrets.randbelow(1_000_000):06d}"
-    row = EmailOTP(email=email, purpose=purpose, otp_digest=_digest(email,purpose,code),
-        expires_at=now+timedelta(minutes=OTP_TTL_MINUTES), request_fingerprint=fingerprint)
-    db.add(row); db.commit()
-    try: _send_otp(email,code,purpose)
+    row = EmailOTP(
+        email=email,
+        purpose=purpose,
+        otp_digest=_digest(email, purpose, code),
+        expires_at=now + timedelta(minutes=OTP_TTL_MINUTES),
+        request_fingerprint=fingerprint,
+    )
+    db.add(row)
+    db.commit()
+    try:
+        _send_otp(email, code, purpose)
     except Exception:
-        db.delete(row); db.commit()
+        db.delete(row)
+        db.commit()
         raise
-    return {"message":"If the address is eligible, a verification code has been sent.","expires_in_seconds":OTP_TTL_MINUTES*60}
+    return {"message": "If the address is eligible, a verification code has been sent.", "expires_in_seconds": OTP_TTL_MINUTES * 60}
+
 
 def _consume(db: Session, email: str, purpose: str, code: str):
     now=datetime.utcnow()
