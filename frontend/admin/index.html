@@ -180,6 +180,7 @@
             <div id="emailDetailMeta" class="muted">Select a message to view its archived contents.</div>
             <pre id="emailTextBody" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f8fb;border-radius:10px;padding:14px;max-height:360px;overflow:auto"></pre>
             <iframe id="emailHtmlBody" title="Email HTML preview" sandbox="" style="width:100%;height:420px;border:1px solid #dbe5ed;border-radius:10px;background:white"></iframe>
+            <button class="secondary" id="retryEmailSend" hidden>Retry email delivery</button>
             <button class="secondary" id="retryEmailSync" hidden>Retry Sent-folder sync</button>
             <p id="emailMessage" class="muted"></p>
           </div>
@@ -277,6 +278,8 @@
       $("emailDetailMeta").textContent=[data.recipient,data.category,data.status,"SMTP: "+data.smtp_status,"Mailbox Sent: "+data.imap_status,data.sent_at?new Date(data.sent_at).toLocaleString():""].filter(Boolean).join(" · ");
       $("emailTextBody").textContent=data.text_body||"";
       $("emailHtmlBody").srcdoc=data.html_body||"";
+      $("retryEmailSend").hidden=data.smtp_status!=="failed";
+      $("retryEmailSend").onclick=async()=>{try{await request("/admin/emails/"+id+"/retry-send",{method:"POST"});message("emailMessage","Email delivery retry completed.",true);await loadEmails();await viewEmail(id);}catch(e){message("emailMessage",e.message);}};
       $("retryEmailSync").hidden=!(data.smtp_status==="sent"&&data.imap_status!=="saved");
       $("retryEmailSync").onclick=async()=>{try{await request("/admin/emails/"+id+"/retry-sent-sync",{method:"POST"});message("emailMessage","Saved to mailbox Sent folder.",true);await loadEmails();await viewEmail(id);}catch(e){message("emailMessage",e.message);}};
       $("emailMessage").textContent=data.error_message||"";
