@@ -248,6 +248,16 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
         answer = _extract_text(result)
         if not answer:
             raise RuntimeError("The model returned no text.")
+        answer = answer[:6000]
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=5)) as moderation_client:
+            output_check = await moderation_client.post(
+                "https://api.openai.com/v1/moderations",
+                headers=headers,
+                json={"model": "omni-moderation-latest", "input": answer},
+            )
+            output_check.raise_for_status()
+            if output_check.json().get("results", [{}])[0].get("flagged"):
+                answer = "I can help with VKT Silks & Sarees products, offers and order enquiries. Please rephrase your question."
         db.add(AuditEvent(
             actor_user_id=user_id,
             action="chatbot.message",
