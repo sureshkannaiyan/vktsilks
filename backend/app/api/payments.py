@@ -15,6 +15,7 @@ from ..config import settings
 from ..db import get_db
 from ..models_platform import Customer, Order, Payment, User, InventoryReservation
 from ..security import get_current_user
+from ..services.email import send_order_email
 
 router = APIRouter(tags=["payments"])
 
