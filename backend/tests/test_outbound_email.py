@@ -1,4 +1,3 @@
-from datetime import datetime
 from cryptography.fernet import Fernet
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -31,6 +30,7 @@ def test_outbound_email_is_encrypted_and_statuses_are_tracked(monkeypatch):
         )
         row = db.get(OutboundEmail, result["id"])
         assert row.status == "sent"
+        assert row.message_id.startswith("<vkt-")
         assert row.smtp_status == "sent"
         assert row.imap_status == "saved"
         assert "Private order information" not in row.encrypted_message
