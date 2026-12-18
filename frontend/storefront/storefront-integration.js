@@ -219,32 +219,86 @@ function showCart(){
  if(!token){login();return;}
  const cartButton=$('.cart-tool');setBusy(cartButton,true,'Loading cart…');api('/cart').then(c=>{
   const rows=c.items||[],box=$('#cart .modal');if(!box)return;
-  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Your Cart</h2>'+(rows.length?rows.map(i=>'<p><strong>'+esc(i.name)+'</strong> '+esc(i.variant||'')+' × '+i.quantity+' — '+money(i.line_total)+' <button class="vkt-remove" data-id="'+i.id+'">Remove</button></p>').join(''):'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to COD Checkout</button>':'')+'<button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
+  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Your Cart</h2>'+(rows.length?rows.map(i=>'<p><strong>'+esc(i.name)+'</strong> '+esc(i.variant||'')+' × '+i.quantity+' — '+money(i.line_total)+' <button class="vkt-remove" data-id="'+i.id+'">Remove</button></p>').join(''):'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to Checkout</button>':'')+'<button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
   $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});showCart();}catch(e){note(e.message);}});
   $('#vkt-checkout')?.addEventListener('click',showCheckout);showModal('cart');
  }).catch(e=>note(e.message)).finally(()=>setBusy(cartButton,false));
 }
 function addressForm(){
- return '<h3>Delivery address for this order</h3><form id="vkt-address"><label>Full name<input name="full_name" required maxlength="160"></label><label>Mobile number<input name="phone" required type="tel" maxlength="30"></label><label>Address line 1<input name="address_line1" required maxlength="250"></label><label>Address line 2<input name="address_line2" maxlength="250"></label><label>City<input name="city" required maxlength="100"></label><label>State<input name="state" required maxlength="100"></label><label>PIN code<input name="postal_code" required maxlength="20"></label><label>Country<input name="country" value="India" required maxlength="80"></label><label><input name="save_address" type="checkbox" value="true"> Save this address to my account for future orders</label><label>Order notes<textarea name="customer_notes" maxlength="1000"></textarea></label><button class="btn" type="submit">Continue with this address</button></form>';
+ return '<h3>Delivery address for this order</h3><form id="vkt-address"><label>Full name<input name="full_name" required maxlength="160" autocomplete="name"></label><label>Mobile number<input name="phone" required type="tel" maxlength="30" autocomplete="tel"></label><label>Address line 1<input name="address_line1" required maxlength="250" autocomplete="address-line1"></label><label>Address line 2<input name="address_line2" maxlength="250" autocomplete="address-line2"></label><label>City<input name="city" required maxlength="100" autocomplete="address-level2"></label><label>State<input name="state" required maxlength="100" autocomplete="address-level1"></label><label>PIN code<input name="postal_code" required maxlength="20" inputmode="numeric" autocomplete="postal-code"></label><label>Country<input name="country" value="India" required maxlength="80" autocomplete="country-name"></label><label><input name="save_address" type="checkbox" value="true"> Save this address to my account for future orders</label><label>Order notes<textarea name="customer_notes" maxlength="1000"></textarea></label><fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset><button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
+}
+async function ensureRazorpay(){
+ if(window.Razorpay)return;
+ await new Promise((resolve,reject)=>{
+  const existing=document.querySelector('script[data-vkt-razorpay]');
+  if(existing){existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return;}
+  const script=document.createElement('script');script.src='https://checkout.razorpay.com/v1/checkout.js';script.async=true;script.dataset.vktRazorpay='1';script.onload=resolve;script.onerror=()=>reject(new Error('Unable to load secure payment window. Please try again.'));document.head.append(script);
+ });
+ if(!window.Razorpay)throw Error('Online payment window is unavailable.');
+}
+async function launchRazorpay(order,box,button){
+ try{
+  await ensureRazorpay();
+  const gateway=await api('/payments/orders/'+order.order_id+'/razorpay',{method:'POST'});
+  const options={
+   key:gateway.key_id,amount:gateway.amount,currency:gateway.currency,
+   name:'VKT Silks & Sarees',description:'Order '+gateway.order_number,
+   order_id:gateway.razorpay_order_id,
+   handler:async response=>{
+    try{
+     const verified=await api('/payments/verify',{method:'POST',body:JSON.stringify(response)});
+     box.innerHTML='<h2>Payment submitted successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Payment verification is being completed securely. Your order status will update automatically after gateway confirmation.</p><p>Reference: '+esc(response.razorpay_payment_id)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
+     note(verified.status==='paid'?'Payment received.':'Payment verification pending. Please check My Orders shortly.');
+     const n=$('#count');if(n)n.textContent='0';
+    }catch(err){box.innerHTML='<h2>Payment verification pending</h2><p>We received a payment response, but could not confirm it yet. Do not pay again immediately.</p><p>Order: '+esc(order.order_number)+'</p><p>'+esc(err.message)+'</p><button class="btn" id="vkt-payment-status">Check My Orders</button>';$('#vkt-payment-status').onclick=()=>{hideModal('cart');note('Open My Account → My Orders to check the latest payment status.');};}
+   },
+   modal:{ondismiss:()=>{if(button){button.disabled=false;button.textContent='Retry Online Payment';}note('Payment window closed. Your order is saved for a short time; you can retry payment from this checkout.');}},
+   prefill:{name:order.shipping_address?.full_name||'',contact:order.shipping_address?.phone||''},
+   notes:{order_number:order.order_number},
+   theme:{color:'#8e174b'}
+  };
+  const checkout=new window.Razorpay(options);
+  checkout.on('payment.failed',response=>{
+   const reason=response.error?.description||'Payment was not completed.';
+   note(reason+' You can retry online payment while the order reservation is active.');
+   if(button){button.disabled=false;button.textContent='Retry Online Payment';}
+  });
+  checkout.open();
+ }catch(e){note(e.message||'Unable to start online payment.');if(button){button.disabled=false;button.textContent='Retry Online Payment';}}
 }
 async function showCheckout(){
  try{
   const a=await api('/account/addresses'),box=$('#cart .modal');if(!box)return;
   const options=a.map(x=>'<option value="'+x.id+'" '+(x.is_default?'selected':'')+'>'+esc(x.full_name)+' — '+esc(x.address_line1)+', '+esc(x.city)+' '+esc(x.postal_code)+'</option>').join('');
-  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & Payment</h2>'+(a.length?'<form id="vkt-saved-checkout"><label>Use a saved address<select name="address_id" required>'+options+'</select></label><label>Order notes<textarea name="customer_notes"></textarea></label><button class="btn">Use saved address and continue with COD</button></form><p>Or enter a different delivery address for this order:</p>':'<p>Enter your delivery address to continue. You do not need to save it to your account.</p>')+addressForm();
-  const placeCod=async payload=>{
-   try{const o=await api('/checkout/cod',{method:'POST',body:JSON.stringify(payload)});box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(o.order_number)+'</strong></p><p>Cash on Delivery · '+money(o.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';const n=$('#count');if(n)n.textContent='0';}
-   catch(x){note(x.message);}
+  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & Payment</h2>'+(a.length?'<form id="vkt-saved-checkout"><label>Use a saved address<select name="address_id" required>'+options+'</select></label><label>Order notes<textarea name="customer_notes"></textarea></label><fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset><button class="btn" id="vkt-saved-place">Continue to Payment</button></form><p>Or enter a different delivery address:</p>':'<p>Enter your delivery address to continue. You do not need to save it to your account.</p>')+addressForm();
+  const placeOrder=async(payload,method,form)=>{
+   const button=form?.querySelector('button[type="submit"],button:not([type])');
+   if(button){button.disabled=true;button.textContent='Placing order…';}
+   try{
+    const order=await api(method==='cod'?'/checkout/cod':'/checkout/razorpay',{method:'POST',body:JSON.stringify(payload)});
+    if(method==='cod'){
+     box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Cash on Delivery · '+money(order.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
+     const n=$('#count');if(n)n.textContent='0';return;
+    }
+    box.innerHTML='<h2>Order created</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Total: '+money(order.grand_total)+'</p><p id="vkt-payment-help" role="status">Preparing secure payment…</p><button class="btn" id="vkt-pay-now">Pay Securely with Razorpay</button><button class="btn" id="vkt-cancel-pay" type="button">Close</button>';
+    const pay=$('#vkt-pay-now');pay.onclick=()=>launchRazorpay({...order,shipping_address:payload.shipping_address},box,pay);
+    $('#vkt-payment-help').textContent='Your items are reserved for 15 minutes while payment is completed.';
+    // Start the Razorpay checkout order now; the customer can retry opening the popup without creating a second VKT order.
+    await launchRazorpay({...order,shipping_address:payload.shipping_address},box,pay);
+    const n=$('#count');if(n)n.textContent='0';
+    $('#vkt-cancel-pay').onclick=()=>hideModal('cart');
+   }catch(err){note(err.message||'Unable to place order.');if(button){button.disabled=false;button.textContent='Try Again';}}
   };
-  $('#vkt-saved-checkout')?.addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(e.target);placeCod({address_id:Number(fd.get('address_id')),customer_notes:fd.get('customer_notes')||''});});
-  $('#vkt-address').addEventListener('submit',async e=>{
+  $('#vkt-saved-checkout')?.addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(e.target);placeOrder({address_id:Number(fd.get('address_id')),customer_notes:fd.get('customer_notes')||''},fd.get('payment_method'),e.target);});
+  $('#vkt-address')?.addEventListener('submit',async e=>{
    e.preventDefault();const fd=new FormData(e.target),data=Object.fromEntries(fd);
-   const save=data.save_address==='true';delete data.save_address;
+   const method=data.payment_method,save=data.save_address==='true';delete data.save_address;delete data.payment_method;
    const notes=data.customer_notes||'';delete data.customer_notes;
    try{
     if(save){await api('/account/addresses',{method:'POST',body:JSON.stringify({...data,is_default:false})});}
-    await placeCod({shipping_address:{...data,is_default:false},customer_notes:notes});
-   }catch(x){note(x.message);}
+    const shipping_address={...data,is_default:false};
+    await placeOrder({shipping_address,customer_notes:notes},method,e.target);
+   }catch(err){note(err.message||'Unable to save address.');}
   });
  }catch(e){note(e.message);}
 }
@@ -270,6 +324,7 @@ function bind(){
 }
 let st=document.createElement('style');
 st.textContent='.vkt-spinner{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:vkt-spin .7s linear infinite}@keyframes vkt-spin{to{transform:rotate(360deg)}}.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
+st.textContent += "\n/* VKT checkout payment choices */\n.vkt-payment-choice{border:1px solid #dfcfb8;border-radius:12px;padding:12px;margin:16px 0;background:#fffaf1}.vkt-payment-choice legend{font-weight:700;color:#102b55;padding:0 6px}.vkt-payment-choice label{display:flex!important;align-items:center;gap:9px;margin:9px 0!important}.vkt-payment-choice input{width:auto!important;max-width:none!important;display:inline-block!important;accent-color:#8e174b}.vkt-payment-choice label:first-of-type{font-weight:600;color:#8e174b}\n";
 document.head.append(st);
 st.textContent += '#vkt-auth-links{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px!important;font-size:16px}#vkt-auth-links a{display:inline-block!important;color:#8e174b!important;font-weight:700!important;text-decoration:underline!important;text-underline-offset:4px!important;cursor:pointer!important;padding:5px 0!important;opacity:1!important}#vkt-auth-links a:hover{color:#5f1032!important}#vkt-auth-message{display:block;min-height:1.4em;margin:12px 0;color:#5f1032}#vkt-auth input{box-sizing:border-box;max-width:100%}';
 let tryonStyle=document.createElement('style');
