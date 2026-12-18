@@ -5,6 +5,17 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(n||0));
 async function api(path,opt={}){let h={'Content-Type':'application/json',...(opt.headers||{})};if(token)h.Authorization='Bearer '+token;let r=await fetch(API+path,{...opt,headers:h}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Request failed ('+r.status+')');return d;}
 function note(m){if(typeof window.notify==='function')window.notify(m);else alert(m);}
+function setBusy(button,busy,label){
+ if(!button)return;
+ if(busy){
+  if(!button.dataset.originalLabel)button.dataset.originalLabel=button.innerHTML;
+  button.disabled=true;button.setAttribute('aria-busy','true');
+  button.innerHTML='<span class="vkt-spinner" aria-hidden="true"></span><span>'+esc(label||'Please wait…')+'</span>';
+ }else{
+  button.disabled=false;button.removeAttribute('aria-busy');
+  if(button.dataset.originalLabel){button.innerHTML=button.dataset.originalLabel;delete button.dataset.originalLabel;}
+ }
+}
 function image(p){let x=(p.images||[]).find(i=>i.is_primary)||(p.images||[])[0];return x?(x.image_path.startsWith('/')||x.image_path.startsWith('http')?x.image_path:'/media/'+x.image_path):'';}
 async function load(){
  try{
@@ -19,7 +30,7 @@ async function load(){
    let unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
    return '<article class="product" data-id="'+p.id+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'">':'')+'<h3>'+esc(p.name)+'</h3><p>'+esc(p.description||p.category||'')+'</p>'+variantUI+'<strong>'+money(price)+'</strong>'+(Number(p.discount_amount)>0?'<small> '+esc(p.campaign_name||'Offer')+'</small>':'')+'<button class="vkt-add" type="button" '+(unavailable?'disabled':'')+'>'+(unavailable?'Out of Stock':'Add to Cart')+'</button><button class="vkt-wish" type="button">♡</button><button class="vkt-tryon" type="button">Virtual Try-On</button></article>';
   }).join(''):'<p>No products found.</p>';
-  $$('#shop .product').forEach(card=>{let p=products.find(x=>x.id===Number(card.dataset.id));$('.vkt-add',card).onclick=()=>{let sel=$('.vkt-variant',card);if((p.variants||[]).length&&!sel.value){note('Please select a size or variant.');sel.focus();return;}add(p,sel?.value?Number(sel.value):null);};$('.vkt-wish',card).onclick=()=>wish(p);$('.vkt-tryon',card).onclick=()=>tryOn(p);});
+  $$('#shop .product').forEach(card=>{let p=products.find(x=>x.id===Number(card.dataset.id));$('.vkt-add',card).onclick=e=>{let sel=$('.vkt-variant',card);if((p.variants||[]).length&&!sel.value){note('Please select a size or variant.');sel.focus();return;}add(p,sel?.value?Number(sel.value):null,e.currentTarget);};$('.vkt-wish',card).onclick=e=>wish(p,e.currentTarget);$('.vkt-tryon',card).onclick=()=>tryOn(p);});
  }catch(e){note('Unable to load catalogue: '+e.message);}
 }
 async function loadCategories(){
@@ -46,11 +57,12 @@ function login(){
    const data=Object.fromEntries(new FormData(form));
    Object.assign(values,data);
    const message=$('#vkt-auth-message'),submit=form.querySelector('button[type="submit"],button');
-   submit.disabled=true;
+   setBusy(submit,true,mode==='register'?'Sending verification code…':mode==='register_verify'?'Verifying code…':'Signing in…');
+   message.textContent='Please wait while we securely process your request.';
    try{
     if(mode==='login'){
      const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
-     token=d.access_token;localStorage.setItem('vkt_access_token',token);track('page_view',{page_key:location.hash==='#shop'?'shop':location.hash==='#account'?'account':'home'});hideModal('account');note('Welcome to VKT Silks & Sarees.');return;
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);hideModal('account');note('Welcome to VKT Silks & Sarees.');return;
     }
     if(mode==='register'){
      await api('/auth/register/request-otp',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password})});
@@ -58,22 +70,22 @@ function login(){
     }
     if(mode==='register_verify'){
      const d=await api('/auth/register/verify',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password,otp:values.otp})});
-     token=d.access_token;localStorage.setItem('vkt_access_token',token);track('page_view',{page_key:location.hash==='#shop'?'shop':location.hash==='#account'?'account':'home'});hideModal('account');note('Your VKT account is ready.');return;
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);hideModal('account');note('Your VKT account is ready.');return;
     }
    }catch(x){message.textContent=x.message||'Unable to complete this request.';}
-   finally{submit.disabled=false;}
+   finally{setBusy(submit,false);}
   };
   $('#vkt-auth-switch').onclick=e=>{e.preventDefault();mode=reg?'login':'register';Object.keys(values).forEach(k=>values[k]='');render();};
  };
  render();showModal('account');
 }
 function ensureLogin(){if(token)return true;login();return false;}
-async function add(p,variantId){
+async function add(p,variantId,button){
  if(!ensureLogin())return;
- try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity:1})});note('Added to cart.');}
- catch(e){note(e.message);}
+ setBusy(button,true,'Adding…');try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity:1})});note('Added to cart.');}
+ catch(e){note(e.message);}finally{setBusy(button,false);}
 }
-async function wish(p){if(!ensureLogin())return;try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});note('Added to wishlist.');}catch(e){note(e.message);}}
+async function wish(p,button){if(!ensureLogin())return;setBusy(button,true,'Saving…');try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});note('Added to wishlist.');}catch(e){note(e.message);}finally{setBusy(button,false);}}
 async function tryOn(product){
  if(!ensureLogin())return;
  const input=document.createElement('input');
@@ -113,12 +125,12 @@ async function tryOn(product){
 }
 function showCart(){
  if(!token){login();return;}
- api('/cart').then(c=>{
+ const cartButton=$('.cart-tool');setBusy(cartButton,true,'Loading cart…');api('/cart').then(c=>{
   const rows=c.items||[],box=$('#cart .modal');if(!box)return;
   box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Your Cart</h2>'+(rows.length?rows.map(i=>'<p><strong>'+esc(i.name)+'</strong> '+esc(i.variant||'')+' × '+i.quantity+' — '+money(i.line_total)+' <button class="vkt-remove" data-id="'+i.id+'">Remove</button></p>').join(''):'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to COD Checkout</button>':'')+'<button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
   $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});showCart();}catch(e){note(e.message);}});
   $('#vkt-checkout')?.addEventListener('click',showCheckout);showModal('cart');
- }).catch(e=>note(e.message));
+ }).catch(e=>note(e.message)).finally(()=>setBusy(cartButton,false));
 }
 function addressForm(){
  return '<h3>Delivery address for this order</h3><form id="vkt-address"><label>Full name<input name="full_name" required maxlength="160"></label><label>Mobile number<input name="phone" required type="tel" maxlength="30"></label><label>Address line 1<input name="address_line1" required maxlength="250"></label><label>Address line 2<input name="address_line2" maxlength="250"></label><label>City<input name="city" required maxlength="100"></label><label>State<input name="state" required maxlength="100"></label><label>PIN code<input name="postal_code" required maxlength="20"></label><label>Country<input name="country" value="India" required maxlength="80"></label><label><input name="save_address" type="checkbox" value="true"> Save this address to my account for future orders</label><label>Order notes<textarea name="customer_notes" maxlength="1000"></textarea></label><button class="btn" type="submit">Continue with this address</button></form>';
@@ -158,10 +170,10 @@ function bind(){
   else if(isAccount){e.preventDefault();e.stopImmediatePropagation();login();}
  },true);
  $$('#shop .product').forEach(p=>p.remove());
- loadCategories().finally(load);
+ Promise.allSettled([loadCategories(),load()]);
 }
 let st=document.createElement('style');
-st.textContent='.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
+st.textContent='.vkt-spinner{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:vkt-spin .7s linear infinite}@keyframes vkt-spin{to{transform:rotate(360deg)}}.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
 document.head.append(st);
 let tryonStyle=document.createElement('style');
 tryonStyle.textContent='.vkt-tryon{display:block;width:100%;margin:8px 0 0;padding:9px 14px;border:1px solid #d5a33b;border-radius:20px;background:#fff7e9;color:#8e174b;cursor:pointer;font-weight:700}#vkt-tryon-viewer{display:none;position:fixed;inset:0;z-index:9999;background:#101827cc;align-items:center;justify-content:center;padding:16px}#vkt-tryon-viewer>div{background:#fffdf8;border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto;text-align:center}#vkt-tryon-viewer img{display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:12px auto}#vkt-tryon-viewer button{float:right;border:0;background:transparent;font-size:26px}#vkt-tryon-viewer a{display:inline-block;background:#8e174b;color:#fff;padding:10px 18px;border-radius:22px}';
