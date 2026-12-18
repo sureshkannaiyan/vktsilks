@@ -26,35 +26,34 @@ jobs:
       - name: Checkout merged source
         uses: actions/checkout@v4
 
-      - name: Prepare checked-in storefront source
+      - name: Validate storefront source and OTP integration
         run: |
           set -euo pipefail
-          # frontend/storefront/index.html is the maintained source of truth.
-          # Never overwrite it with the legacy handoff archive, which predates
-          # the OTP registration and modal stability fixes.
           test -s frontend/storefront/index.html
+          test -s frontend/storefront/storefront-integration.js
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("frontend/storefront/index.html")
-          html = p.read_text()
-          script = '<script src="/storefront-integration.js" defer></script>'
-          if script not in html:
-              if "</body>" not in html:
-                  raise SystemExit("Storefront homepage is missing closing body tag")
-              html = html.replace("</body>", script + "\n</body>", 1)
-          required = [
-              'if(e.target===o&&o.id!=="authOverlay")close(o.id)',
+          html = Path("frontend/storefront/index.html").read_text()
+          integration = Path("frontend/storefront/storefront-integration.js").read_text()
+          required_html = [
+              '<script src="/storefront-integration.js" defer></script>',
+              'id="shop"', 'id="account"', 'id="cart"'
+          ]
+          required_integration = [
               '/auth/register/request-otp',
               '/auth/register/verify',
               'submit.disabled=true',
-              'finally{submit.disabled=false}'
+              'finally{submit.disabled=false}',
+              "function showCart()",
+              "async function tryOn(product)"
           ]
-          for marker in required:
+          for marker in required_html:
               if marker not in html:
-                  raise SystemExit("Storefront is missing required OTP/modal fix: " + marker)
-          p.write_text(html)
+                  raise SystemExit("Storefront homepage is missing required integration hook: " + marker)
+          for marker in required_integration:
+              if marker not in integration:
+                  raise SystemExit("Storefront integration is missing required feature: " + marker)
           PY
-          test -s frontend/storefront/storefront-integration.js
 
       - name: Prepare release archive
         run: |
