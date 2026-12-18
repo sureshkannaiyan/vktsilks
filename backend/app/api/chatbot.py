@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from redis import Redis
 from redis.exceptions import RedisError
@@ -176,12 +177,12 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
         import jwt
         try:
             decoded = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
-            candidate = db.get(User, int(decoded.get("sub", "")))
+            candidate = await run_in_threadpool(db.get, User, int(decoded.get("sub", "")))
             if candidate and candidate.is_active:
                 user_id, user_role = candidate.id, candidate.role
         except (jwt.PyJWTError, TypeError, ValueError):
             pass
-    _rate_limit(request, user_id)
+    await run_in_threadpool(_rate_limit, request, user_id)
     messages = [
         {"role": item.role, "content": [{"type": "input_text", "text": item.content[:2000]}]}
         for item in payload.history[-8:] if item.role in {"user", "assistant"}
@@ -224,7 +225,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
                         args = json.loads(call.get("arguments") or "{}")
                         if not isinstance(args, dict):
                             raise ValueError("Invalid tool arguments")
-                        value = _execute_tool(call.get("name", ""), args, db, user_id, user_role)
+                        value = await run_in_threadpool(_execute_tool, call.get("name", ""), args, db, user_id, user_role)
                     except Exception:
                         value = {"error": "The requested store information could not be retrieved."}
                     outputs.append({
