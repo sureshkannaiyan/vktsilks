@@ -1,3 +1,4 @@
+from app.api.emails import _redact_otp_codes
 from cryptography.fernet import Fernet
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -47,3 +48,8 @@ def test_outbound_email_is_encrypted_and_statuses_are_tracked(monkeypatch):
         db.close()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+def test_otp_codes_are_redacted_from_dashboard_content():
+    assert _redact_otp_codes("Your code is 004271 and expires soon.") == "Your code is [REDACTED] and expires soon."
+    assert _redact_otp_codes("<b>004271</b> / order 1234567") == "<b>[REDACTED]</b> / order 1234567"
