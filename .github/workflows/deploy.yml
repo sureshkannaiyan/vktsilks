@@ -251,6 +251,13 @@ jobs:
           systemctl daemon-reload
           systemctl enable vktsilks-tryon-worker.service
           systemctl restart vktsilks-tryon-worker.service
+          sleep 2
+          if ! systemctl is-active --quiet vktsilks-tryon-worker.service; then
+            echo "===== VKT TRY-ON WORKER FAILURE DETAILS ====="
+            systemctl --no-pager --full status vktsilks-tryon-worker.service || true
+            journalctl -u vktsilks-tryon-worker.service --no-pager -n 100 || true
+            exit 1
+          fi
           sleep 5
           echo "===== VKT API SERVICE STATUS ====="
           systemctl --no-pager --full status vktsilks-api.service || true
