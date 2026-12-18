@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..config import settings
 from ..db import get_db
 from ..models import Product
-from ..models_platform import Campaign, Customer, Order, User
+from ..models_platform import AuditEvent, Campaign, Customer, Order, User
 from ..security import oauth2_scheme
 
 router = APIRouter(prefix="/chatbot", tags=["store-chatbot"])
@@ -157,8 +157,7 @@ def _extract_text(payload: dict) -> str:
 
 @router.get("/status")
 def chatbot_status():
-    return {"enabled":settings.chatbot_enabled,"configured":bool(settings.openai_api_key),
-            "model":settings.chatbot_model if settings.chatbot_enabled else None}
+    return {"enabled":settings.chatbot_enabled,"configured":bool(settings.openai_api_key)}
 
 
 @router.post("/chat")
@@ -185,7 +184,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
     tools = _tool_definitions()
     headers = {"Authorization":f"Bearer {settings.openai_api_key}","Content-Type":"application/json"}
     max_tokens = max(200, min(settings.chatbot_max_output_tokens, 2000))
-    body = {"model":settings.chatbot_model,"reasoning":{"effort":settings.chatbot_reasoning_effort},
+    started_at = time.monotonic()\n    tool_names: list[str] = []\n    body = {"model":settings.chatbot_model,"reasoning":{"effort":settings.chatbot_reasoning_effort},
         "instructions":SYSTEM_PROMPT,"input":messages,"tools":tools,"tool_choice":"auto",
         "max_output_tokens":max_tokens,"store":False}
     try:
@@ -213,7 +212,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
                 result = response.json()
         answer = _extract_text(result)
         if not answer: raise RuntimeError("The model returned no text.")
-        return {"answer":answer,"model":settings.chatbot_model}
+        db.add(AuditEvent(actor_user_id=user_id, action="chatbot.message", entity_type="chatbot",\n            details={"model":settings.chatbot_model,"user_role":user_role or "anonymous",\n                     "tools_called":tool_names,"duration_ms":int((time.monotonic()-started_at)*1000),\n                     "success":True}))\n        db.commit()\n        return {"answer":answer}
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502,detail="The VKT chat assistant could not reach its language service.") from exc
     except (httpx.TimeoutException,httpx.RequestError,ValueError,RuntimeError) as exc:
