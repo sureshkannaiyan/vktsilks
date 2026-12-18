@@ -97,6 +97,14 @@ def create_razorpay_order(
         or payment.status in {"captured", "failed", "refunded", "expired"}
     ):
         raise HTTPException(status_code=409, detail="No active Razorpay payment attempt exists for this order.")
+    reservations = db.scalars(select(InventoryReservation).where(
+        InventoryReservation.order_id == order.id
+    ).with_for_update()).all()
+    if not reservations or any(
+        row.status != "reserved" or row.expires_at <= __import__("datetime").datetime.utcnow()
+        for row in reservations
+    ):
+        raise HTTPException(status_code=409, detail="The inventory reservation has expired. Please place the order again.")
     amount = _paise(Decimal(order.grand_total))
     if payment.gateway_order_id and payment.gateway == "razorpay":
         db.rollback()
