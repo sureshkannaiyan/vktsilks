@@ -34,19 +34,14 @@ SMTP_USE_TLS=false
 IMAP_HOST=imap.secureserver.net
 IMAP_PORT=993
 IMAP_SENT_FOLDER=Sent
-EMAIL_ARCHIVE_KEY=GENERATE_A_FERNET_KEY
 ```
 
-Generate the archive encryption key on a trusted machine with the backend
-virtual environment active:
-
-```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-```
-
-Paste the generated key into `EMAIL_ARCHIVE_KEY`. Keep it in the password
-manager and secure backups. Do not rotate or lose it without first re-encrypting
-the archived email records; without it, archived message bodies cannot be read.
+No separate email archive key is needed. Email message bodies are encrypted
+with a Fernet key derived using SHA-256 from the existing production
+`JWT_SECRET` with a dedicated domain prefix. Ensure `JWT_SECRET` is a strong,
+random secret in the shared .env and keep it stable: changing it will make
+previously archived encrypted email bodies unreadable. This key derivation
+does not expose the JWT secret in the database.
 
 ## Dashboard and delivery behaviour
 
