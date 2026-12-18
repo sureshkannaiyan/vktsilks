@@ -195,6 +195,8 @@ async def create_tryon_job(product_id: int = Form(...), consent: bool = Form(Fal
         job.error_message = "; ".join(failures + [f"fallback:{type(exc).__name__}"])[:500]
         db.commit()
         raise HTTPException(status_code=502, detail="Virtual Try-On could not be completed. Please retry shortly.") from exc
+    finally:
+        input_path.unlink(missing_ok=True)
 
 
 @router.get("/jobs/{job_id}")
