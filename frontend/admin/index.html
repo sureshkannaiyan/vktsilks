@@ -26,7 +26,7 @@
     <section id="loginPanel" class="panel login">
       <div class="brand"><div class="mark">VKT</div><div><h1>VKT Silks & Sarees</h1><div class="muted">Business administration</div></div></div>
       <h2 style="font-size:18px;margin:28px 0 4px">Sign in</h2>
-      <label for="apiBase">API base URL</label><input id="apiBase" value="http://localhost:8000/api/v1">
+      <label for="apiBase">API base URL</label><input id="apiBase" value="/api/v1">
       <label for="email">Email</label><input id="email" type="email" autocomplete="username">
       <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
       <div style="margin-top:16px"><button id="loginBtn">Sign in</button></div><p id="loginMessage" class="muted"></p>
@@ -61,6 +61,14 @@
             <label>Description</label><textarea id="campDescription"></textarea>
             <div class="row"><div><label>Discount type</label><select id="campType"><option value="percentage">Percentage</option><option value="fixed">Fixed amount (₹)</option></select></div><div><label>Discount value</label><input id="campValue" type="number" min="0.01" step="0.01"></div></div>
             <div class="row"><div><label>Starts</label><input id="campStart" type="datetime-local"></div><div><label>Ends</label><input id="campEnd" type="datetime-local"></div></div>
+            <label>Campaign schedule</label><select id="campSchedule"><option value="short_term">Continuous short-term offer</option><option value="hourly">Daily time-window offer</option></select>
+            <div id="hourlyScheduleFields" class="hidden">
+              <div class="row"><div><label>Daily starts (IST)</label><input id="campDailyStart" type="time"></div><div><label>Daily ends (IST)</label><input id="campDailyEnd" type="time"></div></div>
+              <label>Active weekdays (select at least one)</label>
+              <div class="row" id="campWeekdays">
+                <label><input type="checkbox" value="0" checked> Mon</label><label><input type="checkbox" value="1" checked> Tue</label><label><input type="checkbox" value="2" checked> Wed</label><label><input type="checkbox" value="3" checked> Thu</label><label><input type="checkbox" value="4" checked> Fri</label><label><input type="checkbox" value="5" checked> Sat</label><label><input type="checkbox" value="6" checked> Sun</label>
+              </div>
+            </div>
             <label>Target</label><select id="campTarget"><option value="all">All products</option><option value="category">Selected categories</option><option value="products">Selected product IDs</option></select>
             <label id="campTargetLabel" class="hidden">Categories (comma separated)</label><input id="campTargetValue" class="hidden" placeholder="Silk Sarees,Cotton Sarees">
             <label>Priority (lower number wins)</label><input id="campPriority" type="number" min="1" value="100">
@@ -243,7 +251,10 @@
       $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
       $("userLabel").textContent=user.full_name+" · "+user.role;
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
-      await Promise.all([loadDashboard(),loadCampaigns(),loadProducts(),loadOrders(),loadEmails(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
+      document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
+      document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
+      await loadDashboard();
+      Promise.allSettled([loadCampaigns(),loadProducts(),loadOrders(),loadEmails(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
         await Promise.all([loadSettings(),loadSections(),loadUsers()]);
