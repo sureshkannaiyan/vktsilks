@@ -273,7 +273,7 @@ jobs:
           Group=vktapp
           WorkingDirectory=$APP_ROOT/current/backend
           EnvironmentFile=$SHARED/.env
-          ExecStart=$VENV/bin/python scripts/cleanup_tryon_media.py
+          ExecStart=$VENV/bin/python -m scripts.cleanup_tryon_media
           NoNewPrivileges=true
           PrivateTmp=true
           ProtectSystem=full
