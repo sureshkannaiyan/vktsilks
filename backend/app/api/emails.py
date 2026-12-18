@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models_platform import OutboundEmail, User
 from ..security import require_roles
-from ..services.email import decrypt_message, retry_sent_archive
+from ..services.email import decrypt_message, retry_sent_archive, retry_delivery
 
 router = APIRouter(prefix="/admin/emails", tags=["outbound-email"])
 
@@ -72,6 +72,21 @@ def get_outbound_email(
         "smtp_status": row.smtp_status, "imap_status": row.imap_status,
         "error_message": row.error_message,
     }
+
+@router.post("/{email_id}/retry-send")
+def retry_outbound_email_delivery(
+    email_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    row = db.get(OutboundEmail, email_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Email record not found.")
+    try:
+        return retry_delivery(db, row)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Unable to retry this email delivery.") from exc
+
 
 @router.post("/{email_id}/retry-sent-sync")
 def retry_email_sent_sync(
