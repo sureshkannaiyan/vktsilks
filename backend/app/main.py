@@ -31,7 +31,8 @@ app.include_router(admin.router, prefix=settings.api_prefix)
 app.include_router(commerce.router)
 app.include_router(payments.router)
 app.include_router(chatbot.router, prefix=settings.api_prefix)
-app.include_router(activity.router, prefix=settings.api_prefix)\napp.include_router(segments.router, prefix=settings.api_prefix)
+app.include_router(activity.router, prefix=settings.api_prefix)
+app.include_router(segments.router, prefix=settings.api_prefix)
 
 
 @app.get("/healthz", tags=["system"])
