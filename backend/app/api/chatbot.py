@@ -137,7 +137,7 @@ def _sales_summary(db: Session, role: str | None) -> dict:
     since = datetime.utcnow() - timedelta(days=30)
     count, revenue = db.execute(select(func.count(Order.id), func.coalesce(func.sum(Order.grand_total), 0)).where(
         Order.created_at >= since, Order.status != "cancelled",
-        Order.payment_status.in_(["paid", "pending"]))).one()
+        Order.payment_status == "paid")).one()
     return {"period_days":30,"orders":int(count or 0),"gross_order_value_inr":str(Decimal(str(revenue or 0)))}
 
 
