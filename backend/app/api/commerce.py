@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..db import get_db
+from ..config import settings
 from ..models import Product, ProductVariant
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
@@ -16,6 +17,14 @@ from ..services.pricing import quote_product_prices
 
 router = APIRouter(tags=["customer-commerce"])
 CENT = Decimal("0.01")
+
+
+def _require_razorpay_checkout_ready() -> None:
+    # Do not reserve stock unless the complete payment + capture-webhook path is configured.
+    if not settings.razorpay_enabled:
+        raise HTTPException(status_code=503, detail="Online payments are not enabled.")
+    if not settings.razorpay_key_id or not settings.razorpay_key_secret or not settings.razorpay_webhook_secret:
+        raise HTTPException(status_code=503, detail="Online payments are not fully configured.")
 
 
 def _customer(db: Session, user: User) -> Customer:
@@ -319,6 +328,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
 
 @router.post("/api/v1/checkout/razorpay", status_code=201)
 def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _require_razorpay_checkout_ready()
     customer = _customer(db, user)
     if payload.shipping_address is not None:
         # Checkout-only address: snapshot it on the order without adding it to the address book.
