@@ -12,6 +12,7 @@ def test_chatbot_and_tryon_routes_are_registered():
     assert "/api/v1/chatbot/chat" in paths
     assert "/api/v1/virtual-tryon/jobs" in paths
     assert "/api/v1/virtual-tryon/jobs/{job_id}/result" in paths
+    assert "/api/v1/admin/virtual-tryon/queue" in paths
 
 
 def test_chatbot_tools_are_explicitly_allowlisted():
