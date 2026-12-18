@@ -5,6 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
+from redis import Redis
+from rq import Queue
+from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
 from ..models import Product
 from ..models_platform import (
@@ -1003,3 +1006,27 @@ def campaign_performance_report(
             "revenue": Decimal("0.00"), "discount_given": Decimal("0.00"),
         }),
     } for campaign in campaigns]
+
+
+
+@router.get("/virtual-tryon/queue")
+def admin_virtual_tryon_queue(
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    """Expose aggregate queue health only; never expose customer job payloads."""
+    connection = None
+    try:
+        connection = Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
+        queue = Queue("tryon", connection=connection)
+        return {
+            "queue": "tryon",
+            "queued": queue.count,
+            "started": StartedJobRegistry(queue=queue).count,
+            "scheduled_retries": ScheduledJobRegistry(queue=queue).count,
+            "failed": FailedJobRegistry(queue=queue).count,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Virtual Try-On queue monitoring is temporarily unavailable.") from exc
+    finally:
+        if connection is not None:
+            connection.close()
