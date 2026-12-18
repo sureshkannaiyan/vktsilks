@@ -26,16 +26,13 @@ jobs:
       - name: Checkout merged source
         uses: actions/checkout@v4
 
-      - name: Install original VKT homepage into storefront build
+      - name: Prepare checked-in storefront source
         run: |
           set -euo pipefail
-          test -s vkt-original-homepage-handoff.zip
-          mkdir -p "$RUNNER_TEMP/vkt-original"
-          unzip -p vkt-original-homepage-handoff.zip vkt_original_assets.zip > "$RUNNER_TEMP/vkt-original/assets.zip"
-          unzip -q "$RUNNER_TEMP/vkt-original/assets.zip" -d "$RUNNER_TEMP/vkt-original/source"
-          SOURCE="$RUNNER_TEMP/vkt-original/source/vktsilks_source_assets/vktsilks.html"
-          test -s "$SOURCE"
-          cp "$SOURCE" frontend/storefront/index.html
+          # frontend/storefront/index.html is the maintained source of truth.
+          # Never overwrite it with the legacy handoff archive, which predates
+          # the OTP registration and modal stability fixes.
+          test -s frontend/storefront/index.html
           python3 - <<'PY'
           from pathlib import Path
           p = Path("frontend/storefront/index.html")
@@ -43,30 +40,8 @@ jobs:
           script = '<script src="/storefront-integration.js" defer></script>'
           if script not in html:
               if "</body>" not in html:
-                  raise SystemExit("Original homepage is missing closing body tag")
+                  raise SystemExit("Storefront homepage is missing closing body tag")
               html = html.replace("</body>", script + "\n</body>", 1)
-
-          # Apply the account-modal/OTP stability fix to the canonical homepage
-          # extracted from the handoff archive. The archive is installed on every
-          # deploy, so patching only the tracked storefront HTML is insufficient.
-          patches = [
-              (
-                  'document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)close(o.id)}));',
-                  'document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o&&o.id!=="authOverlay")close(o.id)}));\n // Keep the authentication dialog stable while users focus, type, select, or delete form values.\n // Authentication is dismissed only with its explicit close button, never by an accidental backdrop click.'
-              ),
-              (
-                  ' $("authForm").addEventListener("submit",async e=>{\n  e.preventDefault();const mode=state.authMode,email=$("authEmail").value.trim().toLowerCase(),password=$("authPassword").value;\n  const otp=$("authOtp").value.trim();\n  try{',
-                  ' $("authForm").addEventListener("submit",async e=>{\n  e.preventDefault();\n  const submit=$("authSubmit");\n  if(submit.disabled)return;\n  const mode=state.authMode,email=$("authEmail").value.trim().toLowerCase(),password=$("authPassword").value;\n  const otp=$("authOtp").value.trim();\n  submit.disabled=true;\n  try{'
-              ),
-              (
-                  '  }catch(err){$("authMessage").textContent=err.message;toast(err.message)}\n });',
-                  '  }catch(err){$("authMessage").textContent=err.message;toast(err.message)}\n  finally{submit.disabled=false}\n });'
-              )
-          ]
-          for old, new in patches:
-              if old not in html:
-                  raise SystemExit("Required storefront authentication patch anchor not found; refusing unsafe deployment")
-              html = html.replace(old, new, 1)
           p.write_text(html)
           PY
           test -s frontend/storefront/storefront-integration.js
