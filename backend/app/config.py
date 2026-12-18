@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     jwt_secret: str = "local-development-only-change-me-32-bytes"
     access_token_minutes: int = 30
     cors_origins: str = ""
+    smtp_host: str = "smtpout.secureserver.net"
+    smtp_port: int = 465
+    smtp_username: str = "contact@vktsilksandsarees.in"
+    smtp_password: str = ""
+    smtp_from_email: str = "contact@vktsilksandsarees.in"
+    smtp_from_name: str = "VKT Silks & Sarees"
+    smtp_use_tls: bool = False
+    imap_host: str = "imap.secureserver.net"
+    imap_port: int = 993
+    imap_sent_folder: str = "Sent"
     razorpay_enabled: bool = False
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""

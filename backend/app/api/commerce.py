@@ -14,6 +14,7 @@ from ..models_platform import (
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
+from ..services.email import send_order_email
 
 router = APIRouter(tags=["customer-commerce"])
 CENT = Decimal("0.01")
@@ -325,6 +326,11 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         details={"order_number": order.order_number, "grand_total": str(grand_total)},
     ))
     db.commit()
+    try:
+        send_order_email(db, order.id, invoice=False)
+    except Exception:
+        # Keep the checkout successful during temporary mail-provider outages.
+        pass
     return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_method": "cod", "payment_status": order.payment_status,
             "subtotal": subtotal, "discount_total": discount_total, "grand_total": grand_total}

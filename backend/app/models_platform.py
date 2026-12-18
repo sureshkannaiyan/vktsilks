@@ -260,3 +260,39 @@ class CustomerSegment(Base):
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class EmailOTP(Base):
+    """Short-lived one-time verification challenge; only an HMAC digest is persisted."""
+    __tablename__ = "email_otps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    purpose: Mapped[str] = mapped_column(String(24), index=True)
+    otp_digest: Mapped[str] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class OutboundEmail(Base):
+    """Encrypted archive of outbound messages and delivery/Sent-folder outcomes."""
+    __tablename__ = "outbound_emails"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(180), unique=True, nullable=True)
+    message_id: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    recipient: Mapped[str] = mapped_column(String(254), index=True)
+    subject: Mapped[str] = mapped_column(String(998))
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
+    smtp_status: Mapped[str] = mapped_column(String(24), default="pending")
+    imap_status: Mapped[str] = mapped_column(String(24), default="pending")
+    encrypted_message: Mapped[str] = mapped_column(Text)
+    related_order_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    related_customer_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_message: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    imap_saved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
