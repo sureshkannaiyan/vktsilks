@@ -19,6 +19,7 @@ from ..config import settings
 from ..db import get_db
 from ..models import Product
 from ..models_platform import AuditEvent, Campaign, Customer, Order, User
+from ..services.pricing import quote_product_prices
 from ..security import oauth2_scheme
 
 router = APIRouter(prefix="/chatbot", tags=["store-chatbot"])
@@ -93,7 +94,8 @@ def _search_products(db: Session, args: dict) -> dict:
     if category:
         stmt = stmt.where(Product.category.ilike(category))
     rows = db.scalars(stmt.order_by(Product.created_at.desc()).limit(limit)).all()
-    return {"products":[{"name":p.name,"slug":p.slug,"category":p.category,"price_inr":str(p.sale_price or p.price),
+    quotes = quote_product_prices(db, rows) if rows else {}
+    return {"products":[{"name":p.name,"slug":p.slug,"category":p.category,"price_inr":str(quotes[p.id].final_price),\n        "active_campaign":quotes[p.id].campaign_name,
         "stock_quantity":p.stock_quantity,"variants":[{"type":v.variant_type,"value":v.variant_value,"stock":v.stock_quantity}
         for v in p.variants[:12]]} for p in rows]}
 
@@ -104,8 +106,9 @@ def _product_details(db: Session, args: dict) -> dict:
         Product.slug == slug, Product.is_active.is_(True)))
     if product is None:
         return {"found":False}
+    quote = quote_product_prices(db, [product])[product.id]
     return {"found":True,"name":product.name,"description":product.description[:1500],"category":product.category,
-        "sku":product.sku,"price_inr":str(product.sale_price or product.price),"stock_quantity":product.stock_quantity,
+        "sku":product.sku,"price_inr":str(quote.final_price),"active_campaign":quote.campaign_name,"stock_quantity":product.stock_quantity,
         "variants":[{"type":v.variant_type,"value":v.variant_value,"stock":v.stock_quantity,
                     "additional_price_inr":str(v.additional_price)} for v in product.variants[:20]]}
 
