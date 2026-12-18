@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 import secrets
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..db import get_db
@@ -57,8 +57,15 @@ class QuantityIn(BaseModel):
 
 
 class CheckoutIn(BaseModel):
-    address_id: int
+    address_id: int | None = None
+    shipping_address: AddressIn | None = None
     customer_notes: str = Field(default="", max_length=1000)
+
+    @model_validator(mode="after")
+    def require_one_address_source(self):
+        if (self.address_id is None) == (self.shipping_address is None):
+            raise ValueError("Provide either a saved address_id or a new shipping_address.")
+        return self
 
 
 def _address_dict(address: CustomerAddress) -> dict:
@@ -222,11 +229,16 @@ def remove_cart_item(item_id: int, db: Session = Depends(get_db), user: User = D
 @router.post("/api/v1/checkout/cod", status_code=201)
 def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     customer = _customer(db, user)
-    address = db.scalar(select(CustomerAddress).where(
-        CustomerAddress.id == payload.address_id, CustomerAddress.customer_id == customer.id
-    ))
-    if address is None:
-        raise HTTPException(status_code=404, detail="Shipping address not found")
+    if payload.shipping_address is not None:
+        # Checkout-only address: snapshot it on the order without adding it to the address book.
+        address_snapshot = payload.shipping_address.model_dump(exclude={"is_default"})
+    else:
+        address = db.scalar(select(CustomerAddress).where(
+            CustomerAddress.id == payload.address_id, CustomerAddress.customer_id == customer.id
+        ))
+        if address is None:
+            raise HTTPException(status_code=404, detail="Shipping address not found")
+        address_snapshot = _address_dict(address)
     cart = _cart(db, customer)
     cart = db.scalar(select(Cart).where(Cart.id == cart.id).with_for_update()) or cart
     rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()).all()
@@ -266,7 +278,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     order = Order(
         order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
         customer_id=customer.id,
-        shipping_address_snapshot=_address_dict(address),
+        shipping_address_snapshot=address_snapshot,
         status="placed", payment_method="cod", payment_status="pending",
         subtotal=subtotal, discount_total=discount_total,
         shipping_fee=shipping, grand_total=grand_total,
@@ -306,36 +318,6 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
 
 
 @router.get("/api/v1/orders")
-def list_customer_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    customer = _customer(db, user)
-    rows = db.scalars(select(Order).where(Order.customer_id == customer.id).order_by(Order.created_at.desc())).all()
-    return [{
-        "id": order.id, "order_number": order.order_number, "status": order.status,
-        "payment_method": order.payment_method, "payment_status": order.payment_status,
-        "grand_total": order.grand_total, "created_at": order.created_at,
-    } for order in rows]
-
-
-@router.get("/api/v1/orders/{order_id}")
-def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    customer = _customer(db, user)
-    order = db.scalar(select(Order).where(Order.id == order_id, Order.customer_id == customer.id))
-    if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-    items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
-    return {
-        "id": order.id, "order_number": order.order_number, "status": order.status,
-        "payment_method": order.payment_method, "payment_status": order.payment_status,
-        "shipping_address": order.shipping_address_snapshot, "subtotal": order.subtotal,
-        "discount_total": order.discount_total, "shipping_fee": order.shipping_fee,
-        "grand_total": order.grand_total, "created_at": order.created_at,
-        "items": [{
-            "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
-            "variant": item.variant_snapshot, "quantity": item.quantity,
-            "unit_price": item.unit_price, "discount_amount": item.discount_amount,
-            "line_total": item.line_total,
-        } for item in items],
-    }@router.get("/api/v1/orders")
 def list_customer_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     customer = _customer(db, user)
     rows = db.scalars(select(Order).where(Order.customer_id == customer.id).order_by(Order.created_at.desc())).all()
