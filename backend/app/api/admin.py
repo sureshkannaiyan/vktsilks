@@ -398,7 +398,7 @@ def update_crm_follow_up_status(
 class UserCreateIn(BaseModel):
     full_name: str = Field(min_length=2, max_length=180)
     email: EmailStr
-    password: str = Field(min_length=12, max_length=200)
+    password: str = Field(min_length=8, max_length=12)
     role: Literal["admin", "staff"]
 
 
