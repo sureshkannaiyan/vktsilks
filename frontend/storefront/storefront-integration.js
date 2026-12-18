@@ -3,7 +3,33 @@ const API='/api/v1', $=s=>document.querySelector(s), $$=s=>[...document.querySel
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(n||0));
-async function api(path,opt={}){let h={'Content-Type':'application/json',...(opt.headers||{})};if(token)h.Authorization='Bearer '+token;let r=await fetch(API+path,{...opt,headers:h}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Request failed ('+r.status+')');return d;}
+function apiErrorMessage(detail,status){
+ if(Array.isArray(detail)){
+  const labels={full_name:'Full name',email:'Email address',password:'Password',phone:'Mobile number',otp:'Verification code',new_password:'New password'};
+  const issues=detail.map(item=>{
+   const loc=Array.isArray(item.loc)?item.loc[item.loc.length-1]:'';
+   const field=labels[loc]||String(loc||'Input');
+   const msg=String(item.msg||'is invalid').replace(/^Value error,?\\s*/i,'');
+   if(msg.toLowerCase().includes('field required'))return field+' is required.';
+   if(msg.toLowerCase().includes('string should have at least'))return field+' is too short.';
+   if(msg.toLowerCase().includes('string should have at most'))return field+' is too long.';
+   if(msg.toLowerCase().includes('valid email'))return 'Enter a valid email address.';
+   if(msg.toLowerCase().includes('string should match pattern'))return field+' must contain exactly 6 digits.';
+   return field+': '+msg;
+  });
+  return issues.join(' ');
+ }
+ if(typeof detail==='string'&&detail.trim())return detail;
+ if(status===422)return 'Please check the information entered and try again.';
+ return 'Request failed ('+status+'). Please try again.';
+}
+async function api(path,opt={}){
+ let h={'Content-Type':'application/json',...(opt.headers||{})};
+ if(token)h.Authorization='Bearer '+token;
+ let r=await fetch(API+path,{...opt,headers:h}),d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(apiErrorMessage(d.detail,r.status));
+ return d;
+}
 function note(m){if(typeof window.notify==='function')window.notify(m);else alert(m);}
 function setBusy(button,busy,label){
  if(!button)return;
@@ -49,7 +75,7 @@ function login(){
  const render=()=>{
   const reg=mode==='register'||mode==='register_verify';
   const verify=mode==='register_verify';
-  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required autocomplete="name"></label><label>Mobile number<input name="phone" type="tel" autocomplete="tel"></label>':'')+'<label>Email<input name="email" type="email" required autocomplete="email"></label>'+(mode!=='register_verify'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"></label>':'')+(verify?'<label>Email verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>':'')+'<button class="btn">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':'Verify & Create Account')+'</button></form><p id="vkt-auth-message" role="status">'+(verify?'Enter the 6-digit code sent to your email. It expires in 10 minutes.':'')+'</p><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
+  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required minlength="2" maxlength="180" autocomplete="name"><small>Enter at least 2 characters.</small></label><label>Mobile number<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>':'')+'<label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>'+(mode!=='register_verify'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"><small>Password must be 8–12 characters.</small></label>':'')+(verify?'<label>Email verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required><small>Enter the 6-digit code sent to your email.</small></label>':'')+'<button class="btn">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':'Verify & Create Account')+'</button></form><p id="vkt-auth-message" role="status">'+(verify?'Enter the 6-digit code sent to your email. It expires in 10 minutes.':'')+'</p><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
   const form=$('#vkt-auth');
   for(const key of ['full_name','phone','email','password','otp']){const input=form.elements.namedItem(key);if(input&&values[key])input.value=values[key];}
   form.onsubmit=async e=>{
