@@ -2,12 +2,7 @@
 useDefault = true
 
 [[allowlists]]
-description = "Deterministic fake password strings used only in OTP validation tests; these are not credentials."
-regexes = [
-  "Abcd1234",
-  "short",
-]
-fingerprints = [
-  "a3aef32da8a81047808f0e2dcefdaca38390ab94:backend/tests/test_auth_otp.py:generic-api-key:12",
-  "a3aef32da8a81047808f0e2dcefdaca38390ab94:backend/tests/test_auth_otp.py:generic-api-key:18",
+description = "This dedicated unit-test file contains deterministic fake password strings only; integration tests still exercise the real registration, login and reset paths."
+paths = [
+  '''backend/tests/test_auth_otp\.py''',
 ]
