@@ -59,13 +59,16 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           html = Path("frontend/storefront/index.html").read_text(encoding="utf-8")
-          required = [
-              "/storefront/settings", "/storefront/homepage", "/products?",
-              "/auth/", "/cart", "/wishlist", "/checkout/cod",
-              "campaign_price", "mode===\"login\"", "mode===\"register\"",
-          ]
-          missing = [item for item in required if item not in html]
-          if missing:
-              raise SystemExit("Missing storefront integration: " + ", ".join(missing))
-          print("Storefront API integration markers validated.")
+          integration = Path("frontend/storefront/storefront-integration.js").read_text(encoding="utf-8")
+          page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
+                          'id="primaryNav"', 'id="q"', 'class="products"', 'signin-tool', 'cart-tool',
+                          'src="/storefront-integration.js"']
+          api_markers = ['/auth/register/request-otp', '/auth/register/verify',
+                         '/auth/login', '/products?', '/wishlist', '/checkout/cod', 'campaign_price']
+          missing_page = [item for item in page_markers if item not in html]
+          missing_api = [item for item in api_markers if item not in integration]
+          if missing_page or missing_api:
+              raise SystemExit("Missing storefront hooks. Page: " + ", ".join(missing_page)
+                               + "; integration: " + ", ".join(missing_api))
+          print("Original VKT homepage and API integration markers validated.")
           PY
