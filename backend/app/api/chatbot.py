@@ -95,7 +95,8 @@ def _search_products(db: Session, args: dict) -> dict:
         stmt = stmt.where(Product.category.ilike(category))
     rows = db.scalars(stmt.order_by(Product.created_at.desc()).limit(limit)).all()
     quotes = quote_product_prices(db, rows) if rows else {}
-    return {"products":[{"name":p.name,"slug":p.slug,"category":p.category,"price_inr":str(quotes[p.id].final_price),\n        "active_campaign":quotes[p.id].campaign_name,
+    return {"products":[{"name":p.name,"slug":p.slug,"category":p.category,"price_inr":str(quotes[p.id].final_price),
+        "active_campaign":quotes[p.id].campaign_name,
         "stock_quantity":p.stock_quantity,"variants":[{"type":v.variant_type,"value":v.variant_value,"stock":v.stock_quantity}
         for v in p.variants[:12]]} for p in rows]}
 
