@@ -78,13 +78,13 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/vkt_deploy
           chmod 600 ~/.ssh/vkt_deploy
-          ssh-keyscan -p 22 -H 148.113.20.48 >> ~/.ssh/known_hosts
+          ssh-keyscan -p 20055 -H 148.113.20.48 >> ~/.ssh/known_hosts
 
       - name: Upload release archive
         env:
           DEPLOY_SHA: ${{ github.sha }}
         run: |
-          scp -i ~/.ssh/vkt_deploy -P 22 \
+          scp -i ~/.ssh/vkt_deploy -P 20055 \
             "$RUNNER_TEMP/vkt-release.tar.gz" \
             "root@148.113.20.48:/tmp/vkt-release-$DEPLOY_SHA.tar.gz"
 
@@ -92,7 +92,7 @@ jobs:
         env:
           DEPLOY_SHA: ${{ github.sha }}
         run: |
-          ssh -i ~/.ssh/vkt_deploy -p 22 root@148.113.20.48 \
+          ssh -i ~/.ssh/vkt_deploy -p 20055 root@148.113.20.48 \
             "bash -s -- '$DEPLOY_SHA'" <<'REMOTE'
           set -Eeuo pipefail
           SHA="$1"
