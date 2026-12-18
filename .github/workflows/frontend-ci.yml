@@ -50,6 +50,10 @@ jobs:
           PY
           node --check /tmp/storefront-inline.js
           if [ -f /tmp/admin-inline.js ]; then node --check /tmp/admin-inline.js; fi
+      - name: Validate external storefront integration scripts
+        run: |
+          node --check frontend/storefront/storefront-integration.js
+          node --check frontend/storefront/chatbot-widget.js
       - name: Validate storefront API integration markers
         run: |
           python - <<'PY'
