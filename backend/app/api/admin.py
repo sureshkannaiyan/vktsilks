@@ -15,6 +15,7 @@ from ..models_platform import (
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User,
 )
 from ..security import require_roles
+from ..services.email import send_order_email
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
