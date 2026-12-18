@@ -15,6 +15,7 @@ from ..models_platform import (
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User,
 )
 from ..security import require_roles
+from ..services.email import send_order_email
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
@@ -363,6 +364,9 @@ def list_crm_follow_ups(
     status: str | None = None,
     assigned_to: int | None = None,
     limit: int = 50,
+    overdue_only: bool = False,
+    due_before: datetime | None = None,
+    due_after: datetime | None = None,
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
@@ -371,12 +375,48 @@ def list_crm_follow_ups(
         stmt = stmt.where(CRMFollowUp.status == status)
     if assigned_to:
         stmt = stmt.where(CRMFollowUp.assigned_to == assigned_to)
+    if overdue_only:
+        stmt = stmt.where(CRMFollowUp.status == "pending", CRMFollowUp.due_at < datetime.now(timezone.utc))
+    if due_before:
+        stmt = stmt.where(CRMFollowUp.due_at <= due_before)
+    if due_after:
+        stmt = stmt.where(CRMFollowUp.due_at >= due_after)
     return [{
         "id": item.id, "lead_id": item.lead_id, "customer_id": item.customer_id,
         "assigned_to": item.assigned_to, "due_at": item.due_at, "status": item.status,
         "notes": item.notes, "completed_at": item.completed_at,
     } for item in db.scalars(stmt).all()]
 
+
+class FollowUpUpdate(BaseModel):
+    due_at: datetime | None = None
+    assigned_to: int | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+@router.patch("/crm/follow-ups/{follow_up_id}")
+def edit_crm_follow_up(
+    follow_up_id: int,
+    payload: FollowUpUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    item = db.get(CRMFollowUp, follow_up_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Follow-up not found")
+    if payload.assigned_to is not None:
+        assignee = db.get(User, payload.assigned_to)
+        if assignee is None or assignee.role not in ("admin", "staff", "super_admin"):
+            raise HTTPException(status_code=404, detail="Assigned staff account not found")
+        if actor.role == "staff" and assignee.id != actor.id:
+            raise HTTPException(status_code=403, detail="Staff can assign follow-ups only to themselves.")
+        item.assigned_to = assignee.id
+    if payload.due_at is not None:
+        item.due_at = payload.due_at
+    if payload.notes is not None:
+        item.notes = payload.notes.strip()
+    _audit(db, actor, "crm.follow_up_updated", "follow_up", str(item.id))
+    db.commit()
+    return {"id": item.id, "due_at": item.due_at, "assigned_to": item.assigned_to, "notes": item.notes}
 
 @router.patch("/crm/follow-ups/{follow_up_id}/status")
 def update_crm_follow_up_status(
@@ -398,7 +438,7 @@ def update_crm_follow_up_status(
 class UserCreateIn(BaseModel):
     full_name: str = Field(min_length=2, max_length=180)
     email: EmailStr
-    password: str = Field(min_length=12, max_length=200)
+    password: str = Field(min_length=8, max_length=12)
     role: Literal["admin", "staff"]
 
 
@@ -911,6 +951,11 @@ def admin_update_order_payment_status(
         payment.status = payload.payment_status
     _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": order.payment_status})
     db.commit()
+    if order.payment_status == "paid" and previous != "paid":
+        try:
+            send_order_email(db, order.id, invoice=True, created_by=actor.id)
+        except Exception:
+            pass
     return {"id": order.id, "payment_status": order.payment_status}
 
 
