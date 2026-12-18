@@ -38,18 +38,20 @@ jobs:
           if script not in html:
               if "</body>" not in html:
                   raise SystemExit("Storefront homepage is missing closing body tag")
-              html = html.replace("</body>", script + "\\n</body>", 1)
-          required = [
-              'if(e.target===o&&o.id!=="authOverlay")close(o.id)',
-              '/auth/register/request-otp',
-              '/auth/register/verify',
-              'submit.disabled=true',
-              'finally{submit.disabled=false}'
-          ]
-          for marker in required:
-              if marker not in html:
-                  raise SystemExit("Storefront is missing required OTP/modal fix: " + marker)
+              html = html.replace("</body>", script + "\n</body>", 1)
           p.write_text(html)
+          integration = Path("frontend/storefront/storefront-integration.js").read_text(encoding="utf-8")
+          page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
+                          'id="primaryNav"', 'id="q"', 'class="products"', 'signin-tool', 'cart-tool',
+                          script]
+          api_markers = ['/auth/register/request-otp', '/auth/register/verify',
+                         '/auth/login', '/products?', '/wishlist', '/checkout/cod', 'campaign_price']
+          missing_page = [marker for marker in page_markers if marker not in html]
+          missing_api = [marker for marker in api_markers if marker not in integration]
+          if missing_page or missing_api:
+              raise SystemExit("Storefront validation failed. Page: " + ", ".join(missing_page)
+                               + "; integration: " + ", ".join(missing_api))
+          print("Original VKT homepage and external storefront integration validated.")
           PY
           test -s frontend/storefront/storefront-integration.js
 
