@@ -36,7 +36,7 @@ jobs:
           import re
           html = Path("../frontend/admin/index.html").read_text(encoding="utf-8")
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
-          Path("/tmp/vkt-admin.js").write_text("\\n".join(scripts), encoding="utf-8")
+          Path("/tmp/vkt-admin.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/vkt-admin.js
       - name: Validate customer storefront JavaScript
@@ -46,7 +46,7 @@ jobs:
           import re
           html = Path("../frontend/storefront/index.html").read_text(encoding="utf-8")
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
-          Path("/tmp/vkt-storefront.js").write_text("\\n".join(scripts), encoding="utf-8")
+          Path("/tmp/vkt-storefront.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/vkt-storefront.js
       - name: Run unit tests
