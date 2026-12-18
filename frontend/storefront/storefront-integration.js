@@ -166,7 +166,7 @@ function login(){
    }catch(x){message.textContent=x.message||'Unable to complete this request.';}
    finally{if(submit.isConnected)setBusy(submit,false);}
   };
-  $('#vkt-auth-switch')?.addEventListener('click',e=>{e.preventDefault();mode='login';values.password='';values.otp='';values.new_password='';render();});
+  $('#vkt-auth-switch')?.addEventListener('click',e=>{e.preventDefault();mode=mode==='login'?'register':'login';values.password='';values.otp='';values.new_password='';render();});
   $('#vkt-auth-forgot')?.addEventListener('click',e=>{e.preventDefault();mode='forgot';values.password='';values.otp='';values.new_password='';render();});
  };
  render();showModal('account');
