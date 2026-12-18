@@ -42,6 +42,7 @@
         <button data-tab="campaigns">Campaigns</button>
         <button data-tab="products">Products & Stock</button>
         <button data-tab="orders">Orders</button>
+        <button data-tab="emails">Email Centre</button>
         <button data-tab="customers">CRM Customers</button>\n        <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="branding">Website Branding</button>
@@ -144,7 +145,7 @@
             <button id="createFollowBtn" style="margin-top:14px">Schedule follow-up</button><p id="followMessage" class="muted"></p>
           </div>
           <div class="panel wide"><h2>Lead pipeline</h2><button class="secondary" id="refreshLeads">Refresh leads</button><div id="leadList" class="list"></div></div>
-          <div class="panel wide"><h2>Follow-up queue</h2><button class="secondary" id="refreshFollowups">Refresh follow-ups</button><div id="followList" class="list"></div></div>
+          <div class="panel wide"><h2>Follow-up queue</h2><div class="row"><select id="followFilter"><option value="">All follow-ups</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="overdue">Overdue</option></select><button class="secondary" id="refreshFollowups">Refresh follow-ups</button></div><div id="followList" class="list"></div></div>
         </div>
       </section>
 
@@ -161,12 +162,37 @@
         </div>
       </section>
 
+      <section id="emails" class="section">
+        <div class="grid">
+          <div class="panel wide">
+            <h2>Outbound Email Centre</h2>
+            <p class="hint">Messages sent by VKT are archived in the application database and copied to the mailbox Sent folder. OTP codes and full message bodies are encrypted in the database.</p>
+            <div class="row">
+              <select id="emailCategory"><option value="">All categories</option><option value="otp">OTP</option><option value="order">Order confirmation</option><option value="invoice">Invoices</option><option value="notification">Notifications</option></select>
+              <select id="emailStatus"><option value="">All statuses</option><option value="sent">Sent + archived</option><option value="sent_archive_pending">Sent, mailbox sync pending</option><option value="failed">Failed</option></select>
+              <button class="secondary" id="refreshEmails">Refresh email logs</button>
+            </div>
+            <div id="emailSummary" class="row" style="margin-top:12px"></div>
+            <div id="emailList" class="list"></div>
+          </div>
+          <div class="panel wide">
+            <h2 id="emailDetailTitle">Email preview</h2>
+            <div id="emailDetailMeta" class="muted">Select a message to view its archived contents.</div>
+            <pre id="emailTextBody" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f8fb;border-radius:10px;padding:14px;max-height:360px;overflow:auto"></pre>
+            <iframe id="emailHtmlBody" title="Email HTML preview" sandbox="" style="width:100%;height:420px;border:1px solid #dbe5ed;border-radius:10px;background:white"></iframe>
+            <button class="secondary" id="retryEmailSend" hidden>Retry email delivery</button>
+            <button class="secondary" id="retryEmailSync" hidden>Retry Sent-folder sync</button>
+            <p id="emailMessage" class="muted"></p>
+          </div>
+        </div>
+      </section>
+
       <section id="users" class="section">
         <div class="grid">
           <div class="panel"><h2>Create Admin / Staff account</h2>
             <label>Full name</label><input id="newUserName">
             <label>Email</label><input id="newUserEmail" type="email">
-            <label>Temporary password (minimum 12 characters)</label><input id="newUserPassword" type="password">
+            <label>Temporary password (8–12 characters)</label><input id="newUserPassword" type="password" minlength="8" maxlength="12">
             <label>Role</label><select id="newUserRole"><option value="staff">Staff</option><option value="admin">Admin</option></select>
             <button id="createUserBtn" style="margin-top:14px">Create account</button><p id="userMessage" class="muted"></p>
           </div>
@@ -217,7 +243,7 @@
       $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
       $("userLabel").textContent=user.full_name+" · "+user.role;
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
-      await Promise.all([loadDashboard(),loadCampaigns(),loadProducts(),loadOrders(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
+      await Promise.all([loadDashboard(),loadCampaigns(),loadProducts(),loadOrders(),loadEmails(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
         await Promise.all([loadSettings(),loadSections(),loadUsers()]);
@@ -229,6 +255,40 @@
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
   });
+  async function loadEmails(){
+    const category=$("emailCategory").value,status=$("emailStatus").value;
+    const params=new URLSearchParams({limit:"100"});if(category)params.set("category",category);if(status)params.set("status",status);
+    const data=await request("/admin/emails?"+params.toString());
+    $("emailList").innerHTML="";$("emailSummary").innerHTML="";
+    const counts=[["Matching messages",data.total],["Sent + archived",data.items.filter(x=>x.status==="sent").length],["Sent sync pending",data.items.filter(x=>x.status==="sent_archive_pending").length],["Failed",data.items.filter(x=>x.status==="failed").length]];
+    counts.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const title=document.createElement("div");title.className="muted";title.textContent=label;const number=document.createElement("strong");number.textContent=value;card.append(title,number);$("emailSummary").append(card);});
+    data.items.forEach(row=>{
+      const el=document.createElement("div");el.className="item";
+      const info=document.createElement("div");const title=document.createElement("strong");title.textContent=row.subject;
+      const sub=document.createElement("div");sub.className="muted";sub.textContent=[row.recipient,row.category,row.status,new Date(row.created_at).toLocaleString()].join(" · ");
+      const detail=document.createElement("button");detail.className="secondary";detail.textContent="View";detail.onclick=()=>viewEmail(row.id);
+      info.append(title,sub);el.append(info,detail);$("emailList").append(el);
+    });
+    if(!data.items.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No outbound emails found."; $("emailList").append(empty);}
+  }
+  async function viewEmail(id){
+    try{
+      const data=await request("/admin/emails/"+id);
+      $("emailDetailTitle").textContent=data.subject;
+      $("emailDetailMeta").textContent=[data.recipient,data.category,data.status,"SMTP: "+data.smtp_status,"Mailbox Sent: "+data.imap_status,data.sent_at?new Date(data.sent_at).toLocaleString():""].filter(Boolean).join(" · ");
+      $("emailTextBody").textContent=data.text_body||"";
+      $("emailHtmlBody").srcdoc=data.html_body||"";
+      $("retryEmailSend").hidden=data.smtp_status!=="failed";
+      $("retryEmailSend").onclick=async()=>{try{await request("/admin/emails/"+id+"/retry-send",{method:"POST"});message("emailMessage","Email delivery retry completed.",true);await loadEmails();await viewEmail(id);}catch(e){message("emailMessage",e.message);}};
+      $("retryEmailSync").hidden=!(data.smtp_status==="sent"&&data.imap_status!=="saved");
+      $("retryEmailSync").onclick=async()=>{try{await request("/admin/emails/"+id+"/retry-sent-sync",{method:"POST"});message("emailMessage","Saved to mailbox Sent folder.",true);await loadEmails();await viewEmail(id);}catch(e){message("emailMessage",e.message);}};
+      $("emailMessage").textContent=data.error_message||"";
+    }catch(e){message("emailMessage",e.message);}
+  }
+  $("refreshEmails").onclick=()=>loadEmails().catch(e=>message("emailMessage",e.message));
+  $("emailCategory").onchange=()=>loadEmails().catch(e=>message("emailMessage",e.message));
+  $("emailStatus").onchange=()=>loadEmails().catch(e=>message("emailMessage",e.message));
+
   async function loadDashboard(){
     const data=await request("/admin/dashboard/summary");const cards=[
       ["Products",data.products.total+" total · "+data.products.active+" published"],
@@ -318,8 +378,8 @@
     rows.forEach(l=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=l.title;const sub=document.createElement("div");sub.className="muted";sub.textContent="Lead #"+l.id+" · "+l.enquiry_channel;info.append(strong,sub);const select=document.createElement("select");["new","contacted","interested","converted","lost"].forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;o.selected=s===l.stage;select.append(o)});select.onchange=async()=>{try{await request("/admin/crm/leads/"+l.id+"/stage",{method:"PATCH",body:JSON.stringify({stage:select.value})});}catch(e){alert(e.message)}};el.append(info,select);$("leadList").append(el);});
   }
   async function loadFollowups(){
-    const rows=await request("/admin/crm/follow-ups");$("followList").innerHTML="";
-    rows.forEach(f=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=f.notes||("Follow-up #"+f.id);const sub=document.createElement("div");sub.className="muted";sub.textContent=new Date(f.due_at).toLocaleString()+" · "+f.status;info.append(strong,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent="Complete";btn.disabled=f.status!=="pending";btn.onclick=async()=>{try{await request("/admin/crm/follow-ups/"+f.id+"/status",{method:"PATCH",body:JSON.stringify({status:"completed"})});await loadFollowups();}catch(e){alert(e.message)}};el.append(info,btn);$("followList").append(el);});
+    const filter=$("followFilter").value;const rows=await request("/admin/crm/follow-ups"+(filter==="overdue"?"?overdue_only=true":filter?"?status="+encodeURIComponent(filter):""));$("followList").innerHTML="";
+    rows.forEach(f=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=f.notes||("Follow-up #"+f.id);const sub=document.createElement("div");sub.className="muted";sub.textContent=new Date(f.due_at).toLocaleString()+" · "+f.status;info.append(strong,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent="Complete";btn.disabled=f.status!=="pending";btn.onclick=async()=>{try{await request("/admin/crm/follow-ups/"+f.id+"/status",{method:"PATCH",body:JSON.stringify({status:"completed"})});await loadFollowups();}catch(e){alert(e.message)}};const edit=document.createElement("button");edit.className="secondary";edit.textContent="Reschedule";edit.disabled=f.status!=="pending";edit.onclick=async()=>{const current=new Date(f.due_at);const value=prompt("Enter new due date/time (YYYY-MM-DDTHH:mm)",current.toISOString().slice(0,16));if(!value)return;const due=new Date(value);if(Number.isNaN(due.getTime())){alert("Invalid date/time");return}try{await request("/admin/crm/follow-ups/"+f.id,{method:"PATCH",body:JSON.stringify({due_at:due.toISOString()})});await loadFollowups()}catch(e){alert(e.message)}};el.append(info,btn,edit);$("followList").append(el);});
   }
   $("refreshLeads").onclick=()=>loadLeads().catch(e=>message("leadMessage",e.message));
   $("refreshFollowups").onclick=()=>loadFollowups().catch(e=>message("followMessage",e.message));
