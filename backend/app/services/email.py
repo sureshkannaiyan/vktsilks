@@ -1,12 +1,15 @@
 """Central outbound email delivery and encrypted archive for VKT.
 
 SMTP delivery and IMAP Sent-folder archival are tracked independently. Message
-bodies are encrypted at rest using EMAIL_ARCHIVE_KEY (Fernet).
+bodies are encrypted at rest using a Fernet key derived from the existing
+JWT_SECRET with domain separation; no additional archive secret is required.
 """
 from datetime import datetime, timezone
 from email import policy
 from email.message import EmailMessage
 from email.utils import formatdate
+import base64
+import hashlib
 import html
 import imaplib
 import secrets
@@ -22,19 +25,19 @@ from ..models_platform import OutboundEmail, Order, OrderItem, Customer
 
 
 def _cipher() -> Fernet:
-    if not settings.email_archive_key:
-        raise RuntimeError("EMAIL_ARCHIVE_KEY is required to archive outbound email securely.")
-    try:
-        return Fernet(settings.email_archive_key.encode())
-    except (ValueError, TypeError) as exc:
-        raise RuntimeError("EMAIL_ARCHIVE_KEY must be a valid Fernet key.") from exc
+    secret = settings.jwt_secret
+    if not secret or secret == "local-development-only-change-me-32-bytes":
+        raise RuntimeError("Set a strong production JWT_SECRET before using encrypted email archives.")
+    # Domain-separated derivation keeps the archive key distinct from JWT signing use.
+    key_material = hashlib.sha256(b"vkt-outbound-email-archive-v1:" + secret.encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(key_material))
 
 
 def decrypt_message(row: OutboundEmail) -> bytes:
     try:
         return _cipher().decrypt(row.encrypted_message.encode())
     except (InvalidToken, ValueError) as exc:
-        raise RuntimeError("Archived email could not be decrypted; check EMAIL_ARCHIVE_KEY.") from exc
+        raise RuntimeError("Archived email could not be decrypted; verify that JWT_SECRET has not changed.") from exc
 
 
 def _smtp_send(message: EmailMessage) -> None:
@@ -231,12 +234,12 @@ def send_order_email(
         if address.get(key)
     )
     text_body = (
-        f"Dear {customer.full_name},\n\n{label} for order {order.order_number}.\n\n"
-        + "\n".join(lines)
-        + f"\n\nSubtotal: INR {order.subtotal:.2f}\nDiscount: INR {order.discount_total:.2f}"
-        + f"\nShipping: INR {order.shipping_fee:.2f}\nTotal: INR {order.grand_total:.2f}"
-        + f"\nPayment: {order.payment_method} / {order.payment_status}\nShip to: {address_text}"
-        + "\n\nThank you for shopping with VKT Silks & Sarees."
+        f"Dear {customer.full_name},\\n\\n{label} for order {order.order_number}.\\n\\n"
+        + "\\n".join(lines)
+        + f"\\n\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
+        + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
+        + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
+        + "\\n\\nThank you for shopping with VKT Silks & Sarees."
     )
     item_rows = "".join(
         f"<tr><td>{html.escape(item.product_name_snapshot)}</td>"
