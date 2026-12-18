@@ -1,0 +1,181 @@
+"""Central outbound email delivery and encrypted archive for VKT.
+
+SMTP delivery and IMAP Sent-folder archival are tracked independently. Message
+bodies are encrypted at rest using EMAIL_ARCHIVE_KEY (Fernet).
+"""
+from datetime import datetime, timezone
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
+import imaplib
+import smtplib
+import ssl
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from ..config import settings
+from ..models_platform import OutboundEmail, Order, OrderItem, Customer
+
+def _cipher() -> Fernet:
+    if not settings.email_archive_key:
+        raise RuntimeError("EMAIL_ARCHIVE_KEY is required to archive outbound email securely.")
+    try:
+        return Fernet(settings.email_archive_key.encode())
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("EMAIL_ARCHIVE_KEY must be a valid Fernet key.") from exc
+
+def decrypt_message(row: OutboundEmail) -> bytes:
+    try:
+        return _cipher().decrypt(row.encrypted_message.encode())
+    except (InvalidToken, ValueError) as exc:
+        raise RuntimeError("Archived email could not be decrypted; check EMAIL_ARCHIVE_KEY.") from exc
+
+def _smtp_send(raw: bytes, message: EmailMessage) -> None:
+    context = ssl.create_default_context()
+    if settings.smtp_port == 465:
+        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, context=context, timeout=20) as server:
+            server.login(settings.smtp_username, settings.smtp_password)
+            server.send_message(message)
+    else:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as server:
+            server.ehlo()
+            server.starttls(context=context)
+            server.ehlo()
+            server.login(settings.smtp_username, settings.smtp_password)
+            server.send_message(message)
+
+def _append_sent(raw: bytes, message_id: str) -> None:
+    context = ssl.create_default_context()
+    with imaplib.IMAP4_SSL(settings.imap_host, settings.imap_port, ssl_context=context) as mailbox:
+        mailbox.login(settings.smtp_username, settings.smtp_password)
+        folder = settings.imap_sent_folder or "Sent"
+        typ, data = mailbox.select(folder)
+        if typ != "OK":
+            mailbox.create(folder)
+            typ, data = mailbox.select(folder)
+        if typ != "OK":
+            raise RuntimeError("Unable to open configured IMAP Sent folder.")
+        # Avoid duplicate APPEND when retrying after an uncertain network response.
+        safe_id = message_id.replace('"', "")
+        typ, found = mailbox.search(None, "HEADER", "Message-ID", f'"{safe_id}"')
+        if typ == "OK" and found and found[0].strip():
+            return
+        typ, _ = mailbox.append(folder, "\\Seen", imaplib.Time2Internaldate(datetime.now(timezone.utc)), raw)
+        if typ != "OK":
+            raise RuntimeError("IMAP server rejected Sent-folder archive.")
+
+def send_email(
+    db: Session, *, recipient: str, subject: str, text_body: str,
+    html_body: str | None = None, category: str = "notification",
+    related_order_id: int | None = None, related_customer_id: int | None = None,
+    dedupe_key: str | None = None, created_by: int | None = None,
+) -> dict:
+    if not settings.smtp_password or not settings.smtp_username or not settings.smtp_from_email:
+        raise RuntimeError("VKT outbound email mailbox credentials are not configured.")
+    if dedupe_key:
+        existing = db.scalar(select(OutboundEmail).where(OutboundEmail.dedupe_key == dedupe_key))
+        if existing and existing.status in {"sent", "sent_archive_pending"}:
+            return {"id": existing.id, "status": existing.status, "duplicate": True}
+    message = EmailMessage()
+    message["From"] = f"{settings.smtp_from_name} <{settings.smtp_from_email}>"
+    message["To"] = recipient
+    message["Subject"] = subject
+    message["Message-ID"] = f"<vkt-{__import__('secrets').token_hex(16)}@vktsilksandsarees.in>"
+    message["Date"] = __import__("email.utils", fromlist=["formatdate"]).formatdate(localtime=False)
+    message.set_content(text_body)
+    if html_body:
+        message.add_alternative(html_body, subtype="html")
+    raw = message.as_bytes(policy=policy.SMTP)
+    row = OutboundEmail(
+        dedupe_key=dedupe_key, message_id=message["Message-ID"], recipient=recipient,
+        subject=subject[:998], category=category, status="queued",
+        smtp_status="pending", imap_status="pending",
+        encrypted_message=_cipher().encrypt(raw).decode(),
+        related_order_id=related_order_id, related_customer_id=related_customer_id,
+        created_by=created_by,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    try:
+        _smtp_send(raw, message)
+        row.smtp_status = "sent"
+        row.sent_at = datetime.utcnow()
+        row.status = "sent_archive_pending"
+        db.commit()
+    except Exception as exc:
+        row.smtp_status = "failed"
+        row.status = "failed"
+        row.error_message = f"SMTP delivery failed: {type(exc).__name__}"[:500]
+        db.commit()
+        raise RuntimeError("Email could not be delivered through the configured mailbox.") from exc
+    try:
+        _append_sent(raw, row.message_id)
+        row.imap_status = "saved"
+        row.imap_saved_at = datetime.utcnow()
+        row.status = "sent"
+        row.error_message = ""
+    except Exception as exc:
+        row.imap_status = "pending"
+        row.status = "sent_archive_pending"
+        row.error_message = f"SMTP sent; IMAP Sent-folder save pending: {type(exc).__name__}"[:500]
+    db.commit()
+    return {"id": row.id, "status": row.status, "message_id": row.message_id}
+
+def retry_sent_archive(db: Session, row: OutboundEmail) -> dict:
+    if row.smtp_status != "sent":
+        raise ValueError("Only successfully sent messages can be archived to the Sent folder.")
+    _append_sent(decrypt_message(row), row.message_id)
+    row.imap_status = "saved"
+    row.status = "sent"
+    row.imap_saved_at = datetime.utcnow()
+    row.error_message = ""
+    db.commit()
+    return {"id": row.id, "status": row.status}
+
+def send_order_email(db: Session, order_id: int, *, invoice: bool = False, created_by: int | None = None) -> dict | None:
+    order = db.get(Order, order_id)
+    if order is None:
+        return None
+    customer = db.get(Customer, order.customer_id)
+    if customer is None or not customer.email:
+        return None
+    items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    label = "Payment invoice" if invoice else "Order confirmation"
+    subject = f"VKT Silks & Sarees {label} · {order.order_number}"
+    lines = [
+        f"{item.product_name_snapshot} | {item.variant_snapshot or 'Standard'} | Qty {item.quantity} | INR {item.line_total:.2f}"
+        for item in items
+    ]
+    address = order.shipping_address_snapshot or {}
+    address_text = ", ".join(str(address.get(k, "")) for k in ("full_name","address_line1","address_line2","city","state","postal_code","country") if address.get(k))
+    text_body = (
+        f"Dear {customer.full_name},\\n\\n{label} for order {order.order_number}.\\n\\n"
+        + "\\n".join(lines)
+        + f"\\n\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
+        + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
+        + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
+        + "\\n\\nThank you for shopping with VKT Silks & Sarees."
+    )
+    item_rows = "".join(
+        f"<tr><td>{__import__('html').escape(item.product_name_snapshot)}</td><td>{__import__('html').escape(item.variant_snapshot or 'Standard')}</td><td>{item.quantity}</td><td>₹{item.line_total:.2f}</td></tr>"
+        for item in items
+    )
+    html_body = (
+        "<html><body style='font-family:Arial,sans-serif;color:#19314a'>"
+        f"<h2>VKT Silks &amp; Sarees · {label}</h2><p>Dear {__import__('html').escape(customer.full_name)},</p>"
+        f"<p>Order reference: <strong>{__import__('html').escape(order.order_number)}</strong></p>"
+        "<table cellpadding='8' cellspacing='0' border='1' style='border-collapse:collapse'><thead><tr><th>Product</th><th>Variant</th><th>Qty</th><th>Amount</th></tr></thead>"
+        f"<tbody>{item_rows}</tbody></table>"
+        f"<p>Subtotal: ₹{order.subtotal:.2f}<br>Discount: ₹{order.discount_total:.2f}<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
+        f"<p>Payment: {__import__('html').escape(order.payment_method)} / {__import__('html').escape(order.payment_status)}</p>"
+        f"<p>Shipping address: {__import__('html').escape(address_text)}</p>"
+        "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
+    )
+    return send_email(
+        db, recipient=customer.email, subject=subject, text_body=text_body,
+        html_body=html_body, category="invoice" if invoice else "order",
+        related_order_id=order.id, related_customer_id=customer.id,
+        dedupe_key=f"order-invoice:{order.id}" if invoice else f"order-confirmation:{order.id}",
+        created_by=created_by,
+    )
