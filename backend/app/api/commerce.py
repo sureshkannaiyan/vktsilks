@@ -200,6 +200,7 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
     else:
         item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, quantity=payload.quantity)
         db.add(item)
+    db.add(CustomerActivity(customer_id=customer.id, activity_type="cart_added", reference_type="product", reference_id=product.id, details={"product_name": product.name, "quantity": payload.quantity}))
     db.commit()
     return {"id": item.id, "quantity": item.quantity}
 
@@ -219,6 +220,7 @@ def update_cart_item(item_id: int, payload: QuantityIn, db: Session = Depends(ge
     if payload.quantity > stock:
         raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
     item.quantity = payload.quantity
+    db.add(CustomerActivity(customer_id=customer.id, activity_type="cart_updated", reference_type="product", reference_id=product.id, details={"product_name": product.name, "quantity": payload.quantity}))
     db.commit()
     return {"id": item.id, "quantity": item.quantity}
 
@@ -230,6 +232,8 @@ def remove_cart_item(item_id: int, db: Session = Depends(get_db), user: User = D
     item = db.scalar(select(CartItem).where(CartItem.id == item_id, CartItem.cart_id == cart.id))
     if item is None:
         raise HTTPException(status_code=404, detail="Cart item not found")
+    product = db.get(Product, item.product_id)
+    db.add(CustomerActivity(customer_id=customer.id, activity_type="cart_removed", reference_type="product", reference_id=item.product_id, details={"product_name": product.name if product else "", "quantity": item.quantity}))
     db.delete(item)
     db.commit()
     return None
