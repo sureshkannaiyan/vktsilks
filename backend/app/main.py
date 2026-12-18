@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from .config import settings
-from .api import catalog, tryon, campaigns, storefront, auth, admin, commerce
+from .api import catalog, tryon, campaigns, storefront, auth, admin, commerce, payments
 # Register platform models with SQLAlchemy metadata for future Alembic migrations.
 from . import models, models_platform  # noqa: F401
 
@@ -29,6 +29,7 @@ app.include_router(storefront.router, prefix=settings.api_prefix)
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(admin.router, prefix=settings.api_prefix)
 app.include_router(commerce.router)
+app.include_router(payments.router)
 
 @app.get("/healthz", tags=["system"])
 def healthz():
