@@ -70,21 +70,25 @@ async function loadCategories(){
 }
 function login(){
  const box=$('#account .modal');if(!box){note('Account sign-in is unavailable.');return;}
- const values={full_name:'',phone:'',email:'',password:'',otp:''};
+ const values={full_name:'',phone:'',email:'',password:'',otp:'',new_password:''};
  let mode='login';
  const render=()=>{
   const reg=mode==='register'||mode==='register_verify';
-  const verify=mode==='register_verify';
-  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+(reg?'Create Account':'My Account')+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required minlength="2" maxlength="180" autocomplete="name"><small>Enter at least 2 characters.</small></label><label>Mobile number<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>':'')+'<label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>'+(mode!=='register_verify'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"><small>Password must be 8–12 characters.</small></label>':'')+(verify?'<label>Email verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required><small>Enter the 6-digit code sent to your email.</small></label>':'')+'<button class="btn">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':'Verify & Create Account')+'</button></form><p id="vkt-auth-message" role="status">'+(verify?'Enter the 6-digit code sent to your email. It expires in 10 minutes.':'')+'</p><p>'+(reg?'Already registered?':'New customer?')+' <a href="#" id="vkt-auth-switch">'+(reg?'Sign in':'Create an account')+'</a></p>';
+  const verify=mode==='register_verify'||mode==='reset_verify';
+  const reset=mode==='forgot'||mode==='reset_verify';
+  const title=reg?'Create Account':reset?'Reset Password':'My Account';
+  const passwordField=mode==='login'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="current-password"></label>':mode==='register'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"><small>Password must be 8–12 characters.</small></label>':mode==='reset_verify'?'<label>New password<input name="new_password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"><small>Password must be 8–12 characters.</small></label>':'';
+  const emailField='<label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>';
+  const otpField=verify?'<label>Email verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required><small>Enter the 6-digit code sent to your email. It expires in 10 minutes.</small></label>':'';
+  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>'+title+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required minlength="2" maxlength="180" autocomplete="name"></label><label>Mobile number<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>':'')+emailField+passwordField+otpField+'<button class="btn" type="submit">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':mode==='register_verify'?'Verify & Create Account':mode==='forgot'?'Send reset code':'Update Password')+'</button></form><p id="vkt-auth-message" role="status" aria-live="polite">'+(verify?'Enter the 6-digit code sent to your email.':'')+'</p><p id="vkt-auth-links">'+(mode==='login'?'<a href="#" id="vkt-auth-forgot">Forgot password?</a> · <a href="#" id="vkt-auth-switch">Create an account</a>':reg?'<a href="#" id="vkt-auth-switch">Already registered? Sign in</a>':reset?'<a href="#" id="vkt-auth-switch">Back to sign in</a>':'')+'</p>';
   const form=$('#vkt-auth');
-  for(const key of ['full_name','phone','email','password','otp']){const input=form.elements.namedItem(key);if(input&&values[key])input.value=values[key];}
+  for(const key of ['full_name','phone','email','password','otp','new_password']){const input=form.elements.namedItem(key);if(input&&values[key])input.value=values[key];}
   form.onsubmit=async e=>{
    e.preventDefault();
-   const data=Object.fromEntries(new FormData(form));
-   Object.assign(values,data);
-   const message=$('#vkt-auth-message'),submit=form.querySelector('button[type="submit"],button');
-   setBusy(submit,true,mode==='register'?'Sending verification code…':mode==='register_verify'?'Verifying code…':'Signing in…');
-   message.textContent='Please wait while we securely process your request.';
+   const data=Object.fromEntries(new FormData(form));Object.assign(values,data);
+   const message=$('#vkt-auth-message'),submit=form.querySelector('button[type="submit"]');
+   const busyLabel=mode==='register'?'Sending verification code…':mode==='register_verify'?'Verifying code…':mode==='forgot'?'Sending reset code…':mode==='reset_verify'?'Updating password…':'Signing in…';
+   setBusy(submit,true,busyLabel);message.textContent='Please wait while we securely process your request.';
    try{
     if(mode==='login'){
      const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
@@ -98,10 +102,20 @@ function login(){
      const d=await api('/auth/register/verify',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password,otp:values.otp})});
      token=d.access_token;localStorage.setItem('vkt_access_token',token);hideModal('account');note('Your VKT account is ready.');return;
     }
+    if(mode==='forgot'){
+     await api('/auth/password/forgot',{method:'POST',body:JSON.stringify({email:values.email})});
+     mode='reset_verify';render();return;
+    }
+    if(mode==='reset_verify'){
+     await api('/auth/password/reset',{method:'POST',body:JSON.stringify({email:values.email,otp:values.otp,new_password:values.new_password})});
+     mode='login';values.password='';values.otp='';values.new_password='';render();
+     $('#vkt-auth-message').textContent='Password updated successfully. Please sign in with your new password.';return;
+    }
    }catch(x){message.textContent=x.message||'Unable to complete this request.';}
-   finally{setBusy(submit,false);}
+   finally{if(submit.isConnected)setBusy(submit,false);}
   };
-  $('#vkt-auth-switch').onclick=e=>{e.preventDefault();mode=reg?'login':'register';Object.keys(values).forEach(k=>values[k]='');render();};
+  $('#vkt-auth-switch')?.addEventListener('click',e=>{e.preventDefault();mode='login';values.password='';values.otp='';values.new_password='';render();});
+  $('#vkt-auth-forgot')?.addEventListener('click',e=>{e.preventDefault();mode='forgot';values.password='';values.otp='';values.new_password='';render();});
  };
  render();showModal('account');
 }
