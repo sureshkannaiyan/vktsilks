@@ -67,6 +67,7 @@ async function tryOn(product){
    for(let attempt=0;attempt<90;attempt++){
     if(jobStatus==='completed')break;
     if(jobStatus==='failed')throw Error('Virtual Try-On could not complete. Please try again.');
+    if(jobStatus==='expired')throw Error('This Virtual Try-On result has expired. Please create a new try-on.');
     note(jobStatus==='processing'?'Your virtual try-on is being created…':'Your virtual try-on is queued. You can keep this page open…');
     await new Promise(resolve=>setTimeout(resolve,2000));
     const job=await api('/virtual-tryon/jobs/'+encodeURIComponent(result.job_id));
