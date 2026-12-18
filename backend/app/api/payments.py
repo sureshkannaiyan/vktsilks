@@ -239,6 +239,8 @@ async def razorpay_webhook(
                 if row.status == "reserved":
                     row.status = "committed"
                     row.committed_at = __import__("datetime").datetime.utcnow()
+            # Successful capture moves the order into the existing fulfilment workflow.
             order.payment_status = "paid"
+            order.status = "placed"
     db.commit()
     return {"received": True, "processed": True, "payment_status": order.payment_status if order else "captured"}
