@@ -63,16 +63,23 @@ def _matches(customer, rules, stats, now):
 def _rows(db, rules):
     now=datetime.utcnow()
     customers=db.scalars(select(Customer).order_by(Customer.created_at.desc()).limit(MAX_CUSTOMERS_SCANNED)).all()
+    order_stats=db.execute(select(Order.customer_id,func.count(Order.id),func.coalesce(func.sum(Order.grand_total),0),func.max(Order.created_at))
+        .where(Order.status!="cancelled").group_by(Order.customer_id)).all()
+    orders={cid:(count,spend,last) for cid,count,spend,last in order_stats}
+    activity_stats=db.execute(select(CustomerActivity.customer_id,CustomerActivity.activity_type,func.max(CustomerActivity.occurred_at))
+        .where(CustomerActivity.customer_id.is_not(None)).group_by(CustomerActivity.customer_id,CustomerActivity.activity_type)).all()
+    activities={}
+    for cid,kind,occurred in activity_stats:
+        activities.setdefault(cid,{})[kind]=occurred
     result=[]
     for c in customers:
-        o=db.execute(select(func.count(Order.id),func.coalesce(func.sum(Order.grand_total),0),func.max(Order.created_at)).where(Order.customer_id==c.id,Order.status!="cancelled")).one()
-        a=db.execute(select(func.max(CustomerActivity.occurred_at)).where(CustomerActivity.customer_id==c.id)).one()
-        types=db.execute(select(CustomerActivity.activity_type,func.max(CustomerActivity.occurred_at)).where(CustomerActivity.customer_id==c.id).group_by(CustomerActivity.activity_type)).all()
-        amap={k:v for k,v in types}
-        if _matches(c,rules,(o[0],o[1],o[2],a[0],amap),now):
+        count,spend,last_order=orders.get(c.id,(0,0,None))
+        amap=activities.get(c.id,{})
+        last_activity=max(amap.values()) if amap else None
+        if _matches(c,rules,(count,spend,last_order,last_activity,amap),now):
             result.append({"id":c.id,"full_name":c.full_name,"email":c.email,"phone":c.phone,"source":c.source,
-                "lifecycle_status":c.lifecycle_status,"order_count":o[0],"lifetime_order_value":float(o[1] or 0),
-                "last_order_at":o[2],"last_activity_at":a[0]})
+                "lifecycle_status":c.lifecycle_status,"order_count":count,"lifetime_order_value":float(spend or 0),
+                "last_order_at":last_order,"last_activity_at":last_activity})
     return result
 
 @router.get("")
