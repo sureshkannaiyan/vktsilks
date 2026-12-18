@@ -131,12 +131,11 @@ async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str)
 
 @router.get("/providers")
 def provider_status():
-    primary_ready = settings.tryon_provider.lower() == "pruna" and bool(settings.tryon_api_key)
-    fallback_ready = settings.tryon_fallback_enabled and bool(settings.openai_api_key)
-    return {"configured": primary_ready or fallback_ready, "primary": "pruna", "primary_ready": primary_ready,
-            "fallback": "openai_image", "fallback_enabled": settings.tryon_fallback_enabled,
-            "fallback_ready": fallback_ready,
-            "message": "Virtual Try-On is ready." if primary_ready else "Pruna primary provider is not configured."}
+    configured = bool(settings.tryon_api_key) or (
+        settings.tryon_fallback_enabled and bool(settings.openai_api_key)
+    )
+    return {"configured": configured,
+            "message": "Virtual Try-On is ready." if configured else "Virtual Try-On is not configured yet."}
 
 
 @router.post("/jobs", status_code=202)
@@ -205,7 +204,7 @@ def get_tryon_job(job_id: int, db: Session = Depends(get_db), user: User = Depen
     job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id, TryOnJob.customer_id == customer.id)) if customer else None
     if job is None:
         raise HTTPException(status_code=404, detail="Try-On job not found.")
-    return {"job_id": job.id, "status": job.status, "provider": job.provider}
+    return {"job_id": job.id, "status": job.status}
 
 
 @router.get("/jobs/{job_id}/result")
