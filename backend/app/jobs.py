@@ -89,13 +89,30 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
             db.commit()
         raise
     finally:
-        if input_path is not None:
-            input_path.unlink(missing_ok=True)
-        else:
-            try:
-                job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
-                if job is not None:
-                    _private_path(job.input_image_path).unlink(missing_ok=True)
-            except Exception:
-                pass
+        # Keep the private input available while RQ may retry this failed job.
+        # Successful jobs delete it immediately; terminal failures use the RQ failure callback.
+        try:
+            current = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
+            if current is not None and current.status == "completed":
+                _private_path(current.input_image_path).unlink(missing_ok=True)
+        except Exception:
+            pass
+        db.close()
+
+
+def cleanup_failed_tryon_job(job, connection, exc_type, exc_value, traceback) -> None:
+    """Remove customer-photo bytes after RQ has exhausted all configured retries."""
+    job_id = int(job.args[0]) if job.args else None
+    if job_id is None:
+        return
+    db: Session = SessionLocal()
+    try:
+        record = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
+        if record is not None:
+            _private_path(record.input_image_path).unlink(missing_ok=True)
+            if record.status != "completed":
+                record.status = "failed"
+                record.error_message = f"tryon_terminal_failure:{exc_type.__name__ if exc_type else 'Error'}"[:500]
+                db.commit()
+    finally:
         db.close()
