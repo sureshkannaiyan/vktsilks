@@ -13,6 +13,8 @@ from fastapi.responses import FileResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
+from redis import Redis
+from rq import Queue, Retry
 
 from ..config import settings
 from ..db import get_db
@@ -139,7 +141,7 @@ def provider_status():
 
 
 @router.post("/jobs", status_code=202)
-async def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
+def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
     person_image: UploadFile = File(...), db: Session = Depends(get_db),
     user: User = Depends(get_current_user)):
     if not consent:
@@ -151,9 +153,9 @@ async def create_tryon_job(product_id: int = Form(...), consent: bool = Form(Fal
         Product.id == product_id, Product.is_active.is_(True)))
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found.")
-    garment, garment_name = _product_image(product)
-    raw = await person_image.read(settings.max_upload_mb * 1024 * 1024 + 1)
-    await person_image.close()
+    garment, _ = _product_image(product)
+    raw = person_image.file.read(settings.max_upload_mb * 1024 * 1024 + 1)
+    person_image.file.close()
     person = _normalise_image(raw, settings.max_upload_mb * 1024 * 1024)
 
     job_key = uuid.uuid4().hex
@@ -161,42 +163,41 @@ async def create_tryon_job(product_id: int = Form(...), consent: bool = Form(Fal
     input_path = _private_path(relative_input)
     input_path.parent.mkdir(parents=True, exist_ok=True)
     input_path.write_bytes(person)
-    job = TryOnJob(customer_id=customer.id, product_id=product.id, status="processing",
+
+    job = TryOnJob(customer_id=customer.id, product_id=product.id, status="queued",
         input_image_path=relative_input, consent_recorded_at=datetime.utcnow())
     db.add(job)
     db.commit()
     db.refresh(job)
 
-    failures, provider_used = [], None
     try:
-        if settings.tryon_provider.lower() != "pruna":
-            raise RuntimeError("Unsupported primary Virtual Try-On provider.")
-        try:
-            result = await _run_pruna(person, garment, garment_name)
-            provider_used = "pruna"
-        except Exception as primary_error:
-            failures.append(f"primary:{type(primary_error).__name__}")
-            if not settings.tryon_fallback_enabled:
-                raise
-            result = await _run_openai_fallback(person, garment, product.name)
-            provider_used = "openai_image_fallback"
-        result = _normalise_image(result, max(settings.max_upload_mb * 4, 20) * 1024 * 1024)
-        relative_result = f"tryon/{job_key}/result.jpg"
-        result_path = _private_path(relative_result)
-        result_path.parent.mkdir(parents=True, exist_ok=True)
-        result_path.write_bytes(result)
-        job.result_image_path, job.provider, job.status, job.error_message = relative_result, provider_used, "completed", None
-        db.commit()
-        return {"job_id": job.id, "status": job.status, "provider": provider_used,
-                "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result"}
+        connection = Redis.from_url(settings.redis_url, socket_connect_timeout=3, socket_timeout=3)
+        queue = Queue("tryon", connection=connection, default_timeout=max(180, settings.tryon_timeout_seconds * 2))
+        queue.enqueue(
+            "app.jobs.process_tryon_job",
+            job.id,
+            job_timeout=max(180, settings.tryon_timeout_seconds * 2),
+            result_ttl=86400,
+            failure_ttl=604800,
+            retry=Retry(max=2, interval=[30, 120]),
+            job_id=f"vkt-tryon-{job.id}",
+        )
+        connection.close()
     except Exception as exc:
+        db.refresh(job)
         job.status = "failed"
-        job.error_message = "; ".join(failures + [f"fallback:{type(exc).__name__}"])[:500]
+        job.error_message = f"queue_unavailable:{type(exc).__name__}"[:500]
         db.commit()
-        raise HTTPException(status_code=502, detail="Virtual Try-On could not be completed. Please retry shortly.") from exc
-    finally:
         input_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=503, detail="Virtual Try-On is temporarily busy. Please retry shortly.") from exc
 
+    return {
+        "job_id": job.id,
+        "status": "queued",
+        "status_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}",
+        "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result",
+        "message": "Your photo is queued. You can continue browsing while it is being processed.",
+    }
 
 @router.get("/jobs/{job_id}")
 def get_tryon_job(job_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
