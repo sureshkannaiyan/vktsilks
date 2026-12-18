@@ -222,6 +222,35 @@ jobs:
           systemctl daemon-reload
           systemctl enable vktsilks-api.service
           systemctl restart vktsilks-api.service
+
+          # Dedicated asynchronous Virtual Try-On worker (Redis/RQ).
+          WORKER_SERVICE=/etc/systemd/system/vktsilks-tryon-worker.service
+          cat > "$WORKER_SERVICE" <<UNIT
+          [Unit]
+          Description=VKT Silks & Sarees Virtual Try-On RQ Worker
+          After=network.target postgresql.service redis-server.service
+          Wants=postgresql.service redis-server.service
+
+          [Service]
+          Type=simple
+          User=vktapp
+          Group=vktapp
+          WorkingDirectory=$APP_ROOT/current/backend
+          EnvironmentFile=$SHARED/.env
+          ExecStart=$VENV/bin/python -m app.worker
+          Restart=always
+          RestartSec=5
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=full
+          ReadWritePaths=$SHARED
+
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable vktsilks-tryon-worker.service
+          systemctl restart vktsilks-tryon-worker.service
           sleep 5
           echo "===== VKT API SERVICE STATUS ====="
           systemctl --no-pager --full status vktsilks-api.service || true
