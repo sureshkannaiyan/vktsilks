@@ -71,7 +71,7 @@ class ResetVerify(OTPVerify):
 
 def _issue(db: Session, email: str, purpose: str, request: Request):
     now = datetime.utcnow()
-    recent = db.scalar(select(func.count(EmailOTP.id)).where(
+    db.query(EmailOTP).filter(EmailOTP.expires_at < now - timedelta(days=1)).delete(synchronize_session=False)\n    recent = db.scalar(select(func.count(EmailOTP.id)).where(
         EmailOTP.email == email, EmailOTP.purpose == purpose,
         EmailOTP.created_at >= now - timedelta(hours=1)
     )) or 0
@@ -85,7 +85,7 @@ def _issue(db: Session, email: str, purpose: str, request: Request):
         raise HTTPException(status_code=429, detail="Too many verification requests. Try again later.")
     code = f"{secrets.randbelow(1_000_000):06d}"
     row = EmailOTP(email=email, purpose=purpose, otp_digest=_digest(email,purpose,code),
-        expires_at=now+timedelta(minutes=OTP_TTL_MINUTES), request_fingerprint=_fingerprint(request))
+        expires_at=now+timedelta(minutes=OTP_TTL_MINUTES), request_fingerprint=fingerprint)
     db.add(row); db.commit()
     try: _send_otp(email,code,purpose)
     except Exception:
