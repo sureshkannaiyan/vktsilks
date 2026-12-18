@@ -146,8 +146,14 @@ async function showCheckout(){
 }
 function bind(){
  let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load();});
- $$('.signin-tool').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();login();}));
- $$('.cart-tool').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();showCart();}));
+ // Capture account/cart triggers before legacy inline onclick handlers. This keeps every
+ // entry point on the live storefront connected to the authenticated workflows.
+ document.addEventListener('click',e=>{
+  const account=e.target.closest('.signin-tool, [onclick*="showModal(\\'account\\')"], [onclick*="showModal(\\"account\\")"]');
+  if(account){e.preventDefault();e.stopImmediatePropagation();login();return;}
+  const cart=e.target.closest('.cart-tool, [onclick*="showModal(\\'cart\\')"], [onclick*="showModal(\\"cart\\")"]');
+  if(cart){e.preventDefault();e.stopImmediatePropagation();showCart();}
+ },true);
  $$('#shop .product').forEach(p=>p.remove());
  loadCategories().finally(load);
 }
