@@ -10,6 +10,30 @@ from .api.tryon import _normalise_image, _private_path, _run_openai_fallback, _r
 from .config import settings
 from .db import SessionLocal
 from .models import Product, TryOnJob
+from .services.ai_credits import AICreditsLow, provider_credits_low
+
+
+def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, product_name: str) -> tuple[bytes, str]:
+    """Try Pruna first, then GPT; surface wallet exhaustion only if no provider can finish."""
+    try:
+        if settings.tryon_provider.lower() != "pruna":
+            raise RuntimeError("Unsupported primary Virtual Try-On provider.")
+        return asyncio.run(_run_pruna(person, garment, garment_name)), "primary"
+    except Exception as primary_error:
+        primary_low = provider_credits_low(primary_error)
+        if not settings.tryon_fallback_enabled:
+            if primary_low:
+                raise AICreditsLow(["Pruna AI"]) from primary_error
+            raise
+        try:
+            return asyncio.run(_run_openai_fallback(person, garment, product_name)), "fallback"
+        except Exception as fallback_error:
+            low_providers = ["Pruna AI"] if primary_low else []
+            if provider_credits_low(fallback_error):
+                low_providers.append("GPT")
+            if low_providers:
+                raise AICreditsLow(low_providers) from fallback_error
+            raise
 
 
 def process_tryon_job(job_id: int) -> dict[str, object]:
@@ -57,16 +81,7 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
             raise RuntimeError("The selected product image is unavailable.")
         garment = product_path.read_bytes()
 
-        try:
-            if settings.tryon_provider.lower() != "pruna":
-                raise RuntimeError("Unsupported primary Virtual Try-On provider.")
-            result = asyncio.run(_run_pruna(person, garment, product_path.name))
-            provider_used = "primary"
-        except Exception as primary_error:
-            if not settings.tryon_fallback_enabled:
-                raise
-            result = asyncio.run(_run_openai_fallback(person, garment, product.name))
-            provider_used = "fallback"
+        result, provider_used = _run_tryon_with_fallback(person, garment, product_path.name, product.name)
 
         result = _normalise_image(
             result, max(settings.max_upload_mb * 4, 20) * 1024 * 1024
