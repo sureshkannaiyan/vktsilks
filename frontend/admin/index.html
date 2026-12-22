@@ -733,27 +733,50 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     if(!response.ok) throw new Error(data?.detail || ("Request failed: "+response.status));
     return data;
   }
+  async function activateAdminWorkspace(accessToken, authenticatedUser) {
+    token=accessToken;
+    user=authenticatedUser;
+    if(!user || !["super_admin","admin","staff"].includes(user.role)) {
+      token="";
+      throw new Error("This account does not have administration access.");
+    }
+    $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
+    const initials=user.full_name.split(/\\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
+    $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
+    $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
+    document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="cms"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+    document.querySelector('[data-tab="reviews"]').classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
+    document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
+    document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
+    await loadDashboard();
+    Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadEmailRecipients(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
+    if(user.role==="super_admin") {
+      $("usersTab").classList.remove("hidden");
+      await Promise.all([loadSettings(),loadSections(),loadUsers(),loadCMSSections()]);
+    } else $("usersTab").classList.add("hidden");
+  }
   $("loginBtn").onclick = async () => {
     $("loginMessage").textContent="Signing in…";
     try {
       const data = await request("/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});
-      token=data.access_token; user=data.user;
-      $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
-      const initials=user.full_name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
-      $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
-      $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
-      document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="cms"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
-      document.querySelector('[data-tab="reviews"]').classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
-      document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
-      document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
-      await loadDashboard();
-      Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadEmailRecipients(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
-      if(user.role==="super_admin") {
-        $("usersTab").classList.remove("hidden");
-        await Promise.all([loadSettings(),loadSections(),loadUsers(),loadCMSSections()]);
-      } else $("usersTab").classList.add("hidden");
+      await activateAdminWorkspace(data.access_token,data.user);
     } catch(e){message("loginMessage",e.message);}
   };
+  const handoffToken=sessionStorage.getItem("vkt_admin_handoff_token");
+  if(handoffToken) {
+    sessionStorage.removeItem("vkt_admin_handoff_token");
+    $("loginMessage").textContent="Opening your administration dashboard…";
+    (async()=>{
+      try {
+        token=handoffToken;
+        const authenticatedUser=await request("/auth/me");
+        await activateAdminWorkspace(handoffToken,authenticatedUser);
+      } catch(e) {
+        token="";
+        message("loginMessage","Secure sign-in handoff failed. Please sign in again. "+e.message);
+      }
+    })();
+  }
   $("profileTrigger").onclick=()=>{const open=$("profileMenu").classList.toggle("hidden")===false;$("profileTrigger").setAttribute("aria-expanded",String(open));};
   const closeProfile=()=>{$("profileMenu").classList.add("hidden");$("profileTrigger").setAttribute("aria-expanded","false");};
   document.addEventListener("click",e=>{if(!$("profileMenu").contains(e.target)&&!$("profileTrigger").contains(e.target)){closeProfile();}});
