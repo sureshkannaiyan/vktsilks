@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     msg91_sms_template_id: str = ""
     msg91_sms_url: str = "https://control.msg91.com/api/v5/flow"
     msg91_timeout_seconds: int = 15
+    msg91_whatsapp_enabled: bool = False
+    msg91_whatsapp_integrated_number: str = ""
+    msg91_whatsapp_url: str = "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk"
+    msg91_sms_campaign_template_id: str = ""
     razorpay_enabled: bool = False
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
