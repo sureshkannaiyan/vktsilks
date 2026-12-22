@@ -244,7 +244,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 .product-image-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:10px;margin:12px 0}.product-image-card{min-width:0;border:1px solid #eadcc8;border-radius:12px;padding:8px;background:#fffaf2;display:grid;gap:7px}.product-image-card img{width:100%;height:112px;object-fit:cover;border-radius:8px}.product-image-card span{font-size:12px;color:#79515d}.product-image-actions{display:flex;gap:6px;align-items:center}.product-image-actions button,.image-action{font-size:11px;padding:7px 8px;min-width:0;flex:1;text-align:center;border-radius:7px}.image-action{background:#f5ead6;color:#74143a;font-weight:650;cursor:pointer}.product-image-actions .danger{background:#a73545;color:#fff}.checkline{display:flex;align-items:center;gap:9px}.checkline input{width:auto}
 
 .variant-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px}.variant-heading h3{margin:0;font-size:16px}.variant-heading p{margin:4px 0}.variant-list{display:grid;gap:10px;margin-top:10px}.variant-row{display:grid;grid-template-columns:1fr 1.3fr 1fr .7fr .9fr auto;gap:8px;align-items:end;padding:12px;border:1px solid #eadcc8;border-radius:12px;background:#fffaf3}.variant-row label{margin:0;font-size:11px}.variant-row input{margin-top:5px;min-width:0;padding:9px}.variant-remove{padding:9px 10px;white-space:nowrap}@media(max-width:850px){.variant-row{grid-template-columns:repeat(2,minmax(0,1fr))}.variant-remove{grid-column:1/-1}}@media(max-width:420px){.variant-row{grid-template-columns:1fr}}
-</style>
+    .dashboard-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}.dashboard-panel-heading h2{margin:0}.dashboard-refresh-icon{width:40px;height:40px;flex:0 0 40px;padding:0;display:grid;place-items:center;border:1px solid #ead9bd;border-radius:12px;background:#f5ead6;color:#861044;cursor:pointer;transition:background .18s ease,transform .18s ease}.dashboard-refresh-icon:hover{background:#eedbb9;transform:rotate(25deg)}.dashboard-refresh-icon:focus-visible{outline:3px solid #c58a35;outline-offset:2px}.dashboard-refresh-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  </style>
 </head>
 <body>
   <main class="shell">
@@ -288,7 +289,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       </nav>
 
       <section id="dashboard" class="section active">
-        <div class="panel"><h2>Business overview</h2><button id="refreshDashboard" class="secondary">Refresh</button><div id="dashboardSummary" class="grid" style="margin-top:16px"></div></div>
+        <div class="panel"><div class="dashboard-panel-heading"><h2>Business overview</h2><button id="refreshDashboard" class="dashboard-refresh-icon" type="button" title="Refresh dashboard" aria-label="Refresh dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg></button></div><div id="dashboardSummary" class="grid" style="margin-top:16px"></div></div>
       </section>
       <section id="campaigns" class="section">
         <div class="grid">
