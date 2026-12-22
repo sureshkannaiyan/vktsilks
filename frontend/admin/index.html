@@ -133,7 +133,10 @@
             <label>Notes</label><textarea id="customerNotes"></textarea>
             <button id="addCustomerBtn" style="margin-top:14px">Add customer</button><p id="customerMessage" class="muted"></p>
           </div>
-          <div class="panel"><h2>Customer directory</h2><div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div><div id="customerList" class="list"></div><h3>Customer 360 profile</h3><pre id="customer360" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select a customer to view their CRM activity.</pre></div>
+          <div class="panel"><h2>Customer directory</h2>
+            <div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div>
+            <div class="row"><select id="customerLifecycle"><option value="">All lifecycle stages</option><option value="new">New</option><option value="active">Active</option><option value="repeat">Repeat</option><option value="inactive">Inactive</option></select><select id="customerSourceFilter"><option value="">All sources</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select><select id="customerConsentFilter"><option value="">All consent states</option><option value="true">Marketing consent</option><option value="false">No marketing consent</option></select></div>
+            <div id="customerList" class="list"></div><h3>Customer 360 profile</h3><div id="customer360" class="hint">Select a customer to view their CRM activity.</div></div>
         </div>
       </section>
 
@@ -452,10 +455,33 @@
     catch(e){message("customerMessage",e.message);}
   };
   async function loadCustomers(q=""){
-    const rows=await request("/admin/crm/customers?limit=100"+(q?"&q="+encodeURIComponent(q):""));$("customerList").innerHTML="";
-    rows.forEach(c=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=c.full_name;const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.source].filter(Boolean).join(" · ");info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const tag=document.createElement("span");tag.className="status";tag.textContent=c.lifecycle_status;const view=document.createElement("button");view.className="secondary";view.textContent="View 360";view.onclick=async()=>{try{const profile=await request("/admin/crm/customers/"+c.id);$("customer360").textContent=JSON.stringify(profile,null,2);}catch(e){message("customerMessage",e.message)}};actions.append(tag,view);el.append(info,actions);$("customerList").append(el);});
+    const params=new URLSearchParams({limit:"100"});if(q)params.set("q",q);
+    if($("customerLifecycle").value)params.set("lifecycle_status",$("customerLifecycle").value);
+    if($("customerSourceFilter").value)params.set("source",$("customerSourceFilter").value);
+    if($("customerConsentFilter").value!=="")params.set("consent",$("customerConsentFilter").value);
+    const rows=await request("/admin/crm/customers?"+params.toString());$("customerList").innerHTML="";
+    rows.forEach(c=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div"),strong=document.createElement("strong");strong.textContent=c.full_name;
+      const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.source,"Orders: "+c.order_count,"Lifetime: ₹"+Number(c.lifetime_value).toLocaleString("en-IN",{minimumFractionDigits:2}),c.last_order_at?"Last order: "+new Date(c.last_order_at).toLocaleDateString():"No orders"].filter(Boolean).join(" · ");info.append(strong,sub);
+      const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const tag=document.createElement("span");tag.className="status";tag.textContent=c.lifecycle_status;
+      const view=document.createElement("button");view.className="secondary";view.textContent="View 360";view.onclick=()=>loadCustomer360(c.id);actions.append(tag,view);el.append(info,actions);$("customerList").append(el);});
+    if(!rows.length)$("customerList").textContent="No customers match these filters.";
+  }
+  async function loadCustomer360(id){
+    try{const p=await request("/admin/crm/customers/"+id),c=p.customer,s=p.summary||{},root=$("customer360");root.innerHTML="";
+      const heading=document.createElement("h3");heading.textContent=c.full_name;
+      const summary=document.createElement("p");summary.textContent="Orders: "+(s.total_orders||0)+" · Lifetime value: ₹"+Number(s.lifetime_value||0).toLocaleString("en-IN",{minimumFractionDigits:2})+" · "+(s.repeat_customer?"Repeat customer":"Single / no purchase");
+      const contact=document.createElement("p");contact.textContent=[c.phone,c.email,c.source,"Lifecycle: "+c.lifecycle_status].filter(Boolean).join(" · ");
+      const consent=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.checked=!!c.communication_consent;check.onchange=async()=>{try{await request("/admin/crm/customers/"+id+"/consent",{method:"PATCH",body:JSON.stringify({communication_consent:check.checked})});message("customerMessage","Communication consent updated.",true);}catch(e){check.checked=!check.checked;message("customerMessage",e.message);}};consent.append(check,document.createTextNode(" Customer has consented to marketing communication"));
+      const type=document.createElement("select");["note","call","visit","enquiry","email","whatsapp","try_on"].forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v.replace("_"," ");type.append(o)});
+      const note=document.createElement("input");note.placeholder="Interaction details";const add=document.createElement("button");add.className="secondary";add.textContent="Add to timeline";add.onclick=async()=>{try{await request("/admin/crm/customers/"+id+"/activities",{method:"POST",body:JSON.stringify({activity_type:type.value,details:{note:note.value}})});await loadCustomer360(id);}catch(e){message("customerMessage",e.message)}};
+      const timeline=document.createElement("div");timeline.className="list";
+      const entries=[...(p.activities||[]).map(x=>({date:x.occurred_at,label:x.activity_type,detail:JSON.stringify(x.details||{})})),...(p.orders||[]).map(x=>({date:x.created_at,label:"Order "+x.order_number,detail:x.status+" · ₹"+x.grand_total})),...(p.follow_ups||[]).map(x=>({date:x.due_at,label:"Follow-up",detail:x.status+" · "+x.notes})),...(p.leads||[]).map(x=>({date:x.created_at,label:"Lead: "+x.title,detail:x.stage+" · "+x.channel}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
+      entries.forEach(x=>{const item=document.createElement("div");item.className="item";const t=document.createElement("div"),b=document.createElement("strong"),d=document.createElement("div");b.textContent=x.label;d.className="muted";d.textContent=new Date(x.date).toLocaleString()+" · "+x.detail;t.append(b,d);item.append(t);timeline.append(item)});if(!entries.length)timeline.textContent="No activity recorded yet.";
+      root.append(heading,summary,contact,consent,type,note,add,document.createElement("hr"),timeline);
+    }catch(e){message("customerMessage",e.message)}
   }
   $("searchCustomers").onclick=()=>loadCustomers($("customerSearch").value).catch(e=>message("customerMessage",e.message));
+  ["customerLifecycle","customerSourceFilter","customerConsentFilter"].forEach(id=>$(id).onchange=()=>loadCustomers($("customerSearch").value).catch(e=>message("customerMessage",e.message)));
   $("createLeadBtn").onclick=async()=>{
     try{const data=await request("/admin/crm/leads",{method:"POST",body:JSON.stringify({customer_id:$("leadCustomerId").value?Number($("leadCustomerId").value):null,title:$("leadTitle").value,enquiry_channel:$("leadChannel").value,assigned_to:$("leadAssignee").value?Number($("leadAssignee").value):null,expected_value:$("leadValue").value?Number($("leadValue").value):null})});message("leadMessage","Lead created #"+data.id,true);await loadLeads();}
     catch(e){message("leadMessage",e.message);}
