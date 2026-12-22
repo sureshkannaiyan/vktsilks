@@ -11,7 +11,7 @@
 .top span{white-space:nowrap}.top b{color:#f3c66c}
 .head{background:#fffaf0;position:sticky;top:0;z-index:20;border-bottom:1px solid var(--line)}
 .headmain{width:var(--page);margin:auto;min-height:102px;display:grid;grid-template-columns:260px minmax(220px,1fr) auto;align-items:center;gap:18px}
-.logo{width:270px;height:92px;object-fit:contain;object-position:left center}
+.logo{width:270px;height:92px;object-fit:contain;object-position:left center}.logo{max-width:100%}@media(max-width:700px){.logo{width:155px;height:64px;object-position:left center}}
 .search{display:flex;border:1px solid #d7c4a7;border-radius:30px;background:white;overflow:hidden;height:48px;box-shadow:0 2px 8px #bca77a22}
 .search input{border:0;outline:0;padding:0 18px;flex:1;min-width:0;background:transparent;font-size:14px}
 .search button{border:0;background:var(--wine);color:white;padding:0 28px;font-weight:bold}
@@ -615,7 +615,7 @@ footer{background:linear-gradient(115deg,#2e1023,#541a36)!important;color:#f8ead
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
 <header class="head">
 <div class="headmain">
-<a aria-label="VKT Silks &amp; Sarees home" class="brandmark" href="#"><img alt="VKT Silks &amp; Sarees" class="logo" src="/assets/images/vkt-image-02.webp"/></a>
+<a aria-label="VKT Silks &amp; Sarees home" class="brandmark" href="#"><img alt="VKT Silks &amp; Sarees" class="logo" src="/assets/images/vkt-brand-logo.webp"/></a>
 <form class="search" onsubmit="event.preventDefault();searchSite()" role="search">
 <span aria-hidden="true" class="search-icon">⌕</span>
 <input aria-label="Search products" id="q" placeholder="Search sarees, shirts, towels, brands and more…" type="search"/>
