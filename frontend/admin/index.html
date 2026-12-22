@@ -666,7 +666,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       const caption=document.createElement("span");caption.textContent=index===0?"Primary image":"Image "+(index+1);
       const actions=document.createElement("div");actions.className="product-image-actions";
       const replace=document.createElement("label");replace.className="image-action";replace.textContent="Replace";const picker=document.createElement("input");picker.type="file";picker.accept="image/jpeg,image/png,image/webp";picker.hidden=true;picker.onchange=async()=>{const file=picker.files[0];if(!file)return;try{const form=new FormData();form.append("file",file);const response=await fetch(api()+"/admin/media/products",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const result=await response.json();if(!response.ok)throw new Error(result.detail||"Upload failed");const next=productImagePaths();next[index]=result.path;$("productImages").value=next.join("\n");renderProductImages();message("productUploadMessage","Image replaced.",true);}catch(e){message("productUploadMessage",e.message);}};
-      replace.append(picker);replace.onclick=()=>picker.click();
+      replace.append(picker);
       const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="Remove";remove.onclick=()=>{const next=productImagePaths();next.splice(index,1);$("productImages").value=next.join("\n");renderProductImages();};
       actions.append(replace,remove);card.append(img,caption,actions);gallery.append(card);
     });
