@@ -1,14 +1,74 @@
 from email import policy
 from email.parser import BytesParser
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
-from ..models_platform import OutboundEmail, User
+from ..models_platform import OutboundEmail, User, Customer
 from ..security import require_roles
-from ..services.email import decrypt_message, retry_sent_archive, retry_delivery
+from ..services.email import decrypt_message, retry_sent_archive, retry_delivery, send_email
 
 router = APIRouter(prefix="/admin/emails", tags=["outbound-email"])
+
+class CustomerEmailSend(BaseModel):
+    customer_id: int | None = None
+    lifecycle_status: str | None = None
+    source: str | None = None
+    subject: str = Field(min_length=2, max_length=998)
+    message: str = Field(min_length=1, max_length=12000)
+
+
+@router.get("/recipients")
+def list_email_recipients(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    rows = db.scalars(select(Customer).where(Customer.communication_consent.is_(True), Customer.email.is_not(None)).order_by(Customer.full_name).limit(500)).all()
+    result = []
+    for customer in rows:
+        linked = db.get(User, customer.user_id) if customer.user_id else None
+        if linked and linked.role != "customer":
+            continue
+        staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
+        if not staff:
+            result.append({"id": customer.id, "name": customer.full_name, "email": customer.email})
+    return result
+
+
+@router.post("/send")
+def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
+    stmt = select(Customer).where(Customer.communication_consent.is_(True), Customer.email.is_not(None))
+    if payload.customer_id:
+        stmt = stmt.where(Customer.id == payload.customer_id)
+    else:
+        if payload.lifecycle_status:
+            stmt = stmt.where(Customer.lifecycle_status == payload.lifecycle_status)
+        if payload.source:
+            stmt = stmt.where(Customer.source == payload.source)
+    recipients = db.scalars(stmt.order_by(Customer.id).limit(251)).all()
+    safe = []
+    for customer in recipients:
+        linked = db.get(User, customer.user_id) if customer.user_id else None
+        if linked and linked.role != "customer":
+            continue
+        staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
+        if not staff:
+            safe.append(customer)
+    if payload.customer_id and not safe:
+        raise HTTPException(status_code=400, detail="Customer not found, has no email address, or has not consented to marketing emails.")
+    if not payload.customer_id and not (payload.lifecycle_status or payload.source):
+        raise HTTPException(status_code=422, detail="Choose a customer or at least one customer filter.")
+    if len(safe) > 250:
+        raise HTTPException(status_code=422, detail="Please narrow the audience to 250 customers or fewer.")
+    sent = failed = 0
+    for customer in safe:
+        try:
+            send_email(db, recipient=customer.email, subject=payload.subject.strip(), text_body=payload.message, category="marketing", related_customer_id=customer.id, created_by=actor.id)
+            sent += 1
+        except Exception:
+            failed += 1
+    return {"matched": len(safe), "sent": sent, "failed": failed}
+
+
+
 
 @router.get("")
 def list_outbound_emails(

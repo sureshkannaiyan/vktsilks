@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session, selectinload
 from redis import Redis
 from rq import Queue
@@ -232,6 +232,7 @@ def list_crm_customers(
     source: str | None = None,
     consent: bool | None = None,
     limit: int = 50,
+    offset: int = 0,
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
@@ -240,7 +241,10 @@ def list_crm_customers(
         func.count(Order.id).label("order_count"),
         func.coalesce(func.sum(Order.grand_total), 0).label("lifetime_value"),
         func.max(Order.created_at).label("last_order_at"),
-    ).outerjoin(Order, (Order.customer_id == Customer.id) & (Order.status != "cancelled"))
+    ).outerjoin(Order, (Order.customer_id == Customer.id) & (Order.status != "cancelled")).outerjoin(User, Customer.user_id == User.id)
+    stmt = stmt.where(or_(Customer.user_id.is_(None), User.role == "customer"))
+    staff_email_match = select(User.id).where(func.lower(User.email) == func.lower(Customer.email), User.role.in_(["super_admin", "admin", "staff"])).exists()
+    stmt = stmt.where(~staff_email_match)
     if q:
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(Customer.full_name.ilike(pattern) | Customer.email.ilike(pattern) | Customer.phone.ilike(pattern))
@@ -250,7 +254,7 @@ def list_crm_customers(
         stmt = stmt.where(Customer.source == source)
     if consent is not None:
         stmt = stmt.where(Customer.communication_consent.is_(consent))
-    stmt = stmt.group_by(Customer.id).order_by(Customer.created_at.desc()).limit(min(max(limit, 1), 200))
+    stmt = stmt.group_by(Customer.id).order_by(Customer.created_at.desc()).offset(max(offset, 0)).limit(min(max(limit, 1), 200))
     rows = db.execute(stmt).all()
     return [{
         "id": c.id, "full_name": c.full_name, "email": c.email, "phone": c.phone,
