@@ -324,7 +324,7 @@ async function showCheckout(){
   const addresses=await api('/account/addresses'),box=$('#cart .modal');if(!box)return;
   const options=addresses.map(x=>'<option value="'+x.id+'" '+(x.is_default?'selected':'')+'>'+esc(x.full_name)+' — '+esc(x.address_line1)+', '+esc(x.city)+' '+esc(x.postal_code)+'</option>').join('');
   const hasSaved=addresses.length>0;
-  box.innerHTML='<button class="x" onclick="hideModal(\\'cart\\')">×</button><h2>Delivery & Payment</h2><form id="vkt-checkout-form">'+
+  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & Payment</h2><form id="vkt-checkout-form">'+
    (hasSaved?'<section class="vkt-saved-address-choice"><h3>Choose delivery address</h3><label>Saved addresses<select id="vkt-checkout-address" name="address_id" required>'+options+'</select></label></section>':'<p class="vkt-checkout-hint">Add your delivery address to continue. You can save it to your account for next time.</p>')+
    '<button class="vkt-add-new-address" id="vkt-add-new-address" type="button">'+(hasSaved?'＋ Add another delivery address':'＋ Enter delivery address')+'</button>'+
    '<section id="vkt-new-address-wrap" '+(hasSaved?'hidden':'')+'>'+addressForm()+(hasSaved?'<button class="vkt-cancel-new-address" id="vkt-cancel-new-address" type="button">Use saved address instead</button>':'')+'</section>'+
@@ -339,7 +339,7 @@ async function showCheckout(){
    try{
     const order=await api(method==='cod'?'/checkout/cod':'/checkout/razorpay',{method:'POST',body:JSON.stringify(payload)});
     if(method==='cod'){
-     box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Cash on Delivery · '+money(order.grand_total)+'</p><button class="btn" onclick="hideModal(\\'cart\\')">Continue shopping</button>';
+     box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Cash on Delivery · '+money(order.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
      const n=$('#count');if(n)n.textContent='0';return;
     }
     box.innerHTML='<h2>Order created</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Total: '+money(order.grand_total)+'</p><p id="vkt-payment-help" role="status">Preparing secure payment…</p><button class="btn" id="vkt-pay-now">Pay Securely with Razorpay</button><button class="btn" id="vkt-cancel-pay" type="button">Close</button>';
