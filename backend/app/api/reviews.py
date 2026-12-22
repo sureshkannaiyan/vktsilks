@@ -1,0 +1,193 @@
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..models import Product
+from ..models_platform import AuditEvent, Customer, Order, OrderItem, ProductReview, Shipment, User
+from ..security import get_current_user, require_roles
+
+router = APIRouter(tags=["product-reviews"])
+
+
+class ProductReviewIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    title: str = Field(default="", max_length=140)
+    body: str = Field(min_length=10, max_length=3000)
+
+
+class ReviewModerationIn(BaseModel):
+    status: str = Field(pattern="^(approved|rejected)$")
+    admin_note: str = Field(default="", max_length=500)
+
+
+def _review_payload(review: ProductReview, customer: Customer) -> dict:
+    parts = (customer.full_name or "VKT Customer").strip().split()
+    display_name = parts[0] if parts else "VKT Customer"
+    if len(parts) > 1:
+        display_name += " " + parts[-1][0].upper() + "."
+    return {
+        "id": review.id, "rating": review.rating, "title": review.title,
+        "body": review.body, "customer_name": display_name,
+        "verified_purchase": True, "created_at": review.created_at,
+    }
+
+
+@router.get("/api/v1/products/{product_id}/reviews")
+def list_product_reviews(
+    product_id: int,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=10, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    product = db.get(Product, product_id)
+    if product is None or not product.is_active:
+        raise HTTPException(status_code=404, detail="Product not found")
+    summary = db.execute(select(
+        func.count(ProductReview.id), func.avg(ProductReview.rating)
+    ).where(ProductReview.product_id == product_id, ProductReview.status == "approved")).one()
+    rows = db.execute(
+        select(ProductReview, Customer)
+        .join(Customer, Customer.id == ProductReview.customer_id)
+        .where(ProductReview.product_id == product_id, ProductReview.status == "approved")
+        .order_by(ProductReview.created_at.desc(), ProductReview.id.desc())
+        .offset(skip).limit(limit)
+    ).all()
+    return {
+        "average_rating": round(float(summary[1] or 0), 2),
+        "review_count": int(summary[0] or 0),
+        "items": [_review_payload(review, customer) for review, customer in rows],
+        "skip": skip, "limit": limit,
+    }
+
+
+@router.post("/api/v1/products/{product_id}/reviews", status_code=201)
+def create_product_review(
+    product_id: int,
+    payload: ProductReviewIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Customer profile not found")
+    product = db.get(Product, product_id)
+    if product is None or not product.is_active:
+        raise HTTPException(status_code=404, detail="Product not found")
+    existing = db.scalar(select(ProductReview).where(
+        ProductReview.customer_id == customer.id, ProductReview.product_id == product_id
+    ))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="You have already reviewed this product.")
+    delivered_order = db.scalar(
+        select(Order)
+        .join(OrderItem, OrderItem.order_id == Order.id)
+        .outerjoin(Shipment, Shipment.order_id == Order.id)
+        .where(
+            Order.customer_id == customer.id,
+            OrderItem.product_id == product_id,
+            or_(Order.status == "delivered", Shipment.status == "delivered"),
+        )
+        .order_by(Order.created_at.desc())
+    )
+    if delivered_order is None:
+        raise HTTPException(status_code=403, detail="You can review this product after your order has been delivered.")
+    review = ProductReview(
+        product_id=product_id, customer_id=customer.id, order_id=delivered_order.id,
+        rating=payload.rating, title=payload.title.strip(), body=payload.body.strip(),
+        status="pending",
+    )
+    db.add(review)
+    db.add(AuditEvent(
+        actor_user_id=user.id, action="product.review_submitted",
+        entity_type="product_review", details={"product_id": product_id, "order_id": delivered_order.id},
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A review for this product already exists.")
+    db.refresh(review)
+    return {"id": review.id, "status": review.status, "message": "Thank you. Your review is awaiting approval."}
+
+
+@router.put("/api/v1/products/{product_id}/reviews/{review_id}")
+def update_product_review(
+    product_id: int,
+    review_id: int,
+    payload: ProductReviewIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Customer profile not found")
+    review = db.scalar(select(ProductReview).where(
+        ProductReview.id == review_id, ProductReview.product_id == product_id,
+        ProductReview.customer_id == customer.id,
+    ))
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    review.rating = payload.rating
+    review.title = payload.title.strip()
+    review.body = payload.body.strip()
+    review.status = "pending"
+    review.admin_note = ""
+    review.moderated_by = None
+    review.moderated_at = None
+    review.updated_at = datetime.utcnow()
+    db.add(AuditEvent(actor_user_id=user.id, action="product.review_updated",
+        entity_type="product_review", entity_id=str(review.id), details={"product_id": product_id}))
+    db.commit()
+    return {"id": review.id, "status": review.status, "message": "Your updated review is awaiting approval."}
+
+
+@router.get("/api/v1/admin/reviews")
+def admin_list_product_reviews(
+    status: str = Query(default="pending", pattern="^(pending|approved|rejected|all)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    stmt = select(ProductReview, Product, Customer, Order).join(
+        Product, Product.id == ProductReview.product_id
+    ).join(Customer, Customer.id == ProductReview.customer_id).join(
+        Order, Order.id == ProductReview.order_id
+    )
+    if status != "all":
+        stmt = stmt.where(ProductReview.status == status)
+    rows = db.execute(stmt.order_by(ProductReview.created_at.desc()).limit(limit)).all()
+    return [{
+        "id": review.id, "product_id": product.id, "product_name": product.name,
+        "customer_name": customer.full_name, "customer_email": customer.email,
+        "order_number": order.order_number, "rating": review.rating,
+        "title": review.title, "body": review.body, "status": review.status,
+        "admin_note": review.admin_note, "created_at": review.created_at,
+    } for review, product, customer, order in rows]
+
+
+@router.patch("/api/v1/admin/reviews/{review_id}")
+def moderate_product_review(
+    review_id: int,
+    payload: ReviewModerationIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    review = db.get(ProductReview, review_id)
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    previous = review.status
+    review.status = payload.status
+    review.admin_note = payload.admin_note.strip()
+    review.moderated_by = actor.id
+    review.moderated_at = datetime.utcnow()
+    db.add(AuditEvent(
+        actor_user_id=actor.id, action="product.review_moderated",
+        entity_type="product_review", entity_id=str(review.id),
+        details={"from": previous, "to": review.status, "product_id": review.product_id},
+    ))
+    db.commit()
+    return {"id": review.id, "status": review.status}

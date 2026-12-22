@@ -83,6 +83,30 @@ function showProductDetails(p){
  modal.querySelector('.vkt-add')?.addEventListener('click',e=>{const sel=$('#vkt-detail-variant');if(variants.length&&!sel?.value){note('Please select a size or variant.');sel?.focus();return;}add(p,sel?.value?Number(sel.value):null,e.currentTarget);});
  modal.querySelector('.vkt-wish')?.addEventListener('click',e=>wish(p,e.currentTarget));
  modal.querySelector('.vkt-tryon')?.addEventListener('click',()=>tryOn(p));
+ loadProductReviews(p,modal);
+}
+async function loadProductReviews(product,modal){
+ const host=document.createElement('section');host.className='vkt-product-reviews';host.id='vkt-product-reviews';
+ host.innerHTML='<div class="vkt-review-heading"><h3>Customer reviews</h3><p>Loading verified customer feedback…</p></div>';
+ modal.querySelector('.vkt-detail-copy')?.append(host);
+ try{
+  const data=await api('/products/'+product.id+'/reviews');
+  if(!modal.isConnected||modal.querySelector('#vkt-product-reviews')!==host)return;
+  const average=Number(data.average_rating||0),stars='★'.repeat(Math.round(average))+'☆'.repeat(5-Math.round(average));
+  const reviews=(data.items||[]).map(item=>'<article class="vkt-product-review"><div class="vkt-review-stars" aria-label="'+item.rating+' out of 5 stars">'+'★'.repeat(item.rating)+'☆'.repeat(5-item.rating)+'</div><strong>'+esc(item.title||'Verified customer review')+'</strong><p>'+esc(item.body)+'</p><small>'+esc(item.customer_name)+' · Verified purchase · '+esc(new Date(item.created_at).toLocaleDateString('en-IN'))+'</small></article>').join('');
+  host.innerHTML='<div class="vkt-review-heading"><div><h3>Customer reviews</h3><p><strong>'+average.toFixed(1)+'/5</strong> · '+stars+' · '+data.review_count+' review'+(data.review_count===1?'':'s')+'</p></div></div>'+(reviews||'<p class="vkt-review-empty">No approved reviews yet. Be the first verified customer to share your experience.</p>')+
+   '<form class="vkt-review-form" id="vkt-review-form"><h4>Write a review</h4><p>Only customers with a delivered order can submit a review. Reviews appear after approval.</p><label>Rating<select name="rating" required><option value="">Choose rating</option><option value="5">★★★★★ · Excellent</option><option value="4">★★★★☆ · Very good</option><option value="3">★★★☆☆ · Good</option><option value="2">★★☆☆☆ · Fair</option><option value="1">★☆☆☆☆ · Poor</option></select></label><label>Review title<input name="title" maxlength="140" placeholder="Summarise your experience"></label><label>Your review<textarea name="body" minlength="10" maxlength="3000" required rows="4" placeholder="Share details about the fabric, quality, fit and delivery…"></textarea></label><button type="submit" class="vkt-review-submit">Submit review</button><span class="vkt-review-message" role="status" aria-live="polite"></span></form>';
+  const form=host.querySelector('#vkt-review-form');
+  form.onsubmit=async event=>{
+   event.preventDefault();const button=form.querySelector('button[type="submit"]'),message=form.querySelector('.vkt-review-message');
+   button.disabled=true;message.textContent='Submitting…';
+   try{
+    const fd=new FormData(form),result=await api('/products/'+product.id+'/reviews',{method:'POST',body:JSON.stringify({rating:Number(fd.get('rating')),title:String(fd.get('title')||''),body:String(fd.get('body')||'')})});
+    message.textContent=result.message||'Your review has been submitted for approval.';form.reset();
+   }catch(error){message.textContent=error.message;}
+   finally{button.disabled=false;}
+  };
+ }catch(error){host.innerHTML='<div class="vkt-review-heading"><h3>Customer reviews</h3><p>Reviews are temporarily unavailable. Please try again later.</p></div>';}
 }
 async function load(reset=true){
  if(catalogueLoading)return;
@@ -436,6 +460,7 @@ let authLinkStyle=document.createElement('style');authLinkStyle.textContent='.vk
 let tryonStyle=document.createElement('style');
 tryonStyle.textContent='.vkt-tryon{display:block;width:100%;margin:8px 0 0;padding:9px 14px;border:1px solid #d5a33b;border-radius:20px;background:#fff7e9;color:#8e174b;cursor:pointer;font-weight:700}#vkt-tryon-viewer{display:none;position:fixed;inset:0;z-index:9999;background:#101827cc;align-items:center;justify-content:center;padding:16px}#vkt-tryon-viewer>div{background:#fffdf8;border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto;text-align:center}#vkt-tryon-viewer img{display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:12px auto}#vkt-tryon-viewer button{float:right;border:0;background:transparent;font-size:26px}#vkt-tryon-viewer a{display:inline-block;background:#8e174b;color:#fff;padding:10px 18px;border-radius:22px}';
 document.head.append(tryonStyle);
+let vktReviewStyle=document.createElement('style');vktReviewStyle.textContent="\n.vkt-product-reviews{margin-top:24px;padding-top:18px;border-top:1px solid #eadfce}.vkt-review-heading{display:flex;justify-content:space-between;gap:12px;align-items:center}.vkt-review-heading h3{margin:0;color:#702342}.vkt-review-heading p{margin:7px 0;color:#75675f}.vkt-review-stars{color:#b47a20;letter-spacing:2px}.vkt-product-review{padding:13px 0;border-bottom:1px solid #eee3d6}.vkt-product-review strong{display:block;margin-top:5px;color:#57213b}.vkt-product-review p{margin:7px 0;color:#554c46;line-height:1.6}.vkt-product-review small{color:#83766d}.vkt-review-empty{padding:12px;background:#fff8ef;border-radius:10px;color:#75675f}.vkt-review-form{margin-top:18px;padding:16px;border-radius:14px;background:#fff8ef;border:1px solid #eadfce}.vkt-review-form h4{margin:0 0 5px;color:#702342}.vkt-review-form>p{font-size:13px;color:#75675f}.vkt-review-form label{display:block;margin:10px 0;color:#59213c;font-weight:650}.vkt-review-form input,.vkt-review-form textarea,.vkt-review-form select{display:block;width:100%;box-sizing:border-box;padding:10px;border:1px solid #d9c8b5;border-radius:8px;background:#fff;margin-top:5px;font:inherit}.vkt-review-submit{border:0;border-radius:22px;background:#8e174b;color:#fff;padding:10px 18px;font-weight:700;cursor:pointer}.vkt-review-submit:disabled{opacity:.6}.vkt-review-message{display:block;margin-top:9px;color:#702342;font-size:13px}\n";document.head.append(vktReviewStyle);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();

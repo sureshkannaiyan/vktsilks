@@ -52,6 +52,10 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/admin/homepage/sections/{section_key}",
         "/api/v1/storefront/homepage",
         "/api/v1/products",
+        "/api/v1/products/{product_id}/reviews",
+        "/api/v1/products/{product_id}/reviews/{review_id}",
+        "/api/v1/admin/reviews",
+        "/api/v1/admin/reviews/{review_id}",
     }
     assert expected.issubset(paths)
 
@@ -70,3 +74,11 @@ def test_inventory_reservation_model_has_expiry_and_terminal_states():
     assert "status" in columns
     assert "released_at" in columns
     assert "committed_at" in columns
+
+
+def test_product_review_model_has_moderation_and_verified_purchase_fields():
+    from app.models_platform import ProductReview
+    columns = ProductReview.__table__.columns
+    assert {"product_id", "customer_id", "order_id", "rating", "body", "status", "moderated_by", "moderated_at"}.issubset(set(columns.keys()))
+    constraints = [c for c in ProductReview.__table__.constraints if c.__class__.__name__ == "UniqueConstraint"]
+    assert any(set(c.columns.keys()) == {"customer_id", "product_id"} for c in constraints)
