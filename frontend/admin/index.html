@@ -84,6 +84,7 @@
     .nav button[data-tab="products"]:before{content:"▤"}
     .nav button[data-tab="inventory"]:before{content:"▦"}
     .nav button[data-tab="orders"]:before{content:"▣"}
+    .nav button[data-tab="reviews"]:before{content:"★"}
     .nav button[data-tab="shipping"]:before{content:"↗"}
     .nav button[data-tab="reports"]:before{content:"▥"}
     .nav button[data-tab="emails"]:before{content:"✉"}
@@ -319,6 +320,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="products">Products</button>
         <button data-tab="inventory">Inventory</button>
         <button data-tab="orders">Orders</button>
+        <button data-tab="reviews">Product Reviews</button>
         <button data-tab="shipping">Delivery & Shipping</button>
         <button data-tab="reports">Reports & Analytics</button>
         <button data-tab="emails">Email Centre</button>
@@ -439,6 +441,15 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <div class="panel"><h2>Order management</h2><div class="row"><select id="orderStatusFilter"><option value="">All statuses</option><option>placed</option><option>confirmed</option><option>processing</option><option>shipped</option><option>delivered</option><option>cancelled</option></select><button id="refreshOrders" class="secondary">Refresh orders</button></div><div id="orderList" class="list"></div><pre id="orderDetails" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select an order to view details.</pre></div>
       </section>
 
+
+      <section id="reviews" class="section">
+        <div class="panel">
+          <div class="row" style="align-items:center;justify-content:space-between"><h2>Product Reviews & Ratings</h2><div class="row"><select id="reviewStatusFilter"><option value="pending">Pending approval</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All reviews</option></select><button id="refreshReviews" class="secondary" type="button">Refresh</button></div></div>
+          <p class="muted">Only reviews linked to delivered customer orders are accepted. Approve a review before it appears on the public product page.</p>
+          <div id="reviewList" class="list"></div>
+          <p id="reviewMessage" class="muted" aria-live="polite"></p>
+        </div>
+      </section>
 
       <section id="shipping" class="section">
         <div class="grid">
@@ -689,6 +700,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
       $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="cms"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+      document.querySelector('[data-tab="reviews"]').classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
       document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
       document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
       await loadDashboard();
@@ -710,7 +722,33 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
+    if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
   });
+  async function loadReviews(){
+    const status=$("reviewStatusFilter").value;
+    const rows=await request("/admin/reviews?status="+encodeURIComponent(status)+"&limit=200");
+    const list=$("reviewList");list.innerHTML="";
+    if(!rows.length){list.textContent="No reviews in this view.";return;}
+    rows.forEach(row=>{
+      const card=document.createElement("article");card.className="item";
+      const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div"),body=document.createElement("p"),noteInput=document.createElement("input");
+      title.textContent="★".repeat(row.rating)+"☆".repeat(5-row.rating)+" · "+(row.title||"Product review");
+      meta.className="muted";meta.textContent=[row.product_name,row.customer_name,row.customer_email,row.order_number,row.status,new Date(row.created_at).toLocaleString()].filter(Boolean).join(" · ");
+      body.textContent=row.body;body.style.whiteSpace="pre-wrap";body.style.margin="8px 0";
+      noteInput.maxLength=500;noteInput.placeholder="Internal moderation note (optional)";noteInput.setAttribute("aria-label","Internal moderation note");
+      info.append(title,meta,body,noteInput);card.append(info);
+      const actions=document.createElement("div");actions.className="row";
+      for(const [state,label] of [["approved","Approve"],["rejected","Reject"]]){
+        if(row.status===state)continue;
+        const button=document.createElement("button");button.className=state==="approved"?"":"secondary";button.type="button";button.textContent=label;
+        button.onclick=async()=>{try{button.disabled=true;await request("/admin/reviews/"+row.id,{method:"PATCH",body:JSON.stringify({status:state,admin_note:noteInput.value})});message("reviewMessage","Review "+state+".",true);await loadReviews();}catch(e){message("reviewMessage",e.message);button.disabled=false;}};
+        actions.append(button);
+      }
+      card.append(actions);list.append(card);
+    });
+  }
+  $("refreshReviews").onclick=()=>loadReviews().catch(e=>message("reviewMessage",e.message));
+  $("reviewStatusFilter").onchange=()=>loadReviews().catch(e=>message("reviewMessage",e.message));
   async function loadEmails(){
     const category=$("emailCategory").value,status=$("emailStatus").value;
     const params=new URLSearchParams({limit:"100"});if(category)params.set("category",category);if(status)params.set("status",status);

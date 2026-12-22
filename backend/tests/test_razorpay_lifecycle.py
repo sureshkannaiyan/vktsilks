@@ -15,7 +15,7 @@ from app.db import Base, get_db
 from app.main import app
 from app.models import Product, ProductVariant
 from app.models_platform import (
-    Cart, CartItem, Customer, InventoryReservation, Order, Payment, User,
+    Cart, CartItem, Customer, InventoryReservation, Order, OrderItem, Payment, Shipment, User,
 )
 from app.security import create_access_token
 from app.api import payments as payments_api
@@ -457,3 +457,81 @@ def test_refund_webhook_updates_partial_refund_state(
     assert response.json()["refund_status"] == "processed"
     with ctx["Session"]() as db:
         assert db.get(Order, order_id).payment_status == "partially_refunded"
+
+
+
+def _create_delivered_review_purchase(ctx):
+    with ctx["Session"]() as db:
+        order = Order(
+            order_number="VKT-REVIEW-TEST-001", customer_id=ctx["customer_id"],
+            shipping_address_snapshot={"city": "Tiruchirappalli"},
+            status="delivered", payment_method="cod", payment_status="paid",
+            subtotal=Decimal("200.00"), discount_total=Decimal("0.00"),
+            shipping_fee=Decimal("0.00"), grand_total=Decimal("200.00"),
+        )
+        db.add(order)
+        db.flush()
+        db.add(OrderItem(
+            order_id=order.id, product_id=ctx["product_id"],
+            product_name_snapshot="Lifecycle Test Saree", sku_snapshot="LIFE-001",
+            quantity=1, unit_price=Decimal("200.00"), line_total=Decimal("200.00"),
+        ))
+        db.add(Shipment(order_id=order.id, status="delivered"))
+        db.commit()
+        return order.id
+
+
+def test_product_reviews_require_delivered_purchase_and_admin_approval(lifecycle):
+    ctx = lifecycle
+    headers = _headers(ctx)
+    url = f"/api/v1/products/{ctx['product_id']}/reviews"
+    payload = {"rating": 5, "title": "Beautiful silk saree", "body": "Excellent fabric and finishing. Very happy with this purchase."}
+
+    blocked = ctx["client"].post(url, headers=headers, json=payload)
+    assert blocked.status_code == 403
+    assert "after your order has been delivered" in blocked.json()["detail"]
+
+    _create_delivered_review_purchase(ctx)
+    submitted = ctx["client"].post(url, headers=headers, json=payload)
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["status"] == "pending"
+
+    duplicate = ctx["client"].post(url, headers=headers, json=payload)
+    assert duplicate.status_code == 409
+
+    public_before = ctx["client"].get(url)
+    assert public_before.status_code == 200
+    assert public_before.json()["review_count"] == 0
+    assert public_before.json()["items"] == []
+
+    admin_headers = {"Authorization": f"Bearer {ctx['admin_token']}"}
+    pending = ctx["client"].get("/api/v1/admin/reviews?status=pending", headers=admin_headers)
+    assert pending.status_code == 200
+    assert len(pending.json()) == 1
+    review_id = pending.json()[0]["id"]
+
+    approved = ctx["client"].patch(
+        f"/api/v1/admin/reviews/{review_id}", headers=admin_headers,
+        json={"status": "approved", "admin_note": "Verified order and content."},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+
+    public_after = ctx["client"].get(url)
+    assert public_after.status_code == 200
+    assert public_after.json()["review_count"] == 1
+    assert public_after.json()["average_rating"] == 5
+    assert public_after.json()["items"][0]["verified_purchase"] is True
+    assert public_after.json()["items"][0]["customer_name"] == "Lifecycle T."
+
+
+def test_product_review_moderation_is_admin_only(lifecycle):
+    ctx = lifecycle
+    _create_delivered_review_purchase(ctx)
+    url = f"/api/v1/products/{ctx['product_id']}/reviews"
+    created = ctx["client"].post(url, headers=_headers(ctx), json={
+        "rating": 4, "title": "Good quality", "body": "The material and design are lovely."
+    })
+    assert created.status_code == 201
+    denied = ctx["client"].get("/api/v1/admin/reviews?status=pending", headers=_headers(ctx))
+    assert denied.status_code == 403
