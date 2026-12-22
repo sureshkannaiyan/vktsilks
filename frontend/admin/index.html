@@ -225,6 +225,21 @@ body.sidebar-collapsed #appPanel>.section{padding-left:104px}
  #appPanel .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 
+
+/* Sidebar cleanup and dependable segment interaction */
+.nav:before{content:none!important;display:none!important}
+.sidebar-head{margin-top:0;padding-top:10px}
+.sidebar-toggle svg{display:block;width:17px;height:17px}
+body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+.sidebar-toggle{font-size:0;cursor:pointer;transition:background .18s ease,transform .18s ease}
+.sidebar-toggle:hover{background:#ffffff30}
+.nav button[data-tab="segments"]{margin-top:2px}
+.segment-view-btn{min-width:132px;position:relative;z-index:1;pointer-events:auto}
+.segment-view-btn:disabled{opacity:.65;cursor:wait}
+#segmentMessage{min-height:18px;margin:10px 0 0}
+#segmentMembers{scroll-margin-top:100px}
+@media(max-width:760px){.sidebar-head{width:100%;flex:0 0 auto}.sidebar-toggle{margin-left:auto}}
+
 </style>
 </head>
 <body>
@@ -252,7 +267,7 @@ body.sidebar-collapsed #appPanel>.section{padding-left:104px}
         </div>
       </header>
       <nav class="nav" id="adminSidebar">
-        <div class="sidebar-head"><span class="sidebar-brand">VKT <small>• SINCE 1987</small></span><button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Collapse navigation" title="Collapse navigation">‹</button></div>
+        <div class="sidebar-head"><span class="sidebar-brand">VKT <small>• SINCE 1987</small></span><button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Collapse navigation" title="Collapse navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         <button class="active" data-tab="dashboard">Dashboard</button>
         <button data-tab="campaigns">Campaigns</button>
         <button data-tab="products">Products</button>
@@ -260,7 +275,8 @@ body.sidebar-collapsed #appPanel>.section{padding-left:104px}
         <button data-tab="orders">Orders</button>
         <button data-tab="reports">Reports & Analytics</button>
         <button data-tab="emails">Email Centre</button>
-        <button data-tab="customers">CRM Customers</button>\n        <button data-tab="segments">Customer Segments</button>
+        <button data-tab="customers">CRM Customers</button>
+        <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="branding">Website Branding</button>
         <button data-tab="homepage">Homepage Content</button>
@@ -776,23 +792,29 @@ body.sidebar-collapsed #appPanel>.section{padding-left:104px}
         const title=document.createElement("h3");title.textContent=s.name;
         const desc=document.createElement("p");desc.className="muted";desc.textContent=s.description;
         const count=document.createElement("strong");count.textContent=s.customer_count+" customers";
-        const btn=document.createElement("button");btn.className="secondary";btn.textContent="View customers";btn.onclick=()=>loadSegmentMembers(s.key,s.name);
+        const btn=document.createElement("button");btn.type="button";btn.className="secondary segment-view-btn";btn.textContent="View customers";btn.addEventListener("click",()=>loadSegmentMembers(s.key,s.name,btn));
         card.append(title,desc,count,document.createElement("br"),btn);$("segmentCards").append(card);
       });
     }catch(e){message("segmentMessage",e.message);}
   }
-  async function loadSegmentMembers(key,name){
+  async function loadSegmentMembers(key,name,button){
+    const previous=button?.textContent;if(button){button.disabled=true;button.textContent="Loading…";}
     try{
+      message("segmentMessage","Loading "+name+"…");
       const data=await request("/admin/crm/segments/members?segment="+encodeURIComponent(key)+"&limit=100");
       $("segmentMemberTitle").textContent=name+" · "+data.total+" matching customers"+(data.truncated?" · first 10,000 records scanned":"");
       $("segmentMembers").innerHTML="";
+      if(!data.items.length){const empty=document.createElement("div");empty.className="hint";empty.textContent="No customers currently match this segment."; $("segmentMembers").append(empty);}
       data.items.forEach(c=>{
         const el=document.createElement("div");el.className="item";
         const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=c.full_name;
         const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.order_count+" orders","₹"+Number(c.lifetime_order_value).toLocaleString("en-IN")].filter(Boolean).join(" · ");
         info.append(strong,sub);el.append(info);$("segmentMembers").append(el);
       });
-    }catch(e){message("segmentMessage",e.message);}
+      message("segmentMessage","Showing "+data.items.length+" of "+data.total+" customers.",true);
+      $("segmentMemberTitle").scrollIntoView({behavior:"smooth",block:"nearest"});
+    }catch(e){message("segmentMessage","Could not load customers: "+e.message);}
+    finally{if(button){button.disabled=false;button.textContent=previous||"View customers";}}
   }
   $("refreshSegments").onclick=loadSegments;
   $("createSegmentBtn").onclick=async()=>{
