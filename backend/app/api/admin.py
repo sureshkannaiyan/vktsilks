@@ -802,6 +802,11 @@ class ProductStatusIn(BaseModel):
     is_active: bool
 
 
+class ProductBulkStatusIn(BaseModel):
+    product_ids: list[int] = Field(min_length=1, max_length=100)
+    is_active: bool
+
+
 def _validate_product_payload(payload: ProductManageIn):
     if payload.sale_price is not None and payload.sale_price > payload.price:
         raise HTTPException(status_code=422, detail="Sale price cannot exceed the regular price.")
@@ -846,6 +851,82 @@ def _replace_product_children(db: Session, product: Product, payload: ProductMan
     db.flush()
     for image in payload.images:
         product.images.append(ProductImage(**image.model_dump()))
+def _admin_product_payload(p: Product):
+    return {
+        "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
+        "category": p.category, "description": p.description,
+        "price": p.price, "sale_price": p.sale_price, "cost_price": p.cost_price,
+        "stock_quantity": p.stock_quantity, "is_active": p.is_active, "is_new_arrival": p.is_new_arrival,
+        "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
+        "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
+        "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
+    }
+
+
+@router.get("/products/catalogue")
+def admin_product_catalogue(
+    q: str | None = None,
+    category: str | None = None,
+    is_active: bool | None = None,
+    stock_status: str | None = None,
+    low_stock_threshold: int = 5,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
+    sort: str = "newest",
+    skip: int = 0,
+    limit: int = 30,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if stock_status not in {None, "out_of_stock", "low_stock", "available"}:
+        raise HTTPException(status_code=422, detail="Invalid stock status filter.")
+    if (min_price is not None and min_price < 0) or (max_price is not None and max_price < 0):
+        raise HTTPException(status_code=422, detail="Price filters cannot be negative.")
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(status_code=422, detail="Minimum price cannot exceed maximum price.")
+    threshold = min(max(low_stock_threshold, 0), 1000000)
+    conditions = []
+    if category:
+        conditions.append(Product.category == category)
+    if is_active is not None:
+        conditions.append(Product.is_active.is_(is_active))
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        conditions.append(or_(Product.name.ilike(pattern), Product.sku.ilike(pattern), Product.description.ilike(pattern)))
+    if stock_status == "out_of_stock":
+        conditions.append(Product.stock_quantity <= 0)
+    elif stock_status == "low_stock":
+        conditions.extend([Product.stock_quantity > 0, Product.stock_quantity <= threshold])
+    elif stock_status == "available":
+        conditions.append(Product.stock_quantity > threshold)
+    if min_price is not None:
+        conditions.append(func.coalesce(Product.sale_price, Product.price) >= min_price)
+    if max_price is not None:
+        conditions.append(func.coalesce(Product.sale_price, Product.price) <= max_price)
+    orderings = {
+        "newest": Product.created_at.desc(),
+        "name_asc": Product.name.asc(),
+        "name_desc": Product.name.desc(),
+        "price_asc": func.coalesce(Product.sale_price, Product.price).asc(),
+        "price_desc": func.coalesce(Product.sale_price, Product.price).desc(),
+        "stock_asc": Product.stock_quantity.asc(),
+        "stock_desc": Product.stock_quantity.desc(),
+    }
+    if sort not in orderings:
+        raise HTTPException(status_code=422, detail="Invalid product sort order.")
+    total = db.scalar(select(func.count(Product.id)).where(*conditions)) or 0
+    stmt = select(Product).options(
+        selectinload(Product.images), selectinload(Product.variants)
+    ).where(*conditions).order_by(orderings[sort], Product.id.desc())
+    products = db.scalars(stmt.offset(max(skip, 0)).limit(min(max(limit, 1), 100))).all()
+    categories = db.scalars(select(Product.category).distinct().order_by(Product.category.asc())).all()
+    return {
+        "items": [_admin_product_payload(p) for p in products],
+        "total": int(total), "skip": max(skip, 0), "limit": min(max(limit, 1), 100),
+        "categories": categories,
+    }
+
+
 @router.get("/products")
 def admin_list_products(
     q: str | None = None,
@@ -863,15 +944,7 @@ def admin_list_products(
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(Product.name.ilike(pattern) | Product.sku.ilike(pattern))
     products = db.scalars(stmt).all()
-    return [{
-        "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
-        "category": p.category, "description": p.description,
-        "price": p.price, "sale_price": p.sale_price, "cost_price": p.cost_price,
-        "stock_quantity": p.stock_quantity, "is_active": p.is_active, "is_new_arrival": p.is_new_arrival,
-        "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
-        "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
-        "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
-    } for p in products]
+    return [_admin_product_payload(p) for p in products]
 
 
 @router.post("/products", status_code=201)
@@ -934,6 +1007,27 @@ def set_product_status(
     _audit(db, actor, "product.status_changed", "product", str(product.id), {"is_active": product.is_active})
     db.commit()
     return {"id": product.id, "is_active": product.is_active}
+
+
+@router.patch("/products/bulk-status")
+def bulk_set_product_status(
+    payload: ProductBulkStatusIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    product_ids = list(dict.fromkeys(payload.product_ids))
+    products = db.scalars(select(Product).where(Product.id.in_(product_ids))).all()
+    if len(products) != len(product_ids):
+        raise HTTPException(status_code=404, detail="One or more selected products were not found.")
+    for product in products:
+        previous = product.is_active
+        product.is_active = payload.is_active
+        if previous != product.is_active:
+            _audit(db, actor, "product.status_changed", "product", str(product.id), {
+                "from": previous, "to": product.is_active, "bulk": True,
+            })
+    db.commit()
+    return {"updated": len(products), "is_active": payload.is_active}
 
 
 @router.post("/media/products", status_code=201)
