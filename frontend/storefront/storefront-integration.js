@@ -196,10 +196,10 @@ function updateStorefrontAccountButton(user){
 async function restoreStorefrontSession(){
  if(!token){updateStorefrontAccountButton(null);return;}
  try{
-  const response=await fetch(API+'/account/profile',{headers:{Authorization:'Bearer '+token}});
+  const response=await fetch(API+'/auth/me',{headers:{Authorization:'Bearer '+token}});
   if(response.status===401||response.status===403){token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);return;}
   if(!response.ok)return;
-  const profile=await response.json();updateStorefrontAccountButton(profile);
+  const user=await response.json();updateStorefrontAccountButton(user);
  }catch(_){/* Keep the stored session during temporary network failures. */}
 }
 function login(){
@@ -226,6 +226,10 @@ function login(){
    try{
     if(mode==='login'){
      const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
+     if(d.user?.role!=='customer'){
+      box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Please use the secure staff portal.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a>';
+      return;
+     }
      token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await showCustomerDashboard(d.user);return;
     }
     if(mode==='register'){
@@ -304,6 +308,30 @@ async function showCustomerDashboard(user){
  }catch(e){
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Welcome back</h2><p>Signed in, but account details could not be loaded.</p><p>'+esc(e.message||'Please try again.')+'</p><button class="btn" id="vkt-account-retry">Retry</button><button class="btn" onclick="hideModal(\'account\')">Continue Shopping</button>';
   $('#vkt-account-retry').onclick=()=>showCustomerDashboard(user);
+ }
+}
+async function openAccount(){
+ if(!token){login();return;}
+ try{
+  const user=await api('/auth/me');
+  if(user.role==='customer'){await showCustomerDashboard(user);return;}
+  const box=$('#account .modal');if(!box)return;
+  showModal('account');
+  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Use the dedicated portal for administration.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-storefront-signout">Sign out</button>';
+  box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);hideModal('account');});
+ }catch(_){
+  token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();
+ }
+}
+async function openWishlist(){
+ if(!token){login();return;}
+ try{
+  const user=await api('/auth/me');
+  if(user.role!=='customer'){await openAccount();return;}
+  await showCustomerDashboard(user);
+  $('#account [data-tab="wishlist"]')?.click();
+ }catch(_){
+  token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();
  }
 }
 function ensureLogin(){if(token)return true;login();return false;}
@@ -514,13 +542,15 @@ function bind(){
  // Capture account/cart actions before legacy inline handlers so all entry points
  // consistently open the live sign-in, OTP registration and cart workflows.
  document.addEventListener('click',e=>{
-  const trigger=e.target.closest('.signin-tool, .cart-tool, [onclick*="showModal"]');
+  const trigger=e.target.closest('.signin-tool, .wishlist-tool, .cart-tool, [onclick*="showModal"]');
   if(!trigger)return;
   const inline=trigger.getAttribute('onclick')||'';
   const isCart=trigger.classList.contains('cart-tool')||inline.includes("'cart'")||inline.includes('"cart"');
+  const isWishlist=trigger.classList.contains('wishlist-tool');
   const isAccount=trigger.classList.contains('signin-tool')||inline.includes("'account'")||inline.includes('"account"');
   if(isCart){e.preventDefault();e.stopImmediatePropagation();showCart();}
-  else if(isAccount){e.preventDefault();e.stopImmediatePropagation();if(token)showCustomerDashboard({});else login();}
+  else if(isWishlist){e.preventDefault();e.stopImmediatePropagation();openWishlist();}
+  else if(isAccount){e.preventDefault();e.stopImmediatePropagation();openAccount();}
  },true);
  $$('#shop .product').forEach(p=>p.remove());
  Promise.allSettled([loadCategories(),load(),renderPublishedCMSSections()]);
