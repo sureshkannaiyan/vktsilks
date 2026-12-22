@@ -4,15 +4,15 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from sqlalchemy import select, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from redis import Redis
 from rq import Queue
 from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
-from ..models import Product
+from ..models import Product, ProductVariant
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer, CustomerActivity,
-    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User,
+    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement,
 )
 from ..security import require_roles
 from ..services.email import send_order_email
@@ -642,6 +642,103 @@ def add_customer_activity(
 from ..models import ProductImage, ProductVariant
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
+
+
+class InventoryAdjustmentIn(BaseModel):
+    product_id: int = Field(gt=0)
+    variant_id: int | None = Field(default=None, gt=0)
+    adjustment_type: Literal["add", "remove", "set"]
+    quantity: int = Field(ge=0, le=1000000)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.get("/inventory/summary")
+def inventory_summary(
+    low_stock_threshold: int = 5,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    products = db.scalars(select(Product).options(selectinload(Product.variants)).order_by(Product.name)).all()
+    rows = []
+    for product in products:
+        if product.variants:
+            for variant in product.variants:
+                rows.append({"product_id": product.id, "product_name": product.name, "sku": variant.sku or product.sku,
+                    "variant_id": variant.id, "variant": f"{variant.variant_type}: {variant.variant_value}",
+                    "stock_quantity": variant.stock_quantity, "is_low_stock": variant.stock_quantity <= max(0, low_stock_threshold)})
+        else:
+            rows.append({"product_id": product.id, "product_name": product.name, "sku": product.sku,
+                "variant_id": None, "variant": "", "stock_quantity": product.stock_quantity,
+                "is_low_stock": product.stock_quantity <= max(0, low_stock_threshold)})
+    return {"items": rows, "total_skus": len(rows),
+        "low_stock_count": sum(1 for row in rows if row["is_low_stock"]),
+        "out_of_stock_count": sum(1 for row in rows if row["stock_quantity"] == 0),
+        "low_stock_threshold": max(0, low_stock_threshold)}
+
+
+@router.get("/inventory/movements")
+def inventory_movements(
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    rows = db.execute(select(InventoryMovement, Product.name, Product.sku)
+        .join(Product, Product.id == InventoryMovement.product_id)
+        .order_by(InventoryMovement.created_at.desc())
+        .limit(min(max(limit, 1), 200))).all()
+    return [{"id": movement.id, "product_id": movement.product_id, "product_name": name,
+        "sku": movement.sku, "variant_id": movement.variant_id, "movement_type": movement.movement_type,
+        "quantity_delta": movement.quantity_delta, "stock_before": movement.stock_before,
+        "stock_after": movement.stock_after, "reason": movement.reason,
+        "actor_user_id": movement.actor_user_id, "created_at": movement.created_at}
+        for movement, name, sku in rows]
+
+
+@router.post("/inventory/adjustments", status_code=201)
+def adjust_inventory(
+    payload: InventoryAdjustmentIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    product = db.scalar(select(Product).where(Product.id == payload.product_id).with_for_update())
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if payload.variant_id is not None:
+        stock_item = db.scalar(select(ProductVariant).where(
+            ProductVariant.id == payload.variant_id, ProductVariant.product_id == product.id
+        ).with_for_update())
+        if stock_item is None:
+            raise HTTPException(status_code=404, detail="Variant not found for this product")
+    else:
+        stock_item = product
+    before = int(stock_item.stock_quantity or 0)
+    if payload.adjustment_type == "set":
+        after = payload.quantity
+    elif payload.adjustment_type == "add":
+        if payload.quantity < 1:
+            raise HTTPException(status_code=422, detail="Quantity must be greater than zero")
+        after = before + payload.quantity
+    else:
+        if payload.quantity < 1:
+            raise HTTPException(status_code=422, detail="Quantity must be greater than zero")
+        after = before - payload.quantity
+    if after < 0:
+        raise HTTPException(status_code=409, detail="Insufficient stock for this adjustment")
+    delta = after - before
+    if delta == 0:
+        raise HTTPException(status_code=422, detail="Adjustment does not change the stock quantity")
+    stock_item.stock_quantity = after
+    movement = InventoryMovement(product_id=product.id, variant_id=payload.variant_id,
+        actor_user_id=actor.id, movement_type=payload.adjustment_type, quantity_delta=delta,
+        stock_before=before, stock_after=after, reason=payload.reason.strip())
+    db.add(movement)
+    _audit(db, actor, "inventory.adjusted", "product", str(product.id), {
+        "variant_id": payload.variant_id, "before": before, "after": after,
+        "delta": delta, "reason": payload.reason.strip()})
+    db.commit()
+    db.refresh(movement)
+    return {"id": movement.id, "product_id": product.id, "variant_id": payload.variant_id,
+        "stock_before": before, "stock_after": after, "quantity_delta": delta}
 
 
 class ProductImageIn(BaseModel):
