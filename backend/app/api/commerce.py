@@ -10,7 +10,7 @@ from ..config import settings
 from ..models import Product, ProductVariant
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
-    Order, OrderItem, Payment, User, WishlistItem, InventoryReservation,
+    Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent,
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
@@ -86,6 +86,34 @@ def _address_dict(address: CustomerAddress) -> dict:
         "country": address.country, "is_default": address.is_default,
     }
 
+
+
+
+class AccountProfileIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=180)
+    phone: str = Field(default="", max_length=30)
+
+
+@router.get("/api/v1/account/profile")
+def get_account_profile(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    return {"id": user.id, "full_name": customer.full_name or user.full_name,
+            "email": user.email, "phone": customer.phone or ""}
+
+
+@router.put("/api/v1/account/profile")
+def update_account_profile(payload: AccountProfileIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    name = payload.full_name.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=422, detail="Enter your full name.")
+    user.full_name = name
+    customer.full_name = name
+    customer.phone = payload.phone.strip()
+    db.add(CustomerActivity(customer_id=customer.id, activity_type="profile_updated",
+                            details={"fields": ["full_name", "phone"]}))
+    db.commit()
+    return {"id": user.id, "full_name": name, "email": user.email, "phone": customer.phone or ""}
 
 @router.get("/api/v1/account/addresses")
 def list_addresses(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -454,12 +482,27 @@ def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User 
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    shipment = db.scalar(select(Shipment).where(Shipment.order_id == order.id))
+    shipment_events = []
+    if shipment is not None:
+        shipment_events = db.scalars(select(ShipmentEvent).where(
+            ShipmentEvent.shipment_id == shipment.id
+        ).order_by(ShipmentEvent.event_time.asc(), ShipmentEvent.id.asc())).all()
     return {
         "id": order.id, "order_number": order.order_number, "status": order.status,
         "payment_method": order.payment_method, "payment_status": order.payment_status,
         "shipping_address": order.shipping_address_snapshot, "subtotal": order.subtotal,
         "discount_total": order.discount_total, "shipping_fee": order.shipping_fee,
         "grand_total": order.grand_total, "created_at": order.created_at,
+        "shipment": ({
+            "courier_name": shipment.courier_name, "awb_number": shipment.awb_number,
+            "tracking_url": shipment.tracking_url, "status": shipment.status,
+            "shipped_at": shipment.shipped_at, "delivered_at": shipment.delivered_at,
+            "events": [{
+                "status": event.status, "description": event.description,
+                "location": event.location, "event_time": event.event_time,
+            } for event in shipment_events],
+        } if shipment else None),
         "items": [{
             "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
             "variant": item.variant_snapshot, "quantity": item.quantity,
