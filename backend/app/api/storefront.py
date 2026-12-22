@@ -19,11 +19,14 @@ def public_site_settings(db: Session = Depends(get_db)):
 
 @router.get("/homepage")
 def public_homepage(db: Session = Depends(get_db)):
-    sections = db.scalars(
-        select(HomepageSection)
-        .where(HomepageSection.is_visible.is_(True), HomepageSection.is_published.is_(True))
-        .order_by(HomepageSection.sort_order.asc(), HomepageSection.id.asc())
-    ).all()
+    active_setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
+    active_design_key = active_setting.value if active_setting else None
+    stmt = select(HomepageSection).where(
+        HomepageSection.is_visible.is_(True), HomepageSection.is_published.is_(True)
+    )
+    if active_design_key:
+        stmt = stmt.where((HomepageSection.section_type != "custom_html") | (HomepageSection.section_key == active_design_key))
+    sections = db.scalars(stmt.order_by(HomepageSection.sort_order.asc(), HomepageSection.id.asc())).all()
     return [{
         "section_key": section.section_key,
         "title": section.title,

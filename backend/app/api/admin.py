@@ -550,6 +550,113 @@ from ..config import settings
 
 
 
+
+
+class CMSDesignSaveIn(BaseModel):
+    title: str = Field(min_length=1, max_length=220)
+    html: str = Field(default="", max_length=30000)
+    css: str = Field(default="", max_length=30000)
+    javascript: str = Field(default="", max_length=20000)
+    sort_order: int = Field(default=10, ge=0, le=10000)
+    is_visible: bool = True
+    publish: bool = False
+
+
+@router.get("/cms/designs")
+def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+    active = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
+    active_key = active.value if active else None
+    rows = db.scalars(select(HomepageSection).where(
+        HomepageSection.section_type == "custom_html"
+    ).order_by(HomepageSection.updated_at.desc(), HomepageSection.id.desc())).all()
+    return [{
+        "section_key": row.section_key, "title": row.title,
+        "section_data": row.section_data, "sort_order": row.sort_order,
+        "is_visible": row.is_visible, "is_published": row.is_published,
+        "is_active": row.section_key == active_key, "updated_at": row.updated_at,
+    } for row in rows]
+
+
+@router.post("/cms/designs", status_code=201)
+def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+    if not (payload.html.strip() or payload.css.strip() or payload.javascript.strip()):
+        raise HTTPException(status_code=422, detail="Add HTML, CSS or JavaScript before saving a design.")
+    key = "cms_design_" + uuid.uuid4().hex[:16]
+    section = HomepageSection(
+        section_key=key, title=payload.title.strip(), section_type="custom_html",
+        section_data={"html": payload.html, "css": payload.css, "javascript": payload.javascript,
+                      "editor_version": 2, "created_as_version": True},
+        sort_order=payload.sort_order, is_visible=payload.is_visible,
+        is_published=payload.publish, updated_by=actor.id,
+    )
+    db.add(section)
+    _audit(db, actor, "cms.design_version_saved", "cms_design", key,
+           {"title": section.title, "published": section.is_published})
+    db.commit()
+    return {"section_key": key, "title": section.title, "is_published": section.is_published, "is_active": False}
+
+
+@router.post("/cms/designs/{section_key}/activate")
+def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+    section = db.scalar(select(HomepageSection).where(
+        HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"
+    ))
+    if section is None:
+        raise HTTPException(status_code=404, detail="CMS design version not found.")
+    if not section.is_published or not section.is_visible:
+        raise HTTPException(status_code=409, detail="Publish and make this design visible before activating it.")
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
+    if setting is None:
+        setting = SiteSetting(key="cms_active_design_key", value=section_key, updated_by=actor.id)
+        db.add(setting)
+    else:
+        setting.value = section_key
+        setting.updated_by = actor.id
+    _audit(db, actor, "cms.design_activated", "cms_design", section_key, {"title": section.title})
+    db.commit()
+    return {"section_key": section_key, "is_active": True}
+
+
+@router.post("/cms/upload-image", status_code=201)
+async def cms_upload_image(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    """Upload a user-provided CMS image, validate its real image format and normalize it to WebP."""
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    await file.close()
+    if not raw or len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"Image must be smaller than {settings.max_upload_mb} MB.")
+    try:
+        with Image.open(io.BytesIO(raw)) as probe:
+            if probe.format not in {"JPEG", "PNG", "WEBP"}:
+                raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported.")
+            if probe.width * probe.height > 30_000_000:
+                raise HTTPException(status_code=413, detail="Image dimensions are too large.")
+            probe.verify()
+        with Image.open(io.BytesIO(raw)) as source:
+            image = ImageOps.exif_transpose(source)
+            has_alpha = image.mode in {"RGBA", "LA"} or "transparency" in image.info
+            image = image.convert("RGBA" if has_alpha else "RGB")
+            image.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+            filename = f"cms-upload-{uuid.uuid4().hex}.webp"
+            root = Path(settings.public_media_root).resolve()
+            root.mkdir(parents=True, exist_ok=True)
+            destination = root / filename
+            image.save(destination, "WEBP", quality=88, method=6)
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid supported image.")
+    _audit(db, actor, "cms.image_uploaded", "media", filename,
+           {"format": "WEBP", "size_bytes": destination.stat().st_size})
+    db.commit()
+    return {"path": f"/media/{filename}", "filename": filename, "content_type": "image/webp",
+            "width": image.width, "height": image.height, "size_bytes": destination.stat().st_size}
+
+
 class CMSDesignChatMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=4000)

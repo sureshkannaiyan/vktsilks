@@ -561,7 +561,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <textarea id="cmsHtml" class="cms-code" spellcheck="false" placeholder="<section class='vkt-hero'>...</section>"></textarea>
             <textarea id="cmsCss" class="cms-code hidden" spellcheck="false" placeholder="/* Responsive VKT styles */"></textarea>
             <textarea id="cmsJavascript" class="cms-code hidden" spellcheck="false" placeholder="// Optional page interactions"></textarea>
-            <div class="row cms-actions"><button type="button" class="secondary" id="cmsPreviewBtn">Refresh live preview</button><button type="button" class="secondary" id="cmsSaveDraftBtn">Save draft</button><button type="button" id="cmsPublishBtn">Publish to website</button></div>
+            <div class="row cms-actions"><button type="button" class="secondary" id="cmsPreviewBtn">Refresh live preview</button><button type="button" class="secondary" id="cmsSaveDraftBtn">Save as new draft version</button><button type="button" id="cmsPublishBtn">Publish and activate new version</button></div><p class="hint">Every save creates a separate immutable design version. The original homepage HTML and earlier versions are preserved.</p>
             <p id="cmsSaveMessage" class="muted" role="status"></p>
           </div>
           <div class="panel wide">
@@ -577,13 +577,13 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <p class="muted">Generate original VKT website banners and campaign visuals. Images are saved to the public media library as WebP.</p>
             <label for="cmsImagePrompt">Image description</label><textarea id="cmsImagePrompt" rows="3" maxlength="3000" placeholder="A premium maroon Kanchipuram silk saree displayed elegantly, wide luxury ecommerce banner."></textarea>
             <div class="row"><select id="cmsImageSize" aria-label="Image orientation"><option value="1536x1024">Landscape banner</option><option value="1024x1536">Portrait</option><option value="1024x1024">Square</option></select><button type="button" id="cmsGenerateImage">Generate image</button></div>
-            <div id="cmsGeneratedImage" class="cms-generated-image"></div><p id="cmsImageMessage" class="muted" role="status"></p>
+            <div id="cmsGeneratedImage" class="cms-generated-image"></div><hr><h3>Upload your own image</h3><p class="muted">Upload JPEG, PNG or WebP. Images are validated and optimized to WebP before being added to your design.</p><div class="row"><input id="cmsUploadImageFile" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="secondary" id="cmsUploadImageBtn">Upload image</button></div><div id="cmsUploadedImage" class="cms-generated-image"></div><p id="cmsUploadImageMessage" class="muted" role="status"></p><p id="cmsImageMessage" class="muted" role="status"></p>
           </div>
           <div class="panel wide">
             <div class="row"><h2>Responsive preview</h2><select id="cmsPreviewWidth" aria-label="Preview device"><option value="100%">Desktop</option><option value="768px">Tablet</option><option value="390px">Mobile</option></select></div>
             <div class="cms-preview-frame"><iframe id="cmsPreviewFrame" title="CMS page preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div>
           </div>
-          <div class="panel wide"><h2>Saved CMS sections</h2><button type="button" class="secondary" id="cmsRefreshSections">Refresh sections</button><div id="cmsSectionList" class="list"></div></div>
+          <div class="panel wide"><h2>Saved design versions</h2><p class="muted">Preview, edit, and activate a previously saved design. Only the active published design is shown in place of CMS custom sections; the original homepage remains the fallback.</p><button type="button" class="secondary" id="cmsRefreshSections">Refresh designs</button><div id="cmsSectionList" class="list"></div></div>
         </div>
       </section>
 
@@ -1308,32 +1308,40 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   $("cmsPreviewBtn").onclick=cmsBuildPreview;
   $("cmsPreviewWidth").onchange=()=>{$("cmsPreviewFrame").style.width=$("cmsPreviewWidth").value;};
   async function cmsSave(publish){
-    const key=$("cmsSectionKey").value.trim();
-    if(!/^[a-zA-Z0-9_-]{2,100}$/.test(key))throw Error("Use a section key with 2–100 letters, numbers, hyphens or underscores.");
-    const payload={section_key:key,title:$("cmsSectionTitle").value.trim(),section_type:"custom_html",
-      section_data:{html:cmsCode("html"),css:cmsCode("css"),javascript:cmsCode("javascript"),editor_version:1},
-      image_path:cmsLastImagePath||null,sort_order:Number($("cmsSortOrder").value||0),
-      is_visible:$("cmsVisible").value==="true",is_published:!!publish};
-    await request("/admin/homepage/sections/"+encodeURIComponent(key),{method:"PUT",body:JSON.stringify(payload)});
-    message("cmsSaveMessage",publish?"CMS section published to the storefront.":"CMS section saved as draft.",true);
+    const title=$("cmsSectionTitle").value.trim()||"VKT design";
+    const payload={title,html:cmsCode("html"),css:cmsCode("css"),javascript:cmsCode("javascript"),
+      sort_order:Number($("cmsSortOrder").value||10),is_visible:$("cmsVisible").value==="true",publish:!!publish};
+    const saved=await request("/admin/cms/designs",{method:"POST",body:JSON.stringify(payload)});
+    $("cmsSectionKey").value=saved.section_key;
+    if(publish){
+      await request("/admin/cms/designs/"+encodeURIComponent(saved.section_key)+"/activate",{method:"POST"});
+      message("cmsSaveMessage","New design version published and activated. Previous versions and original homepage remain intact.",true);
+    }else{
+      message("cmsSaveMessage","New draft version saved without changing the live design.",true);
+    }
     await loadCMSSections();
   }
   $("cmsSaveDraftBtn").onclick=async()=>{try{await cmsSave(false);}catch(e){message("cmsSaveMessage",e.message);}};
   $("cmsPublishBtn").onclick=async()=>{if(!confirm("Publish this custom HTML section to the VKT storefront?"))return;try{await cmsSave(true);}catch(e){message("cmsSaveMessage",e.message);}};
   async function loadCMSSections(){
     try{
-      const rows=await request("/admin/homepage/sections");const root=$("cmsSectionList");root.innerHTML="";
-      rows.filter(s=>s.section_type==="custom_html").forEach(s=>{
-        const item=document.createElement("div");item.className="item";
-        const copy=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
-        title.textContent=s.title||s.section_key;meta.className="muted";meta.textContent=s.section_key+" · "+(s.is_published?"published":"draft")+" · "+(s.is_visible?"visible":"hidden");
-        copy.append(title,meta);const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Edit";
-        edit.onclick=()=>{const d=s.section_data||{};$("cmsSectionKey").value=s.section_key;$("cmsSectionTitle").value=s.title||"";
+      const rows=await request("/admin/cms/designs");const root=$("cmsSectionList");root.innerHTML="";
+      rows.forEach(item=>{
+        const row=document.createElement("div");row.className="item";
+        const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
+        title.textContent=item.title||item.section_key;meta.className="muted";
+        meta.textContent=item.section_key+" · "+(item.is_active?"LIVE · ":"")+(item.is_published?"published":"draft")+" · "+(item.is_visible?"visible":"hidden");
+        info.append(title,meta);
+        const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Load / edit";
+        edit.onclick=()=>{const d=item.section_data||{};$("cmsSectionKey").value=item.section_key;$("cmsSectionTitle").value=item.title||"";
           $("cmsHtml").value=d.html||"";$("cmsCss").value=d.css||"";$("cmsJavascript").value=d.javascript||"";
-          $("cmsSortOrder").value=s.sort_order??0;$("cmsVisible").value=String(s.is_visible);cmsLastImagePath=s.image_path||"";cmsBuildPreview();window.scrollTo({top:0,behavior:"smooth"});};
-        item.append(copy,edit);root.append(item);
+          $("cmsSortOrder").value=item.sort_order??10;$("cmsVisible").value=String(item.is_visible);cmsBuildPreview();window.scrollTo({top:0,behavior:"smooth"});};
+        const activate=document.createElement("button");activate.type="button";activate.className="secondary";activate.textContent=item.is_active?"Currently active":"Activate";
+        activate.disabled=!!item.is_active||!item.is_published||!item.is_visible;
+        activate.onclick=async()=>{try{await request("/admin/cms/designs/"+encodeURIComponent(item.section_key)+"/activate",{method:"POST"});message("cmsSaveMessage","Website design switched successfully. Original homepage is still preserved.",true);await loadCMSSections();}catch(e){message("cmsSaveMessage",e.message);}};
+        row.append(info,edit,activate);root.append(row);
       });
-      if(!root.children.length)root.innerHTML='<p class="muted">No custom HTML sections saved yet.</p>';
+      if(!root.children.length)root.innerHTML='<p class="muted">No CMS design versions saved yet.</p>';
     }catch(e){message("cmsSaveMessage",e.message);}
   }
   $("cmsRefreshSections").onclick=loadCMSSections;
@@ -1354,6 +1362,21 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     cmsLoadEditor("html");cmsBuildPreview();message("cmsAIMessage","Generated code applied to the editor. Save as draft or publish after review.",true);
   };
   $("cmsClearChat").onclick=()=>{cmsAIHistory=[];cmsAIResult=null;$("cmsApplyAI").disabled=true;$("cmsChatMessages").innerHTML='<p class="muted">New design conversation started.</p>';};
+  $("cmsUploadImageBtn").onclick=async()=>{
+    const file=$("cmsUploadImageFile").files[0];if(!file){message("cmsUploadImageMessage","Choose an image first.");return;}
+    const form=new FormData();form.append("file",file);const btn=$("cmsUploadImageBtn");btn.disabled=true;
+    try{
+      const response=await fetch(api()+"/admin/cms/upload-image",{method:"POST",headers:token?{Authorization:"Bearer "+token}:{},body:form});
+      const data=await response.json().catch(()=>({detail:"Unexpected server response"}));if(!response.ok)throw new Error(data?.detail||"Upload failed.");
+      cmsLastImagePath=data.path;$("cmsUploadedImage").innerHTML="";
+      const img=document.createElement("img");img.src=data.path;img.alt="Uploaded CMS image";
+      const link=document.createElement("a");link.href=data.path;link.target="_blank";link.rel="noopener";link.textContent="Open uploaded image";
+      const insert=document.createElement("button");insert.type="button";insert.className="secondary";insert.textContent="Insert image into HTML";
+      insert.onclick=()=>{$("cmsHtml").value+='<img src="'+data.path+'" alt="VKT collection" loading="lazy">';cmsLoadEditor("html");cmsBuildPreview();};
+      $("cmsUploadedImage").append(img,link,document.createTextNode(" "),insert);
+      $("cmsUploadImageFile").value="";message("cmsUploadImageMessage","Image uploaded and optimized. You can insert it into the HTML or reference "+data.path,true);
+    }catch(e){message("cmsUploadImageMessage",e.message);}finally{btn.disabled=false;}
+  };
   $("cmsGenerateImage").onclick=async()=>{
     const prompt=$("cmsImagePrompt").value.trim();if(prompt.length<8){message("cmsImageMessage","Describe the image you want (at least 8 characters).");return;}
     const btn=$("cmsGenerateImage");btn.disabled=true;message("cmsImageMessage","Generating your VKT image…");
