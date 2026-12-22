@@ -15,7 +15,7 @@ from ..models_platform import (
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement,
 )
 from ..security import require_roles
-from ..services.email import send_order_email
+from ..services.email import send_order_email, send_order_status_email
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
@@ -1042,6 +1042,11 @@ def admin_update_order_status(
     order.status = payload.status
     _audit(db, actor, "order.status_changed", "order", str(order.id), {"from": previous, "to": order.status})
     db.commit()
+    try:
+        send_order_status_email(db, order.id, previous_status=previous, new_status=order.status, created_by=actor.id)
+    except Exception:
+        # Email delivery is best-effort and must never undo an order status update.
+        pass
     return {"id": order.id, "order_number": order.order_number, "status": order.status}
 
 
@@ -1065,6 +1070,11 @@ def admin_update_order_payment_status(
     if order.payment_status == "paid" and previous != "paid":
         try:
             send_order_email(db, order.id, invoice=True, created_by=actor.id)
+        except Exception:
+            pass
+    elif order.payment_status != previous:
+        try:
+            send_order_status_email(db, order.id, previous_status=previous, new_status="payment_review" if order.payment_status == "refund_required" else order.status, created_by=actor.id)
         except Exception:
             pass
     return {"id": order.id, "payment_status": order.payment_status}
