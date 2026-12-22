@@ -30,6 +30,8 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/admin/orders/{order_id}/shipment/status",
         "/api/v1/admin/dashboard/summary",
         "/api/v1/admin/products",
+        "/api/v1/admin/products/catalogue",
+        "/api/v1/admin/products/bulk-status",
         "/api/v1/admin/media/products",
         "/api/v1/admin/media/brand",
         "/api/v1/admin/campaigns",

@@ -380,7 +380,28 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <label class="checkline"><input id="productNewArrival" type="checkbox"> Mark as new arrival</label><label>Publish product</label><select id="productActive"><option value="false">Save as draft</option><option value="true">Publish</option></select>
             <div class="row" style="margin-top:14px"><button id="saveProductBtn">Save product</button><button id="resetProductBtn" class="secondary">New product</button></div><p id="productMessage" class="muted"></p>
           </div>
-          <div class="panel"><h2>Product catalogue</h2><div class="row"><input id="productSearch" placeholder="Search product name or SKU"><button id="searchProducts" class="secondary">Search</button></div><div id="productList" class="list"></div></div>
+          <div class="panel"><h2>Product catalogue</h2>
+            <div class="row"><input id="productSearch" placeholder="Search product name, SKU or description"><button id="searchProducts" class="secondary" type="button">Search</button></div>
+            <div class="row">
+              <select id="productCategoryFilter"><option value="">All categories</option></select>
+              <select id="productPublishFilter"><option value="">All publish states</option><option value="true">Published</option><option value="false">Drafts</option></select>
+              <select id="productStockFilter"><option value="">All stock states</option><option value="out_of_stock">Out of stock</option><option value="low_stock">Low stock (1–5)</option><option value="available">Available (6+)</option></select>
+            </div>
+            <div class="row">
+              <select id="productSort"><option value="newest">Newest first</option><option value="name_asc">Name A–Z</option><option value="name_desc">Name Z–A</option><option value="price_asc">Price low to high</option><option value="price_desc">Price high to low</option><option value="stock_asc">Stock low to high</option><option value="stock_desc">Stock high to low</option></select>
+              <button id="applyProductFilters" class="secondary" type="button">Apply filters</button>
+            </div>
+            <div class="row" style="align-items:center;margin-top:12px">
+              <label style="margin:0;display:flex;align-items:center;gap:8px"><input id="selectAllProducts" type="checkbox" style="width:auto"> Select this page</label>
+              <select id="productBulkAction"><option value="">Bulk action</option><option value="publish">Publish selected</option><option value="unpublish">Move selected to drafts</option></select>
+              <button id="applyProductBulk" class="secondary" type="button">Apply</button>
+            </div>
+            <p id="productCatalogueMessage" class="muted" aria-live="polite"></p>
+            <div id="productList" class="list"></div>
+            <div class="row" style="align-items:center;margin-top:14px">
+              <button id="productPrevPage" class="secondary" type="button">Previous</button><span id="productPageInfo" class="muted" style="text-align:center">Page 1</span><button id="productNextPage" class="secondary" type="button">Next</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -869,10 +890,74 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       message("productMessage","Product saved #"+data.id,true);resetProductForm();await loadProducts();
     }catch(e){message("productMessage",e.message);}
   };
-  async function loadProducts(q=""){
-    const rows=await request("/admin/products?limit=200"+(q?"&q="+encodeURIComponent(q):""));$("productList").innerHTML="";
-    rows.forEach(p=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=p.name;const sub=document.createElement("div");sub.className="muted";sub.textContent=p.sku+" · ₹"+p.price+" · "+(p.stock_status==="out_of_stock"?"Out of stock":p.stock_status==="limited_stock"?"Limited stock ("+p.stock_quantity+")":"Available ("+p.stock_quantity+")")+(p.is_new_arrival?" · New arrival":"");info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const edit=document.createElement("button");edit.className="secondary";edit.textContent="Edit";edit.onclick=()=>{$("productId").value=p.id;$("productSku").value=p.sku;$("productSlug").value=p.slug;$("productName").value=p.name;$("productCategory").value=p.category;$("productDescription").value=p.description;$("productPrice").value=p.price;$("productSalePrice").value=p.sale_price??"";$("productCostPrice").value=p.cost_price??"";$("productStock").value=p.stock_quantity;$("productImages").value=p.images.map(i=>i.image_path).join("\n");renderProductImages();$("productNewArrival").checked=!!p.is_new_arrival;$("productVariants").innerHTML="";(p.variants||[]).forEach(v=>addProductVariantRow(v));$("productActive").value=String(p.is_active);$("productFormTitle").textContent="Edit product #"+p.id;};const status=document.createElement("button");status.className="secondary";status.textContent=p.is_active?"Unpublish":"Publish";status.onclick=async()=>{try{await request("/admin/products/"+p.id+"/status",{method:"PATCH",body:JSON.stringify({is_active:!p.is_active})});await loadProducts();}catch(e){alert(e.message)}};actions.append(edit,status);el.append(info,actions);$("productList").append(el);});
+  let productPage=0,productTotal=0;
+  const selectedProductIds=new Set();
+  function updateProductSelectionMessage(){
+    $("productCatalogueMessage").textContent=selectedProductIds.size?selectedProductIds.size+" product(s) selected. Bulk actions support up to 100 products.":"";
   }
+  async function loadProducts(q=$("productSearch").value,page=productPage){
+    productPage=Math.max(0,page);
+    const params=new URLSearchParams({skip:String(productPage*30),limit:"30",sort:$("productSort").value||"newest"});
+    if(q.trim())params.set("q",q.trim());
+    if($("productCategoryFilter").value)params.set("category",$("productCategoryFilter").value);
+    if($("productPublishFilter").value!=="")params.set("is_active",$("productPublishFilter").value);
+    if($("productStockFilter").value)params.set("stock_status",$("productStockFilter").value);
+    const result=await request("/admin/products/catalogue?"+params.toString());
+    const categorySelect=$("productCategoryFilter"),selectedCategory=categorySelect.value;
+    categorySelect.innerHTML='<option value="">All categories</option>';
+    (result.categories||[]).forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;categorySelect.append(option);});
+    categorySelect.value=selectedCategory;
+    productTotal=result.total||0;
+    const root=$("productList");root.innerHTML="";
+    result.items.forEach(p=>{
+      const el=document.createElement("div");el.className="item";
+      const info=document.createElement("div");
+      const selection=document.createElement("label");selection.style.cssText="display:flex;align-items:center;gap:9px;margin:0 0 7px";
+      const check=document.createElement("input");check.type="checkbox";check.dataset.productId=String(p.id);check.checked=selectedProductIds.has(p.id);check.style.width="auto";
+      check.onchange=()=>{if(check.checked){if(selectedProductIds.size>=100){check.checked=false;message("productCatalogueMessage","Select up to 100 products for one bulk action.");return;}selectedProductIds.add(p.id);}else selectedProductIds.delete(p.id);updateProductSelectionMessage();};
+      const label=document.createElement("strong");label.textContent=p.name;selection.append(check,label);
+      const sub=document.createElement("div");sub.className="muted";
+      const stock=p.stock_quantity<=0?"Out of stock":p.stock_quantity<=5?"Low stock ("+p.stock_quantity+")":"Available ("+p.stock_quantity+")";
+      sub.textContent=p.sku+" · "+p.category+" · ₹"+p.price+(p.sale_price!==null?" · Sale ₹"+p.sale_price:"")+" · "+stock+" · "+(p.is_active?"Published":"Draft")+(p.is_new_arrival?" · New arrival":"");
+      info.append(selection,sub);
+      const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";
+      const edit=document.createElement("button");edit.className="secondary";edit.type="button";edit.textContent="Edit";
+      edit.onclick=()=>{$("productId").value=p.id;$("productSku").value=p.sku;$("productSlug").value=p.slug;$("productName").value=p.name;$("productCategory").value=p.category;$("productDescription").value=p.description;$("productPrice").value=p.price;$("productSalePrice").value=p.sale_price??"";$("productCostPrice").value=p.cost_price??"";$("productStock").value=p.stock_quantity;$("productImages").value=p.images.map(i=>i.image_path).join("\n");renderProductImages();$("productNewArrival").checked=!!p.is_new_arrival;$("productVariants").innerHTML="";(p.variants||[]).forEach(v=>addProductVariantRow(v));$("productActive").value=String(p.is_active);$("productFormTitle").textContent="Edit product #"+p.id;};
+      const status=document.createElement("button");status.className="secondary";status.type="button";status.textContent=p.is_active?"Unpublish":"Publish";
+      status.onclick=async()=>{try{await request("/admin/products/"+p.id+"/status",{method:"PATCH",body:JSON.stringify({is_active:!p.is_active})});await loadProducts();}catch(e){message("productCatalogueMessage",e.message);}};
+      actions.append(edit,status);el.append(info,actions);root.append(el);
+    });
+    if(!result.items.length)root.textContent="No products match the selected filters.";
+    $("selectAllProducts").checked=result.items.length>0&&result.items.every(p=>selectedProductIds.has(p.id));
+    const pages=Math.max(1,Math.ceil(productTotal/30));
+    $("productPageInfo").textContent="Page "+(productPage+1)+" of "+pages+" · "+productTotal+" product(s)";
+    $("productPrevPage").disabled=productPage<=0;
+    $("productNextPage").disabled=(productPage+1)>=pages;
+    updateProductSelectionMessage();
+  }
+  $("selectAllProducts").onchange=()=>{
+    [...$("productList").children].forEach(row=>{
+      const check=row.querySelector('input[type="checkbox"]'),id=Number(check?.dataset.productId);
+      if(!id)return;
+      if($("selectAllProducts").checked&&selectedProductIds.size<100){selectedProductIds.add(id);check.checked=true;}
+      else if(!$("selectAllProducts").checked){selectedProductIds.delete(id);check.checked=false;}
+    });
+    updateProductSelectionMessage();
+  };
+  $("productPrevPage").onclick=()=>loadProducts($("productSearch").value,productPage-1).catch(e=>message("productCatalogueMessage",e.message));
+  $("productNextPage").onclick=()=>loadProducts($("productSearch").value,productPage+1).catch(e=>message("productCatalogueMessage",e.message));
+  $("applyProductFilters").onclick=()=>{selectedProductIds.clear();loadProducts($("productSearch").value,0).catch(e=>message("productCatalogueMessage",e.message));};
+  $("applyProductBulk").onclick=async()=>{
+    try{
+      if(!selectedProductIds.size)throw new Error("Select at least one product.");
+      const action=$("productBulkAction").value;if(!action)throw new Error("Choose Publish or Move to drafts.");
+      if(!confirm((action==="publish"?"Publish ":"Move to drafts ")+selectedProductIds.size+" selected product(s)?"))return;
+      const result=await request("/admin/products/bulk-status",{method:"PATCH",body:JSON.stringify({product_ids:[...selectedProductIds],is_active:action==="publish"})});
+      selectedProductIds.clear();$("productBulkAction").value="";
+      message("productCatalogueMessage",result.updated+" product(s) updated.",true);
+      await loadProducts();
+    }catch(e){message("productCatalogueMessage",e.message);}
+  };
   let inventoryProducts=[];
   async function loadInventory(){
     const threshold=Math.max(0,Number($("inventoryThreshold").value||5));
@@ -926,7 +1011,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       $("inventoryReason").value="";await loadInventory();await loadProducts();
     }catch(e){message("inventoryMessage",e.message);}
   };
-  $("searchProducts").onclick=()=>loadProducts($("productSearch").value).catch(e=>message("productMessage",e.message));
+  $("searchProducts").onclick=()=>{selectedProductIds.clear();loadProducts($("productSearch").value,0).catch(e=>message("productCatalogueMessage",e.message));};
 
   let selectedShippingOrderId=null;
   const shipmentNext={
