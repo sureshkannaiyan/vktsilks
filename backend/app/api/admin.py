@@ -12,7 +12,7 @@ from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer, CustomerActivity,
-    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS,
+    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
 )
 from ..security import require_roles
 from ..services.email import send_order_email, send_order_status_email
@@ -1025,6 +1025,11 @@ def admin_get_order(
         "subtotal": order.subtotal, "discount_total": order.discount_total,
         "shipping_fee": order.shipping_fee, "grand_total": order.grand_total,
         "customer_notes": order.customer_notes, "created_at": order.created_at,
+        "shipment": _shipment_payload(db.scalar(select(Shipment).where(Shipment.order_id == order.id)),
+            db.scalars(select(ShipmentEvent).join(Shipment, Shipment.id == ShipmentEvent.shipment_id)
+                .where(Shipment.order_id == order.id)
+                .order_by(ShipmentEvent.event_time.desc(), ShipmentEvent.id.desc())).all())
+            if db.scalar(select(Shipment).where(Shipment.order_id == order.id)) else None,
         "items": [{
             "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
             "variant": item.variant_snapshot, "quantity": item.quantity,
@@ -1108,6 +1113,185 @@ def admin_update_order_payment_status(
             pass
     return {"id": order.id, "payment_status": order.payment_status}
 
+
+
+
+
+class ShipmentCreateIn(BaseModel):
+    courier_name: str = Field(default="", max_length=120)
+    awb_number: str = Field(default="", max_length=120)
+    tracking_url: str = Field(default="", max_length=1000)
+    notes: str = Field(default="", max_length=2000)
+
+
+class ShipmentStatusIn(BaseModel):
+    status: Literal["packed", "dispatched", "in_transit", "out_for_delivery", "delivered", "failed_delivery", "returned"]
+    description: str = Field(default="", max_length=500)
+    location: str = Field(default="", max_length=180)
+    event_time: datetime | None = None
+
+
+def _shipment_payload(shipment: Shipment, events: list[ShipmentEvent] | None = None):
+    return {
+        "id": shipment.id, "order_id": shipment.order_id,
+        "courier_name": shipment.courier_name, "awb_number": shipment.awb_number,
+        "tracking_url": shipment.tracking_url, "status": shipment.status,
+        "notes": shipment.notes, "shipped_at": shipment.shipped_at,
+        "delivered_at": shipment.delivered_at, "created_at": shipment.created_at,
+        "updated_at": shipment.updated_at,
+        "events": [{
+            "id": event.id, "status": event.status, "description": event.description,
+            "location": event.location, "event_time": event.event_time,
+        } for event in (events or [])],
+    }
+
+
+@router.get("/shipping")
+def admin_list_shipments(
+    status: str | None = None,
+    limit: int = 200,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    stmt = select(Order).order_by(Order.created_at.desc()).limit(min(max(limit, 1), 300))
+    if status:
+        stmt = stmt.where(Order.status == status)
+    orders = db.scalars(stmt).all()
+    order_ids = [order.id for order in orders]
+    shipments = db.scalars(select(Shipment).where(Shipment.order_id.in_(order_ids))).all() if order_ids else []
+    by_order = {item.order_id: item for item in shipments}
+    rows = []
+    for order in orders:
+        customer = db.get(Customer, order.customer_id)
+        shipment = by_order.get(order.id)
+        rows.append({
+            "order_id": order.id, "order_number": order.order_number,
+            "order_status": order.status, "payment_status": order.payment_status,
+            "customer_name": customer.full_name if customer else "",
+            "customer_phone": customer.phone if customer else "",
+            "shipping_address": order.shipping_address_snapshot or {},
+            "created_at": order.created_at,
+            "shipment": _shipment_payload(shipment) if shipment else None,
+        })
+    return rows
+
+
+@router.put("/orders/{order_id}/shipment")
+def upsert_order_shipment(
+    order_id: int,
+    payload: ShipmentCreateIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    order = db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.status == "cancelled":
+        raise HTTPException(status_code=409, detail="A cancelled order cannot be shipped.")
+    tracking_url = payload.tracking_url.strip()
+    if tracking_url and not tracking_url.lower().startswith(("https://", "http://")):
+        raise HTTPException(status_code=422, detail="Tracking URL must start with http:// or https://.")
+    shipment = db.scalar(select(Shipment).where(Shipment.order_id == order.id).with_for_update())
+    created = shipment is None
+    if created:
+        shipment = Shipment(order_id=order.id, status="packed", created_by=actor.id)
+        db.add(shipment)
+        db.flush()
+    if shipment.status in {"delivered", "returned"}:
+        raise HTTPException(status_code=409, detail="Courier details cannot be changed after delivery or return.")
+    shipment.courier_name = payload.courier_name.strip()
+    shipment.awb_number = payload.awb_number.strip()
+    shipment.tracking_url = tracking_url
+    shipment.notes = payload.notes.strip()
+    if created:
+        db.add(ShipmentEvent(
+            shipment_id=shipment.id, status="packed",
+            description="Shipment record created and order packed.", created_by=actor.id,
+        ))
+    _audit(db, actor, "shipment.created" if created else "shipment.details_updated",
+           "shipment", str(shipment.id), {"order_id": order.id, "courier_name": shipment.courier_name})
+    db.commit()
+    db.refresh(shipment)
+    events = db.scalars(select(ShipmentEvent).where(
+        ShipmentEvent.shipment_id == shipment.id
+    ).order_by(ShipmentEvent.event_time.desc(), ShipmentEvent.id.desc())).all()
+    return _shipment_payload(shipment, events)
+
+
+@router.patch("/orders/{order_id}/shipment/status")
+def update_order_shipment_status(
+    order_id: int,
+    payload: ShipmentStatusIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    shipment = db.scalar(select(Shipment).where(Shipment.order_id == order_id).with_for_update())
+    if shipment is None:
+        raise HTTPException(status_code=404, detail="Shipment not found. Save courier details first.")
+    transitions = {
+        "packed": {"dispatched"},
+        "dispatched": {"in_transit", "failed_delivery", "returned"},
+        "in_transit": {"out_for_delivery", "failed_delivery", "returned"},
+        "out_for_delivery": {"delivered", "failed_delivery", "in_transit", "returned"},
+        "failed_delivery": {"in_transit", "out_for_delivery", "returned"},
+        "delivered": {"returned"},
+        "returned": set(),
+    }
+    previous = shipment.status
+    if payload.status not in transitions.get(previous, set()):
+        raise HTTPException(status_code=409, detail=f"Invalid shipment status transition: {previous} -> {payload.status}.")
+    event_time = payload.event_time or datetime.utcnow()
+    shipment.status = payload.status
+    if payload.status == "dispatched" and shipment.shipped_at is None:
+        shipment.shipped_at = event_time
+    if payload.status == "delivered":
+        shipment.delivered_at = event_time
+    event = ShipmentEvent(
+        shipment_id=shipment.id, status=payload.status,
+        description=payload.description.strip() or payload.status.replace("_", " ").title(),
+        location=payload.location.strip(), event_time=event_time, created_by=actor.id,
+    )
+    db.add(event)
+    order = db.get(Order, order_id)
+    previous_order_status = order.status
+    if payload.status in {"dispatched", "in_transit", "out_for_delivery"} and order.status == "processing":
+        order.status = "shipped"
+    elif payload.status == "delivered":
+        order.status = "delivered"
+    _audit(db, actor, "shipment.status_changed", "shipment", str(shipment.id), {
+        "from": previous, "to": payload.status, "order_id": order_id,
+        "location": payload.location.strip(),
+    })
+    db.commit()
+    if order.status != previous_order_status:
+        try:
+            send_order_status_email(
+                db, order.id, previous_status=previous_order_status,
+                new_status=order.status, created_by=actor.id,
+            )
+        except Exception:
+            # Shipment progression must not be rolled back by a notification provider.
+            pass
+    db.refresh(shipment)
+    events = db.scalars(select(ShipmentEvent).where(
+        ShipmentEvent.shipment_id == shipment.id
+    ).order_by(ShipmentEvent.event_time.desc(), ShipmentEvent.id.desc())).all()
+    return _shipment_payload(shipment, events)
+
+
+@router.get("/orders/{order_id}/shipment")
+def admin_get_order_shipment(
+    order_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    shipment = db.scalar(select(Shipment).where(Shipment.order_id == order_id))
+    if shipment is None:
+        return None
+    events = db.scalars(select(ShipmentEvent).where(
+        ShipmentEvent.shipment_id == shipment.id
+    ).order_by(ShipmentEvent.event_time.desc(), ShipmentEvent.id.desc())).all()
+    return _shipment_payload(shipment, events)
 
 
 @router.get("/notifications/sms")

@@ -219,6 +219,35 @@ class OrderItem(Base):
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
 
 
+class Shipment(Base):
+    """Courier assignment and current shipment state for an order."""
+    __tablename__ = "shipments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), unique=True, index=True)
+    courier_name: Mapped[str] = mapped_column(String(120), default="")
+    awb_number: Mapped[str] = mapped_column(String(120), default="", index=True)
+    tracking_url: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[str] = mapped_column(String(32), default="packed", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ShipmentEvent(Base):
+    """Append-only shipment tracking history."""
+    __tablename__ = "shipment_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    shipment_id: Mapped[int] = mapped_column(ForeignKey("shipments.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    description: Mapped[str] = mapped_column(String(500), default="")
+    location: Mapped[str] = mapped_column(String(180), default="")
+    event_time: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class Payment(Base):
     __tablename__ = "payments"
     id: Mapped[int] = mapped_column(primary_key=True)
