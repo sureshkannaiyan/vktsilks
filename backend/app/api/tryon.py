@@ -21,6 +21,7 @@ from ..db import get_db
 from ..models import Product, TryOnJob
 from ..models_platform import Customer, CustomerActivity, User
 from ..security import get_current_user
+from ..services.ai_credits import AICreditsLow
 
 router = APIRouter(prefix="/virtual-tryon", tags=["virtual-tryon"])
 
@@ -209,7 +210,13 @@ def get_tryon_job(job_id: int, db: Session = Depends(get_db), user: User = Depen
     job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id, TryOnJob.customer_id == customer.id)) if customer else None
     if job is None:
         raise HTTPException(status_code=404, detail="Try-On job not found.")
-    return {"job_id": job.id, "status": job.status}
+    message = None
+    if job.status == "failed" and (job.error_message or "").startswith("ai_credits_low:"):
+        providers = [name for name in job.error_message.split(":", 1)[1].split(",") if name]
+        message = AICreditsLow(providers).args[0]
+    elif job.status == "failed":
+        message = "Virtual Try-On could not complete. Please try again."
+    return {"job_id": job.id, "status": job.status, "message": message}
 
 
 @router.get("/jobs/{job_id}/result")

@@ -19,6 +19,7 @@ from ..models_platform import (
 )
 from ..security import require_roles
 from ..services.email import send_order_email, send_order_status_email
+from ..services.ai_credits import provider_credits_low, credits_message
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
@@ -762,6 +763,8 @@ async def cms_ai_design(
         db.commit()
         return {"model": settings.chatbot_model, **design}
     except httpx.HTTPStatusError as exc:
+        if provider_credits_low(exc):
+            raise HTTPException(status_code=402, detail=credits_message("GPT")) from exc
         raise HTTPException(status_code=502, detail="The AI design service returned an error. Please retry.") from exc
     except (httpx.TimeoutException, httpx.RequestError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="The AI design service is temporarily unavailable or returned an invalid design.") from exc
@@ -814,6 +817,8 @@ async def cms_generate_image(
         db.commit()
         return {"path": f"/media/{filename}", "filename": filename, "content_type": "image/webp", "width": image.width, "height": image.height}
     except httpx.HTTPStatusError as exc:
+        if provider_credits_low(exc):
+            raise HTTPException(status_code=402, detail=credits_message("GPT")) from exc
         raise HTTPException(status_code=502, detail="The image generation service returned an error. Please retry.") from exc
     except (httpx.TimeoutException, httpx.RequestError, ValueError, OSError) as exc:
         raise HTTPException(status_code=502, detail="Image generation is temporarily unavailable or returned an invalid image.") from exc

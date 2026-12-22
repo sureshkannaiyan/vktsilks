@@ -65,3 +65,35 @@ def test_rq_worker_entrypoint_and_job_callable_are_available():
 
     assert callable(process_tryon_job)
     assert callable(main)
+
+
+def test_ai_credit_alert_detects_openai_quota_and_provider_balance_errors():
+    import httpx
+    from app.services.ai_credits import provider_credits_low, AICreditsLow
+
+    request = httpx.Request("POST", "https://api.openai.com/v1/responses")
+    quota = httpx.Response(429, json={"error": {"code": "insufficient_quota"}}, request=request)
+    rate_limit = httpx.Response(429, json={"error": {"code": "rate_limit_exceeded"}}, request=request)
+    pruna_balance = httpx.Response(402, json={"detail": "Insufficient credits"}, request=request)
+
+    assert provider_credits_low(httpx.HTTPStatusError("quota", request=request, response=quota))
+    assert not provider_credits_low(httpx.HTTPStatusError("rate", request=request, response=rate_limit))
+    assert provider_credits_low(httpx.HTTPStatusError("balance", request=request, response=pruna_balance))
+    assert "add AI credits" in str(AICreditsLow(["Pruna AI", "GPT"]))
+
+
+def test_checkout_requires_exactly_one_saved_or_new_address():
+    from app.api.commerce import CheckoutIn
+    from pydantic import ValidationError
+
+    assert CheckoutIn(address_id=7).address_id == 7
+    assert CheckoutIn(shipping_address={
+        "full_name": "VKT Customer", "phone": "9876543210",
+        "address_line1": "2 Main Road", "city": "Trichy",
+        "state": "Tamil Nadu", "postal_code": "620003",
+    }).shipping_address.city == "Trichy"
+    try:
+        CheckoutIn()
+        assert False, "Expected address validation"
+    except ValidationError:
+        pass

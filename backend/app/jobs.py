@@ -114,7 +114,10 @@ def cleanup_failed_tryon_job(job, connection, exc_type, exc_value, traceback) ->
             _private_path(record.input_image_path).unlink(missing_ok=True)
             if record.status != "completed":
                 record.status = "failed"
-                record.error_message = f"tryon_terminal_failure:{exc_type.__name__ if exc_type else 'Error'}"[:500]
+                if isinstance(exc_value, AICreditsLow):
+                    record.error_message = "ai_credits_low:" + ",".join(exc_value.providers)
+                elif not (record.error_message or "").startswith("ai_credits_low:"):
+                    record.error_message = f"tryon_terminal_failure:{exc_type.__name__ if exc_type else 'Error'}"[:500]
                 db.commit()
     finally:
         db.close()
