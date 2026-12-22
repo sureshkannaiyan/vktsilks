@@ -1114,7 +1114,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       meta.className="muted";meta.textContent=[row.sku,row.email,row.customer_name,row.phone,row.status,"Attempts: "+row.notification_attempts,row.notified_at?"Notified: "+new Date(row.notified_at).toLocaleString():"Requested: "+new Date(row.created_at).toLocaleString()].filter(Boolean).join(" · ");
       info.append(title,meta);card.append(info);
       if(row.last_error){error.className="muted";error.textContent=row.last_error;card.append(error);}
-      if(row.status==="subscribed"&&row.last_error){
+      if(row.status==="subscribed"&&row.last_error&&["super_admin","admin"].includes(user.role)){
         const retry=document.createElement("button");retry.type="button";retry.className="secondary";retry.textContent="Retry email";
         retry.onclick=async()=>{try{retry.disabled=true;await request("/admin/back-in-stock/subscriptions/"+row.id+"/retry",{method:"POST"});message("backStockMessage","Notification email sent.",true);await loadBackStockSubscriptions();}catch(e){message("backStockMessage",e.message);retry.disabled=false;}};
         card.append(retry);

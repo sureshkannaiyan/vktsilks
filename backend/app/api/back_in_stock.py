@@ -36,6 +36,10 @@ def _notify_subscription(db: Session, row: BackInStockSubscription, product: Pro
     item_name = product.name + ((" · " + variant.variant_type + ": " + variant.variant_value) if variant else "")
     subject = "Back in stock: " + item_name
     link = "https://vktsilksandsarees.in/#shop"
+    price = product.sale_price if product.sale_price is not None else product.price
+    image = next((photo for photo in product.images if photo.is_primary), product.images[0] if product.images else None)
+    image_path = image.image_path if image else ""
+    image_url = image_path if image_path.startswith("http") else ("https://vktsilksandsarees.in" + image_path if image_path.startswith("/") else "")
     safe_name = html.escape(row.customer_name or "Customer")
     safe_item = html.escape(item_name)
     safe_link = html.escape(link, quote=True)
@@ -48,8 +52,11 @@ def _notify_subscription(db: Session, row: BackInStockSubscription, product: Pro
     html_body = (
         "<html><body style='font-family:Arial,sans-serif;color:#4c2638'>"
         "<h2 style='color:#7b173f'>VKT Silks &amp; Sarees</h2>"
-        "<p>Dear " + safe_name + ",</p><p><strong>" + safe_item + "</strong> is now back in stock.</p>"
-        "<p><a href='" + safe_link + "' style='display:inline-block;padding:12px 20px;background:#8e174b;color:#fff;text-decoration:none;border-radius:24px'>Shop now</a></p>"
+        "<p>Dear " + safe_name + ",</p>"
+        + (("<p><img src='" + html.escape(image_url, quote=True) + "' alt='" + safe_item + "' style='max-width:260px;height:auto;border-radius:10px'></p>") if image_url else "")
+        + "<p><strong>" + safe_item + "</strong> is now back in stock.</p>"
+        + "<p>Current price: <strong>₹" + html.escape(str(price)) + "</strong></p>"
+        + "<p><a href='" + safe_link + "' style='display:inline-block;padding:12px 20px;background:#8e174b;color:#fff;text-decoration:none;border-radius:24px'>Shop now</a></p>"
         "<p style='color:#766b67;font-size:12px'>You are receiving this one-time alert because you requested a back-in-stock notification.</p>"
         "</body></html>"
     )
@@ -57,7 +64,7 @@ def _notify_subscription(db: Session, row: BackInStockSubscription, product: Pro
         send_email(
             db, recipient=row.email, subject=subject, text_body=text_body,
             html_body=html_body, category="back_in_stock",
-            dedupe_key="back-in-stock:" + str(row.id) + ":" + str(row.notification_attempts),
+            dedupe_key="back-in-stock:" + str(row.id) + ":" + row.created_at.isoformat(),
             created_by=actor_id,
         )
         row.status = "notified"
@@ -125,6 +132,7 @@ def subscribe_back_in_stock(product_id: int, payload: BackInStockSubscribeIn, db
         row.notified_at = None
         row.last_error = ""
         row.notification_attempts = 0
+        row.created_at = datetime.utcnow()
         row.updated_at = datetime.utcnow()
     try:
         db.commit()
