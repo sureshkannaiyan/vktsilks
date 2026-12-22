@@ -283,6 +283,7 @@ def send_order_status_email(
         "delivered": "Order delivered",
         "cancelled": "Order cancelled",
         "payment_review": "Payment requires review",
+        "payment_failed": "Payment failed",
     }
     if new_status not in labels or previous_status == new_status:
         return None
