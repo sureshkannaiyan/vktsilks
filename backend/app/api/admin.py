@@ -1162,6 +1162,66 @@ def admin_dashboard_summary(
     }
 
 
+
+@router.get("/reports/sales")
+def sales_analytics_report(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if start_date and end_date and end_date < start_date:
+        raise HTTPException(status_code=422, detail="End date must be on or after start date.")
+    start_at = datetime.combine(start_date, datetime.min.time()) if start_date else None
+    end_at = datetime.combine(end_date + timedelta(days=1), datetime.min.time()) if end_date else None
+    conditions = [Order.status != "cancelled"]
+    if start_at:
+        conditions.append(Order.created_at >= start_at)
+    if end_at:
+        conditions.append(Order.created_at < end_at)
+    orders = db.scalars(select(Order).where(*conditions)).all()
+    order_ids = [o.id for o in orders]
+    revenue = sum((o.grand_total or Decimal("0")) for o in orders)
+    paid_revenue = sum((o.grand_total or Decimal("0")) for o in orders if o.payment_status == "paid")
+    daily = {}
+    for order in orders:
+        key = order.created_at.date().isoformat()
+        item = daily.setdefault(key, {"date": key, "orders": 0, "revenue": Decimal("0")})
+        item["orders"] += 1
+        item["revenue"] += order.grand_total or Decimal("0")
+    product_rows = []
+    category_rows = []
+    if order_ids:
+        product_rows = db.execute(
+            select(OrderItem.product_name_snapshot, func.sum(OrderItem.quantity), func.sum(OrderItem.line_total))
+            .where(OrderItem.order_id.in_(order_ids))
+            .group_by(OrderItem.product_name_snapshot)
+            .order_by(func.sum(OrderItem.line_total).desc()).limit(20)
+        ).all()
+        category_rows = db.execute(
+            select(Product.category, func.sum(OrderItem.quantity), func.sum(OrderItem.line_total))
+            .join(OrderItem, OrderItem.product_id == Product.id)
+            .where(OrderItem.order_id.in_(order_ids))
+            .group_by(Product.category).order_by(func.sum(OrderItem.line_total).desc())
+        ).all()
+    payment_methods = {}
+    for order in orders:
+        key = (order.payment_method or "unknown").lower()
+        item = payment_methods.setdefault(key, {"method": key, "orders": 0, "revenue": Decimal("0")})
+        item["orders"] += 1
+        item["revenue"] += order.grand_total or Decimal("0")
+    return {
+        "period": {"start_date": start_date, "end_date": end_date},
+        "summary": {"orders": len(orders), "revenue": revenue, "paid_revenue": paid_revenue,
+            "average_order_value": revenue / len(orders) if orders else Decimal("0"),
+            "pending_payment_orders": sum(1 for o in orders if o.payment_status != "paid")},
+        "daily_sales": sorted(daily.values(), key=lambda x: x["date"]),
+        "top_products": [{"product": name, "units": int(units or 0), "revenue": amount or Decimal("0")} for name, units, amount in product_rows],
+        "category_sales": [{"category": category or "Uncategorised", "units": int(units or 0), "revenue": amount or Decimal("0")} for category, units, amount in category_rows],
+        "payment_methods": list(payment_methods.values()),
+    }
+
+
 @router.get("/reports/campaigns")
 def campaign_performance_report(
     db: Session = Depends(get_db),
