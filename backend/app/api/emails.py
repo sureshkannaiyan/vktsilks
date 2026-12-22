@@ -147,7 +147,7 @@ def _signature_html(item: dict) -> str:
 
 @router.get("/recipients")
 def list_email_recipients(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
-    rows = db.scalars(select(Customer).where(Customer.communication_consent.is_(True), Customer.email.is_not(None)).order_by(Customer.full_name).limit(500)).all()
+    rows = db.scalars(select(Customer).where(Customer.communication_consent.is_(True), (Customer.email.is_not(None) | Customer.phone.is_not(None))).order_by(Customer.full_name).limit(500)).all()
     result = []
     for customer in rows:
         linked = db.get(User, customer.user_id) if customer.user_id else None
@@ -155,7 +155,7 @@ def list_email_recipients(db: Session = Depends(get_db), actor: User = Depends(r
             continue
         staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
         if not staff:
-            result.append({"id": customer.id, "name": customer.full_name, "email": customer.email})
+            result.append({"id": customer.id, "name": customer.full_name, "email": customer.email, "phone": customer.phone})
     return result
 
 
