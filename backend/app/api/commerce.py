@@ -1,4 +1,6 @@
 from datetime import datetime
+from email import policy
+from email.parser import BytesParser
 from decimal import Decimal
 import secrets
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,7 +16,7 @@ from ..models_platform import (
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
-from ..services.email import send_order_email
+from ..services.email import send_order_email, decrypt_message
 
 router = APIRouter(tags=["customer-commerce"])
 CENT = Decimal("0.01")
@@ -723,3 +725,21 @@ def raise_customer_issue(payload: CustomerIssueIn, db: Session = Depends(get_db)
     except Exception:
         pass
     return {"id": issue.id, "subject": subject, "status": "received", "created_at": issue.occurred_at}
+
+
+@router.get("/api/v1/account/messages/{message_id}")
+def read_customer_message(message_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    row = db.scalar(select(OutboundEmail).where(
+        OutboundEmail.id == message_id,
+        OutboundEmail.related_customer_id == customer.id,
+    ))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    try:
+        parsed = BytesParser(policy=policy.default).parsebytes(decrypt_message(row))
+        plain = parsed.get_body(preferencelist=("plain",))
+        body = plain.get_content() if plain else "Message content is unavailable in text format."
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="This message could not be opened right now.") from exc
+    return {"id": row.id, "subject": row.subject, "body": body, "created_at": row.created_at, "sent_at": row.sent_at}
