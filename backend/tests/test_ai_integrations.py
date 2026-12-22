@@ -82,6 +82,74 @@ def test_ai_credit_alert_detects_openai_quota_and_provider_balance_errors():
     assert "add AI credits" in str(AICreditsLow(["Pruna AI", "GPT"]))
 
 
+
+def test_tryon_provider_wallet_exhaustion_is_reported_to_customer(monkeypatch):
+    import httpx
+    import pytest
+    import app.jobs as jobs
+    from app.services.ai_credits import AICreditsLow
+
+    def failed_response(status, payload):
+        request = httpx.Request("POST", "https://provider.example/predictions")
+        response = httpx.Response(status, json=payload, request=request)
+        return httpx.HTTPStatusError("provider failure", request=request, response=response)
+
+    def run_coroutine(coro):
+        try:
+            coro.send(None)
+        except StopIteration as result:
+            return result.value
+
+    async def pruna_low(*args):
+        raise failed_response(402, {"detail": "wallet balance insufficient"})
+
+    async def gpt_low(*args):
+        raise failed_response(429, {"error": {"code": "insufficient_quota"}})
+
+    monkeypatch.setattr(jobs.asyncio, "run", run_coroutine)
+    monkeypatch.setattr(jobs, "_run_pruna", pruna_low)
+    monkeypatch.setattr(jobs, "_run_openai_fallback", gpt_low)
+    monkeypatch.setattr(jobs.settings, "tryon_provider", "pruna")
+    monkeypatch.setattr(jobs.settings, "tryon_fallback_enabled", True)
+
+    with pytest.raises(AICreditsLow) as exc:
+        jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
+
+    assert exc.value.providers == ["Pruna AI", "GPT"]
+    assert "add AI credits" in str(exc.value)
+
+
+def test_tryon_fallback_success_does_not_block_when_pruna_wallet_is_low(monkeypatch):
+    import httpx
+    import app.jobs as jobs
+
+    request = httpx.Request("POST", "https://api.pruna.ai/v1/predictions")
+    response = httpx.Response(402, json={"detail": "insufficient credits"}, request=request)
+    error = httpx.HTTPStatusError("provider failure", request=request, response=response)
+
+    def run_coroutine(coro):
+        try:
+            coro.send(None)
+        except StopIteration as result:
+            return result.value
+
+    async def pruna_low(*args):
+        raise error
+
+    async def gpt_success(*args):
+        return b"generated-image"
+
+    monkeypatch.setattr(jobs.asyncio, "run", run_coroutine)
+    monkeypatch.setattr(jobs, "_run_pruna", pruna_low)
+    monkeypatch.setattr(jobs, "_run_openai_fallback", gpt_success)
+    monkeypatch.setattr(jobs.settings, "tryon_provider", "pruna")
+    monkeypatch.setattr(jobs.settings, "tryon_fallback_enabled", True)
+
+    result, provider = jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
+    assert result == b"generated-image"
+    assert provider == "fallback"
+
+
 def test_checkout_requires_exactly_one_saved_or_new_address():
     from app.api.commerce import CheckoutIn
     from pydantic import ValidationError
