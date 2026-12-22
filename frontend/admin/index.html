@@ -40,7 +40,8 @@
       <nav class="nav">
         <button class="active" data-tab="dashboard">Dashboard</button>
         <button data-tab="campaigns">Campaigns</button>
-        <button data-tab="products">Products & Stock</button>
+        <button data-tab="products">Products</button>
+        <button data-tab="inventory">Inventory</button>
         <button data-tab="orders">Orders</button>
         <button data-tab="emails">Email Centre</button>
         <button data-tab="customers">CRM Customers</button>\n        <button data-tab="segments">Customer Segments</button>
@@ -78,6 +79,26 @@
         </div>
       </section>
 
+      
+      <section id="inventory" class="section">
+        <div class="panel">
+          <h2>Inventory overview</h2>
+          <div class="row"><label>Low-stock threshold <input id="inventoryThreshold" type="number" min="0" value="5"></label><button id="refreshInventory" class="secondary">Refresh inventory</button></div>
+          <div id="inventorySummary" class="grid" style="margin:14px 0"></div>
+          <div id="inventoryList" class="list"></div>
+        </div>
+        <div class="grid" style="margin-top:14px">
+          <div class="panel"><h2>Adjust stock</h2>
+            <label>Product / SKU <select id="inventoryProduct"></select></label>
+            <label>Variant (optional) <select id="inventoryVariant"><option value="">Product-level stock</option></select></label>
+            <label>Adjustment <select id="inventoryAdjustmentType"><option value="add">Add stock</option><option value="remove">Remove stock</option><option value="set">Set exact quantity</option></select></label>
+            <label>Quantity <input id="inventoryQuantity" type="number" min="0" step="1" value="1"></label>
+            <label>Reason <input id="inventoryReason" maxlength="500" placeholder="New stock received / damaged / stock count correction"></label>
+            <button id="saveInventoryAdjustment">Save stock adjustment</button><p id="inventoryMessage" class="muted"></p>
+          </div>
+          <div class="panel"><h2>Recent stock movements</h2><div id="inventoryMovements" class="list"></div></div>
+        </div>
+      </section>
       <section id="products" class="section">
         <div class="grid">
           <div class="panel"><h2 id="productFormTitle">Add product</h2><input id="productId" type="hidden">
@@ -254,7 +275,7 @@
       document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
       document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
       await loadDashboard();
-      Promise.allSettled([loadCampaigns(),loadProducts(),loadOrders(),loadEmails(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
+      Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
         await Promise.all([loadSettings(),loadSections(),loadUsers()]);
@@ -366,6 +387,59 @@
     const rows=await request("/admin/products?limit=200"+(q?"&q="+encodeURIComponent(q):""));$("productList").innerHTML="";
     rows.forEach(p=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=p.name;const sub=document.createElement("div");sub.className="muted";sub.textContent=p.sku+" · ₹"+p.price+" · Stock "+p.stock_quantity;info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const edit=document.createElement("button");edit.className="secondary";edit.textContent="Edit";edit.onclick=()=>{$("productId").value=p.id;$("productSku").value=p.sku;$("productSlug").value=p.slug;$("productName").value=p.name;$("productCategory").value=p.category;$("productDescription").value=p.description;$("productPrice").value=p.price;$("productSalePrice").value=p.sale_price??"";$("productStock").value=p.stock_quantity;$("productImages").value=p.images.map(i=>i.image_path).join("\n");$("productVariants").value=JSON.stringify(p.variants.map(v=>({variant_type:v.variant_type,variant_value:v.variant_value,sku:v.sku,stock_quantity:v.stock_quantity,additional_price:v.additional_price})),null,2);$("productActive").value=String(p.is_active);$("productFormTitle").textContent="Edit product #"+p.id;};const status=document.createElement("button");status.className="secondary";status.textContent=p.is_active?"Unpublish":"Publish";status.onclick=async()=>{try{await request("/admin/products/"+p.id+"/status",{method:"PATCH",body:JSON.stringify({is_active:!p.is_active})});await loadProducts();}catch(e){alert(e.message)}};actions.append(edit,status);el.append(info,actions);$("productList").append(el);});
   }
+  let inventoryProducts=[];
+  async function loadInventory(){
+    const threshold=Math.max(0,Number($("inventoryThreshold").value||5));
+    const [summary,movements,products]=await Promise.all([
+      request("/admin/inventory/summary?low_stock_threshold="+threshold),
+      request("/admin/inventory/movements?limit=50"),
+      request("/admin/products?limit=200")
+    ]);
+    inventoryProducts=products;
+    $("inventorySummary").innerHTML="";
+    [["SKUs",summary.total_skus],["Low stock",summary.low_stock_count],["Out of stock",summary.out_of_stock_count]].forEach(([label,value])=>{
+      const card=document.createElement("div");card.className="panel";const l=document.createElement("div");l.className="muted";l.textContent=label;const v=document.createElement("h2");v.textContent=value;card.append(l,v);$("inventorySummary").append(card);
+    });
+    $("inventoryList").innerHTML="";
+    summary.items.forEach(item=>{
+      const row=document.createElement("div");row.className="item";
+      const info=document.createElement("div");const name=document.createElement("strong");name.textContent=item.product_name;
+      const detail=document.createElement("div");detail.className="muted";detail.textContent=[item.sku,item.variant,item.stock_quantity+" in stock"].filter(Boolean).join(" · ");
+      const badge=document.createElement("span");badge.className="status";badge.textContent=item.stock_quantity===0?"Out of stock":item.is_low_stock?"Low stock":"In stock";
+      info.append(name,detail);row.append(info,badge);$("inventoryList").append(row);
+    });
+    const productSelect=$("inventoryProduct"),selected=productSelect.value;
+    productSelect.innerHTML="";
+    products.forEach(p=>{const option=document.createElement("option");option.value=p.id;option.textContent=p.name+" · "+p.sku;productSelect.append(option);});
+    if(selected&&products.some(p=>String(p.id)===selected))productSelect.value=selected;
+    updateInventoryVariants();
+    $("inventoryMovements").innerHTML="";
+    movements.forEach(m=>{
+      const row=document.createElement("div");row.className="item";const info=document.createElement("div");const title=document.createElement("strong");title.textContent=m.product_name+(m.variant_id?" · Variant #"+m.variant_id:"");
+      const detail=document.createElement("div");detail.className="muted";detail.textContent=(m.quantity_delta>0?"+":"")+m.quantity_delta+" · "+m.stock_before+" → "+m.stock_after+" · "+m.reason+" · "+new Date(m.created_at).toLocaleString();
+      info.append(title,detail);row.append(info);$("inventoryMovements").append(row);
+    });
+    if(!movements.length)$("inventoryMovements").textContent="No manual stock movements recorded yet.";
+  }
+  function updateInventoryVariants(){
+    const product=inventoryProducts.find(p=>String(p.id)===$("inventoryProduct").value),select=$("inventoryVariant");
+    select.innerHTML='<option value="">Product-level stock</option>';
+    (product?.variants||[]).forEach(v=>{const o=document.createElement("option");o.value=v.id;o.textContent=v.variant_type+": "+v.variant_value+" · Stock "+v.stock_quantity;select.append(o);});
+    select.disabled=!(product?.variants||[]).length;
+  }
+  $("inventoryProduct").onchange=updateInventoryVariants;
+  $("refreshInventory").onclick=()=>loadInventory().catch(e=>message("inventoryMessage",e.message));
+  $("inventoryThreshold").onchange=()=>loadInventory().catch(e=>message("inventoryMessage",e.message));
+  $("saveInventoryAdjustment").onclick=async()=>{
+    try{
+      const payload={product_id:Number($("inventoryProduct").value),variant_id:$("inventoryVariant").value?Number($("inventoryVariant").value):null,adjustment_type:$("inventoryAdjustmentType").value,quantity:Number($("inventoryQuantity").value),reason:$("inventoryReason").value.trim()};
+      if(!payload.product_id||!payload.reason)throw new Error("Choose a product and enter a reason.");
+      if(payload.adjustment_type!=="set"&&payload.quantity<1)throw new Error("Quantity must be greater than zero.");
+      const result=await request("/admin/inventory/adjustments",{method:"POST",body:JSON.stringify(payload)});
+      message("inventoryMessage","Stock updated: "+result.stock_before+" → "+result.stock_after,true);
+      $("inventoryReason").value="";await loadInventory();await loadProducts();
+    }catch(e){message("inventoryMessage",e.message);}
+  };
   $("searchProducts").onclick=()=>loadProducts($("productSearch").value).catch(e=>message("productMessage",e.message));
   async function loadOrders(){
     const status=$("orderStatusFilter").value;const rows=await request("/admin/orders?limit=200"+(status?"&status="+encodeURIComponent(status):""));$("orderList").innerHTML="";
