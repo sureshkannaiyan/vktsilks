@@ -28,6 +28,7 @@ class ProductOut(BaseModel):
     price: Decimal
     sale_price: Decimal | None
     stock_quantity: int
+    is_new_arrival: bool = False
     images: list[ProductImageOut] = []
     variants: list[ProductVariantOut] = []
     campaign_price: Decimal | None = None
