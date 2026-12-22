@@ -20,7 +20,7 @@ app.add_middleware(
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-VKT-Session"],
 )
 app.include_router(catalog.router, prefix=settings.api_prefix)
 app.include_router(tryon.router, prefix=settings.api_prefix)

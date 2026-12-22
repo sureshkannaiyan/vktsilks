@@ -1,17 +1,20 @@
 from typing import Literal
+from datetime import datetime, timedelta
+from sqlalchemy import select, func
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Product
 from ..models_platform import Customer, CustomerActivity, User
+from ..security import require_roles
 from ..security import get_optional_current_user
 from ..services.customer_activity import hash_session_id, link_visitor_activity
 
 router = APIRouter(tags=["customer-activity"])
 
 class ActivityEventIn(BaseModel):
-    event_type: Literal["page_view", "product_view", "search"]
+    event_type: Literal["page_view", "product_view", "search", "heartbeat"]
     product_id: int | None = Field(default=None, ge=1)
     page_key: Literal["home", "shop", "product", "cart", "account"] | None = None
     query_length: int | None = Field(default=None, ge=0, le=120)
@@ -68,3 +71,43 @@ def record_storefront_activity(
     ))
     db.commit()
     return {"accepted": True}
+
+
+@router.get("/admin/crm/live-users")
+def list_live_customer_sessions(
+    window_minutes: int = 3,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    """Return recent storefront sessions; only pseudonymous session hashes are stored."""
+    window_minutes = min(max(window_minutes, 1), 15)
+    cutoff = datetime.utcnow() - timedelta(minutes=window_minutes)
+    grouped = db.execute(
+        select(CustomerActivity.session_hash, func.max(CustomerActivity.occurred_at).label("last_seen"))
+        .where(CustomerActivity.session_hash.is_not(None), CustomerActivity.occurred_at >= cutoff)
+        .group_by(CustomerActivity.session_hash)
+        .order_by(func.max(CustomerActivity.occurred_at).desc())
+        .limit(200)
+    ).all()
+    sessions = []
+    for digest, last_seen in grouped:
+        latest = db.scalar(
+            select(CustomerActivity)
+            .where(CustomerActivity.session_hash == digest, CustomerActivity.occurred_at == last_seen)
+            .order_by(CustomerActivity.id.desc()).limit(1)
+        )
+        if latest is None:
+            continue
+        customer = db.get(Customer, latest.customer_id) if latest.customer_id else None
+        details = latest.details or {}
+        sessions.append({
+            "visitor_type": "customer" if customer else "anonymous",
+            "customer_name": customer.full_name if customer else "Anonymous visitor",
+            "email": customer.email if customer else None,
+            "phone": customer.phone if customer else None,
+            "page": details.get("page_key") or "Storefront",
+            "activity": latest.activity_type,
+            "product_name": details.get("product_name"),
+            "last_seen": last_seen,
+        })
+    return {"active_count": len(sessions), "window_minutes": window_minutes, "items": sessions}

@@ -1,6 +1,30 @@
 (() => {
 const API='/api/v1', $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
+const vktSessionKey='vkt_activity_session';
+let vktSessionId='';
+try{
+ vktSessionId=localStorage.getItem(vktSessionKey)||'';
+ if(!/^[a-f0-9-]{32,64}$/i.test(vktSessionId)){
+  vktSessionId=globalThis.crypto?.randomUUID?.()||('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16);}));
+  localStorage.setItem(vktSessionKey,vktSessionId);
+ }
+}catch(_){vktSessionId='';}
+function vktPageKey(){
+ const p=location.pathname.toLowerCase();
+ if(p.includes('product'))return 'product';
+ if(p.includes('cart')||location.hash==='#cart')return 'cart';
+ if(p.includes('account')||location.hash==='#account')return 'account';
+ if(p.includes('shop')||p.includes('collection'))return 'shop';
+ return 'home';
+}
+function sendVktActivity(eventType='heartbeat',extra={}){
+ if(!vktSessionId)return;
+ const headers={'Content-Type':'application/json','X-VKT-Session':vktSessionId};
+ if(token)headers.Authorization='Bearer '+token;
+ fetch(API+'/activity',{method:'POST',headers,keepalive:true,body:JSON.stringify({event_type:eventType,page_key:vktPageKey(),...extra})}).catch(()=>{});
+}
+
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(n||0));
 function apiErrorMessage(detail,status){
@@ -71,6 +95,7 @@ function bindProductCards(root){
  });
 }
 function showProductDetails(p){
+ sendVktActivity('product_view',{product_id:Number(p.id)});
  let modal=document.getElementById('vkt-product-viewer');
  if(!modal){modal=document.createElement('div');modal.id='vkt-product-viewer';document.body.append(modal);}
  const imgs=productImages(p),price=productPrice(p),variants=p.variants||[];
@@ -459,6 +484,9 @@ async function renderPublishedCMSSections(){
 }
 
 function bind(){
+ sendVktActivity('page_view');
+ window.setInterval(()=>{if(!document.hidden)sendVktActivity('heartbeat');},30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sendVktActivity('heartbeat');});
  let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load(true);});
  $('#vkt-apply-filters')?.addEventListener('click',()=>{window.vktCategory='';load(true);});
  $('#vkt-clear-filters')?.addEventListener('click',()=>{['#vkt-filter-category','#vkt-min-price','#vkt-max-price'].forEach(s=>{const x=$(s);if(x)x.value='';});$('#vkt-sort').value='newest';window.vktCategory='';if($('#q'))$('#q').value='';load(true);});

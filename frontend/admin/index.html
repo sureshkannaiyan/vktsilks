@@ -325,6 +325,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="reports">Reports & Analytics</button>
         <button data-tab="emails">Email Centre</button>
         <button data-tab="customers">CRM Customers</button>
+        <button data-tab="liveUsers">Live Users Activity</button>
+        <button data-tab="crmReports">CRM Reports</button>
         <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="cms" id="cmsTab">CMS Design Studio</button>
@@ -522,6 +524,24 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div>
             <div class="row"><select id="customerLifecycle"><option value="">All lifecycle stages</option><option value="new">New</option><option value="active">Active</option><option value="repeat">Repeat</option><option value="inactive">Inactive</option></select><select id="customerSourceFilter"><option value="">All sources</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select><select id="customerConsentFilter"><option value="">All consent states</option><option value="true">Marketing consent</option><option value="false">No marketing consent</option></select></div>
             <div id="customerList" class="list"></div><div class="row"><button class="secondary" id="loadMoreCustomers" type="button">Load more customers</button><span id="customerPageInfo" class="muted"></span></div><h3>Customer 360 profile</h3><div id="customer360" class="hint">Select a customer to view their CRM activity.</div></div>
+        </div>
+      </section>
+
+      <section id="liveUsers" class="section">
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>Live Users Activity</h2><p class="muted">Storefront visitors active within the last 3 minutes. Refreshes automatically while this screen is open.</p></div><button class="secondary" id="refreshLiveUsers" type="button">Refresh now</button></div>
+          <div id="liveUserSummary" class="grid" style="margin:12px 0"></div>
+          <div id="liveUserList" class="list"><p class="muted">Loading live activity…</p></div>
+          <p class="muted">Visitor identity is shown only when linked to a customer account. Anonymous session identifiers and precise location are not exposed.</p>
+        </div>
+      </section>
+
+      <section id="crmReports" class="section">
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM Reports & Reminders</h2><p class="muted">Customer acquisition, lead pipeline, engagement and follow-up workload.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh reports</button></div>
+          <div id="crmReportCards" class="grid" style="margin-top:14px"></div>
+          <div class="grid" style="margin-top:14px"><div class="panel"><h3>Lead pipeline</h3><div id="crmLeadReport" class="list"></div></div><div class="panel"><h3>Customers by source</h3><div id="crmSourceReport" class="list"></div></div><div class="panel"><h3>Most viewed products · 30 days</h3><div id="crmProductReport" class="list"></div></div><div class="panel"><h3>Customer activity · 30 days</h3><div id="crmActivityReport" class="list"></div></div><div class="panel wide"><h3>Follow-up reminders · overdue and due within 24 hours</h3><div id="crmDueReminders" class="list"></div></div></div>
+          <p id="crmReportMessage" class="muted" aria-live="polite"></p>
         </div>
       </section>
 
@@ -746,6 +766,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
     if(btn.dataset.tab==="campaigns"){loadCampaigns().catch(e=>message("campaignMessage",e.message));loadCoupons().catch(e=>message("couponMessage",e.message));}
+    if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
+    if(btn.dataset.tab==="crmReports")loadCrmReports().catch(e=>message("crmReportMessage",e.message));
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
@@ -1311,6 +1333,50 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   }
   $("refreshLeads").onclick=()=>loadLeads().catch(e=>message("leadMessage",e.message));
   $("refreshFollowups").onclick=()=>loadFollowups().catch(e=>message("followMessage",e.message));
+
+
+  async function loadLiveUsers(){
+    const data=await request("/admin/crm/live-users?window_minutes=3");
+    $("liveUserSummary").innerHTML="";
+    const card=document.createElement("div");card.className="panel";
+    const label=document.createElement("div");label.className="muted";label.textContent="Active storefront sessions";
+    const value=document.createElement("strong");value.textContent=String(data.active_count);
+    card.append(label,value);$("liveUserSummary").append(card);
+    const list=$("liveUserList");list.innerHTML="";
+    if(!data.items.length){list.textContent="No active storefront visitors at the moment.";return;}
+    data.items.forEach(v=>{
+      const el=document.createElement("div");el.className="item";
+      const info=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("div");
+      name.textContent=v.customer_name+(v.visitor_type==="customer"?" · Customer":"");
+      meta.className="muted";meta.textContent=[v.email,v.phone,"Page: "+v.page,v.product_name?"Product: "+v.product_name:null,"Activity: "+v.activity.replaceAll("_"," "),"Last seen: "+new Date(v.last_seen).toLocaleTimeString()].filter(Boolean).join(" · ");
+      info.append(name,meta);el.append(info);list.append(el);
+    });
+  }
+  $("refreshLiveUsers").onclick=()=>loadLiveUsers().catch(e=>message("liveUserList",e.message));
+  async function loadCrmReports(){
+    const data=await request("/admin/crm/reports");
+    const cards=[
+      ["Total customers",data.customers.total],
+      ["New customers · 30 days",data.customers.new_last_30_days],
+      ["Active visitors now",data.active_storefront_sessions],
+      ["Pending follow-ups",data.follow_ups.pending],
+      ["Overdue follow-ups",data.follow_ups.overdue],
+      ["Due in next 24 hours",data.follow_ups.due_next_24_hours]
+    ];
+    $("crmReportCards").innerHTML="";
+    cards.forEach(([label,value])=>{const el=document.createElement("div");el.className="panel";const a=document.createElement("div"),b=document.createElement("strong");a.className="muted";a.textContent=label;b.textContent=String(value);el.append(a,b);$("crmReportCards").append(el);});
+    const fill=(id,rows)=>{const root=$(id);root.innerHTML="";const entries=Object.entries(rows||{});if(!entries.length){root.textContent="No data yet.";return;}entries.forEach(([k,v])=>{const el=document.createElement("div");el.className="item";const a=document.createElement("span"),b=document.createElement("strong");a.textContent=k.replaceAll("_"," ");b.textContent=String(v);el.append(a,b);root.append(el);});};
+    fill("crmLeadReport",data.leads_by_stage);fill("crmSourceReport",data.customers_by_source);fill("crmActivityReport",data.activity_last_30_days);
+    const reminders=$("crmDueReminders");reminders.innerHTML="";
+    if(!data.due_reminders.length)reminders.textContent="No overdue or upcoming follow-ups.";
+    data.due_reminders.forEach(f=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");title.textContent=f.customer_name||f.lead_title||("Follow-up #"+f.id);meta.className="muted";meta.textContent=[f.notes,f.assigned_to_name?"Assigned to "+f.assigned_to_name:null,new Date(f.due_at).toLocaleString(),f.overdue?"OVERDUE":"Due soon"].filter(Boolean).join(" · ");info.append(title,meta);el.append(info);reminders.append(el);});
+    const products=$("crmProductReport");products.innerHTML="";
+    if(!data.top_viewed_products.length)products.textContent="No product view data yet.";
+    data.top_viewed_products.forEach(p=>{const el=document.createElement("div");el.className="item";const a=document.createElement("span"),b=document.createElement("strong");a.textContent=p.name;b.textContent=p.views+" views";el.append(a,b);products.append(el);});
+    message("crmReportMessage","Updated "+new Date(data.generated_at).toLocaleString()+".",true);
+  }
+  $("refreshCrmReports").onclick=()=>loadCrmReports().catch(e=>message("crmReportMessage",e.message));
+  const liveUsersRefreshTimer=setInterval(()=>{if($("liveUsers")?.classList.contains("active"))loadLiveUsers().catch(()=>{});},15000);
 
   async function loadSegments(){
     try{
