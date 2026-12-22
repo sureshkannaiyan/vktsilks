@@ -11,6 +11,7 @@ from email.utils import formatdate
 import base64
 import hashlib
 import html
+import re
 import imaplib
 import secrets
 import smtplib
@@ -77,6 +78,47 @@ def _append_sent(raw: bytes, message_id: str) -> None:
             raise RuntimeError("IMAP server rejected Sent-folder archive.")
 
 
+
+def _email_content_fragment(value: str) -> str:
+    """Extract the body fragment from legacy full-document templates before wrapping."""
+    match = re.search(r"<body\b[^>]*>(.*?)</body\s*>", value or "", flags=re.IGNORECASE | re.DOTALL)
+    return match.group(1) if match else (value or "")
+
+
+def _vkt_branded_email_html(*, subject: str, content_html: str) -> str:
+    """Wrap every transactional/customer HTML email in the responsive VKT brand shell."""
+    safe_subject = html.escape(subject)
+    logo_url = "https://vktsilksandsarees.in/assets/images/vkt-image-02.webp"
+    return (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        f"<title>{safe_subject}</title></head>"
+        "<body style='margin:0;padding:0;background:#f7f0e5;font-family:Arial,Helvetica,sans-serif;color:#342433;'>"
+        "<table role='presentation' width='100%' cellspacing='0' cellpadding='0' border='0' "
+        "style='background:#f7f0e5;padding:26px 10px;'><tr><td align='center'>"
+        "<table role='presentation' width='600' cellspacing='0' cellpadding='0' border='0' "
+        "style='width:100%;max-width:600px;background:#fffdf8;border:1px solid #eadbc4;border-radius:16px;overflow:hidden;'>"
+        "<tr><td align='center' style='padding:22px 24px;background:#4a1732;'>"
+        f"<img src='{logo_url}' width='190' alt='VKT Silks &amp; Sarees' "
+        "style='display:block;width:190px;max-width:70%;height:auto;border:0;margin:0 auto 10px;'>"
+        "<div style='font-family:Georgia,serif;font-size:22px;font-weight:bold;color:#fff7e9;'>VKT Silks &amp; Sarees</div>"
+        "<div style='font-size:12px;letter-spacing:1px;color:#f0d8b4;margin-top:5px;'>TRADITION IN EVERY THREAD</div>"
+        "</td></tr>"
+        "<tr><td style='padding:30px 28px;font-size:15px;line-height:1.7;color:#3e3440;'>"
+        f"<h1 style='margin:0 0 20px;font-family:Georgia,serif;font-size:23px;line-height:1.25;color:#71183f;'>{safe_subject}</h1>"
+        f"{content_html}"
+        "</td></tr>"
+        "<tr><td style='padding:22px 24px;background:#4a1732;color:#f8ead8;text-align:center;font-size:12px;line-height:1.7;'>"
+        "<strong style='font-family:Georgia,serif;font-size:16px;color:#fff7e9;'>VKT Silks &amp; Sarees</strong><br>"
+        "2, Nawab Thottam Main Rd, Woraiyur, Tiruchirappalli, Tamil Nadu 620003<br>"
+        "Customer Support: <a href='tel:+918220033325' style='color:#f5d18b;text-decoration:none;'>+91 82200 33325</a>"
+        " &nbsp;|&nbsp; <a href='mailto:contact@vktsilksandsarees.in' style='color:#f5d18b;text-decoration:none;'>contact@vktsilksandsarees.in</a><br>"
+        "<a href='https://vktsilksandsarees.in' style='color:#f5d18b;text-decoration:none;'>vktsilksandsarees.in</a>"
+        "<div style='margin-top:12px;color:#d9c1b0;font-size:11px;'>You are receiving this message because it relates to your VKT account, order or support request.</div>"
+        "</td></tr></table></td></tr></table></body></html>"
+    )
+
+
 def send_email(
     db: Session, *, recipient: str, subject: str, text_body: str,
     html_body: str | None = None, category: str = "notification",
@@ -99,7 +141,9 @@ def send_email(
     message["Date"] = formatdate(localtime=False)
     message.set_content(text_body)
     if html_body:
-        message.add_alternative(html_body, subtype="html")
+        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html=_email_content_fragment(html_body)), subtype="html")
+    else:
+        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html="<p style=\"margin:0;white-space:pre-line\">" + html.escape(text_body) + "</p>"), subtype="html")
     raw = message.as_bytes(policy=policy.SMTP)
     encrypted = _cipher().encrypt(raw).decode()
 
