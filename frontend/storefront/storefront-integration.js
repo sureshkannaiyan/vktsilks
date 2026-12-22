@@ -331,7 +331,7 @@ async function showCheckout(){
    '<label>Order notes<textarea name="customer_notes" maxlength="1000"></textarea></label>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
-  const form=$('#vkt-checkout-form'),newWrap=$('#vkt-new-address-wrap'),addressSelect=$('#vkt-checkout-address');
+  const form=$('#vkt-checkout-form'),newWrap=$('#vkt-new-address-wrap'),addressSelect=$('#vkt-checkout-address');let cachedNewAddress=null;
   $('#vkt-add-new-address').onclick=()=>{newWrap.hidden=false;if(addressSelect)addressSelect.disabled=true;const button=$('#vkt-add-new-address');button.textContent='Adding a new delivery address';button.disabled=true;};
   $('#vkt-cancel-new-address')?.addEventListener('click',()=>{newWrap.hidden=true;if(addressSelect)addressSelect.disabled=false;const button=$('#vkt-add-new-address');button.textContent='＋ Add another delivery address';button.disabled=false;});
   const placeOrder=async(payload,method,deliveryAddress)=>{
@@ -358,8 +358,12 @@ async function showCheckout(){
     if(!newWrap.hidden){
      const data={full_name:fd.get('full_name'),phone:fd.get('phone'),address_line1:fd.get('address_line1'),address_line2:fd.get('address_line2')||'',city:fd.get('city'),state:fd.get('state'),postal_code:fd.get('postal_code'),country:fd.get('country')||'India',is_default:false};
      if(fd.get('save_address')==='true'){
-      const saved=await api('/account/addresses',{method:'POST',body:JSON.stringify(data)});
-      payload.address_id=Number(saved.id);deliveryAddress=saved;
+      const draftKey=JSON.stringify(data);
+      if(!cachedNewAddress||cachedNewAddress.draftKey!==draftKey){
+       const saved=await api('/account/addresses',{method:'POST',body:JSON.stringify(data)});
+       cachedNewAddress={draftKey,saved};
+      }
+      payload.address_id=Number(cachedNewAddress.saved.id);deliveryAddress=cachedNewAddress.saved;
      }else{
       payload.shipping_address=data;deliveryAddress=data;
      }
