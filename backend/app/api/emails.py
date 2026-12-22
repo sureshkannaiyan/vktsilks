@@ -16,6 +16,7 @@ router = APIRouter(prefix="/admin/emails", tags=["outbound-email"])
 
 class CustomerEmailSend(BaseModel):
     customer_id: int | None = None
+    customer_ids: list[int] = Field(default_factory=list, max_length=250)
     lifecycle_status: str | None = None
     source: str | None = None
     subject: str = Field(min_length=2, max_length=998)
@@ -36,6 +37,7 @@ class EmailSignaturePayload(BaseModel):
     website: str = Field(default="", max_length=300)
     email: str = Field(default="", max_length=254)
     social_links: list[dict] = Field(default_factory=list, max_length=8)
+    image_path: str = Field(default="", max_length=500)
 
 
 class _SafeEmailHTML(HTMLParser):
@@ -109,6 +111,9 @@ def delete_email_signature(signature_id: str, db: Session = Depends(get_db), act
 
 def _signature_html(item: dict) -> str:
     fields = []
+    image_path = str(item.get("image_path") or "").strip()
+    if image_path.startswith("/media/") and ".." not in image_path:
+        fields.append(f'<img src="{escape(image_path, quote=True)}" alt="VKT signature logo" style="max-width:180px;max-height:90px;display:block;margin-bottom:8px" />')
     for key in ("full_name", "designation", "phone", "email"):
         value = str(item.get(key) or "").strip()
         if value:
@@ -117,15 +122,19 @@ def _signature_html(item: dict) -> str:
     if website:
         url = website if website.startswith(("https://", "http://")) else "https://" + website
         fields.append(f'<div><a href="{escape(url, quote=True)}">{escape(website)}</a></div>')
+    icons = {"instagram": "◎", "facebook": "f", "youtube": "▶", "linkedin": "in", "twitter": "𝕏", "whatsapp": "◉", "pinterest": "p", "telegram": "➤"}
     socials = []
     for social in item.get("social_links", []):
-        label, href = str(social.get("label") or "").strip(), str(social.get("url") or "").strip()
+        if not isinstance(social, dict):
+            continue
+        label = str(social.get("label") or "").strip()
+        href = str(social.get("url") or "").strip()
         if label and urlparse(href).scheme in {"https", "http"}:
-            socials.append(f'<a href="{escape(href, quote=True)}">{escape(label)}</a>')
+            glyph = next((value for key, value in icons.items() if key in label.lower()), "↗")
+            socials.append(f'<a href="{escape(href, quote=True)}" aria-label="{escape(label, quote=True)}" title="{escape(label, quote=True)}" style="display:inline-block;margin-right:8px;text-decoration:none">{glyph}</a>')
     if socials:
-        fields.append("<div>" + " &nbsp;|&nbsp; ".join(socials) + "</div>")
+        fields.append("<div>" + " ".join(socials) + "</div>")
     return '<div style="margin-top:20px;padding-top:12px;border-top:1px solid #ddd;font-family:Arial,sans-serif;font-size:13px;line-height:1.6">' + "".join(fields) + "</div>"
-
 
 @router.get("/recipients")
 def list_email_recipients(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
@@ -147,6 +156,8 @@ def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db
     if payload.customer_id:
         stmt = stmt.where(Customer.id == payload.customer_id)
     else:
+        if payload.customer_ids:
+            stmt = stmt.where(Customer.id.in_(payload.customer_ids))
         if payload.lifecycle_status:
             stmt = stmt.where(Customer.lifecycle_status == payload.lifecycle_status)
         if payload.source:
@@ -160,7 +171,7 @@ def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db
         staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
         if not staff:
             safe.append(customer)
-    if not payload.customer_id and not (payload.lifecycle_status or payload.source):
+    if not payload.customer_id and not payload.customer_ids and not (payload.lifecycle_status or payload.source):
         safe = []
     external = []
     for raw in payload.recipient_emails:
@@ -173,7 +184,7 @@ def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db
         raise HTTPException(status_code=422, detail="Confirm that every manually entered or imported recipient has consented to receive these emails.")
     if payload.customer_id and not safe and not external:
         raise HTTPException(status_code=400, detail="Customer not found, has no email address, or has not consented to marketing emails.")
-    if not payload.customer_id and not (payload.lifecycle_status or payload.source) and not external:
+    if not payload.customer_id and not payload.customer_ids and not (payload.lifecycle_status or payload.source) and not external:
         raise HTTPException(status_code=422, detail="Choose a customer filter or provide recipient email addresses.")
     recipients = [(c.email, c.id) for c in safe]
     existing = {address.lower() for address, _ in recipients}
