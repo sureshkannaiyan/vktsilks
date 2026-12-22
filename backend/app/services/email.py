@@ -11,6 +11,7 @@ from email.utils import formatdate
 import base64
 import hashlib
 import html
+import re
 import imaplib
 import secrets
 import smtplib
@@ -78,6 +79,12 @@ def _append_sent(raw: bytes, message_id: str) -> None:
 
 
 
+def _email_content_fragment(value: str) -> str:
+    """Extract the body fragment from legacy full-document templates before wrapping."""
+    match = re.search(r"<body\\b[^>]*>(.*?)</body\\s*>", value or "", flags=re.IGNORECASE | re.DOTALL)
+    return match.group(1) if match else (value or "")
+
+
 def _vkt_branded_email_html(*, subject: str, content_html: str) -> str:
     """Wrap every transactional/customer HTML email in the responsive VKT brand shell."""
     safe_subject = html.escape(subject)
@@ -134,7 +141,7 @@ def send_email(
     message["Date"] = formatdate(localtime=False)
     message.set_content(text_body)
     if html_body:
-        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html=html_body), subtype="html")
+        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html=_email_content_fragment(html_body)), subtype="html")
     else:
         message.add_alternative(_vkt_branded_email_html(subject=subject, content_html="<p style=\"margin:0;white-space:pre-line\">" + html.escape(text_body) + "</p>"), subtype="html")
     raw = message.as_bytes(policy=policy.SMTP)
