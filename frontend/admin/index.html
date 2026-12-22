@@ -360,6 +360,24 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           </div>
           <div class="panel"><h2>Campaigns</h2><p class="muted">Drafts do not affect prices. Activate a campaign only after checking its schedule and target.</p><button class="secondary" id="refreshCampaigns">Refresh campaigns</button><div id="campaignList" class="list"></div></div>
         </div>
+        <div class="panel" style="margin-top:16px">
+          <h2>Coupon codes</h2><p class="muted">Create customer-entered checkout codes. New coupons start inactive; activate them after review.</p>
+          <div class="grid">
+            <div><label>Coupon code</label><input id="couponCode" maxlength="40" placeholder="VKTWELCOME10"></div>
+            <div><label>Description</label><input id="couponDescription" maxlength="300" placeholder="Welcome offer"></div>
+            <div><label>Discount type</label><select id="couponType"><option value="percentage">Percentage</option><option value="fixed">Fixed amount (₹)</option></select></div>
+            <div><label>Discount value</label><input id="couponValue" type="number" min="0.01" step="0.01"></div>
+            <div><label>Minimum order (₹)</label><input id="couponMinimum" type="number" min="0" step="0.01" value="0"></div>
+            <div><label>Maximum discount (₹, optional)</label><input id="couponMaximum" type="number" min="0.01" step="0.01"></div>
+            <div><label>Starts</label><input id="couponStart" type="datetime-local"></div>
+            <div><label>Ends</label><input id="couponEnd" type="datetime-local"></div>
+            <div><label>Total usage limit (optional)</label><input id="couponUsageLimit" type="number" min="1" step="1" placeholder="Unlimited"></div>
+            <div><label>Uses per customer</label><input id="couponCustomerLimit" type="number" min="1" max="100" step="1" value="1"></div>
+          </div>
+          <button id="createCouponBtn" style="margin-top:12px">Save coupon as inactive</button><p id="couponMessage" class="muted" aria-live="polite"></p>
+          <div class="row" style="justify-content:space-between;align-items:center"><h3>Existing coupons</h3><button id="refreshCoupons" class="secondary" type="button">Refresh coupons</button></div>
+          <div id="couponList" class="list"></div>
+        </div>
       </section>
 
       
@@ -727,6 +745,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
+    if(btn.dataset.tab==="campaigns"){loadCampaigns().catch(e=>message("campaignMessage",e.message));loadCoupons().catch(e=>message("couponMessage",e.message));}
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
@@ -944,6 +963,31 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     });
   }
   $("refreshCampaigns").onclick=()=>loadCampaigns().catch(e=>message("campaignMessage",e.message));
+  async function loadCoupons(){
+    const rows=await request("/admin/coupons");$("couponList").innerHTML="";
+    rows.forEach(c=>{
+      const el=document.createElement("div");el.className="item";
+      const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
+      title.textContent=c.code;meta.className="muted";
+      meta.textContent=[c.description,c.discount_type==="percentage"?c.discount_value+"% off":"₹"+c.discount_value+" off","Min ₹"+c.minimum_order_amount,c.max_discount_amount?"Max ₹"+c.max_discount_amount:"No discount cap","Used "+c.used_count+(c.usage_limit?" / "+c.usage_limit:""),"Per customer "+c.per_customer_limit,new Date(c.starts_at).toLocaleString()+" – "+new Date(c.ends_at).toLocaleString()].filter(Boolean).join(" · ");
+      info.append(title,meta);const right=document.createElement("div");right.className="row";
+      const badge=document.createElement("span");badge.className="status";badge.textContent=c.is_active?"Active":"Inactive";right.append(badge);
+      const btn=document.createElement("button");btn.className="secondary";btn.type="button";btn.textContent=c.is_active?"Deactivate":"Activate";
+      btn.onclick=async()=>{try{await request("/admin/coupons/"+c.id+"/status",{method:"PATCH",body:JSON.stringify({is_active:!c.is_active})});await loadCoupons();}catch(e){message("couponMessage",e.message);}};
+      right.append(btn);el.append(info,right);$("couponList").append(el);
+    });
+    if(!rows.length)$("couponList").textContent="No coupons created yet.";
+  }
+  $("createCouponBtn").onclick=async()=>{
+    try{
+      const start=$("couponStart").value,end=$("couponEnd").value;
+      if(!start||!end||new Date(end)<=new Date(start))throw new Error("Enter a valid coupon start and end date.");
+      const payload={code:$("couponCode").value.trim(),description:$("couponDescription").value.trim(),discount_type:$("couponType").value,discount_value:Number($("couponValue").value),minimum_order_amount:Number($("couponMinimum").value||0),max_discount_amount:$("couponMaximum").value?Number($("couponMaximum").value):null,starts_at:new Date(start).toISOString(),ends_at:new Date(end).toISOString(),usage_limit:$("couponUsageLimit").value?Number($("couponUsageLimit").value):null,per_customer_limit:Number($("couponCustomerLimit").value||1)};
+      const created=await request("/admin/coupons",{method:"POST",body:JSON.stringify(payload)});
+      message("couponMessage","Coupon "+created.code+" saved as inactive.",true);$("couponCode").value="";$("couponDescription").value="";$("couponValue").value="";$("couponMaximum").value="";await loadCoupons();
+    }catch(e){message("couponMessage",e.message);}
+  };
+  $("refreshCoupons").onclick=()=>loadCoupons().catch(e=>message("couponMessage",e.message));
   function resetProductForm(){
     ["productId","productSku","productSlug","productName","productCategory","productDescription","productPrice","productSalePrice","productCostPrice","productImages"].forEach(id=>$(id).value=""); $("productVariants").innerHTML=""; addProductVariantRow(); $("productNewArrival").checked=false; $("productImageFile").value=""; renderProductImages();
     $("productStock").value="0";$("productActive").value="false";$("productFormTitle").textContent="Add product";$("productMessage").textContent="";

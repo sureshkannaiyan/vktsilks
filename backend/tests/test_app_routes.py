@@ -8,6 +8,17 @@ def test_health_endpoint():
     assert response.json()["status"] == "ok"
 
 
+from fastapi.testclient import TestClient
+from app.main import app
+
+
+def test_coupon_routes_are_registered():
+    paths = {route.path for route in app.routes}
+    assert "/api/v1/admin/coupons" in paths
+    assert "/api/v1/admin/coupons/{coupon_id}/status" in paths
+    assert "/api/v1/coupons/validate" in paths
+
+
 def test_expected_platform_routes_are_registered():
     paths = {route.path for route in app.routes}
     expected = {
