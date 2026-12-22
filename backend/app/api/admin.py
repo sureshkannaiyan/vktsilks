@@ -1041,8 +1041,16 @@ def adjust_inventory(
         "delta": delta, "reason": payload.reason.strip()})
     db.commit()
     db.refresh(movement)
+    back_in_stock_result = {"matched": 0, "sent": 0}
+    if before <= 0 < after:
+        try:
+            from .back_in_stock import dispatch_back_in_stock_notifications
+            back_in_stock_result = dispatch_back_in_stock_notifications(db, product.id, payload.variant_id, actor.id)
+        except Exception:
+            pass
     return {"id": movement.id, "product_id": product.id, "variant_id": payload.variant_id,
-        "stock_before": before, "stock_after": after, "quantity_delta": delta}
+        "stock_before": before, "stock_after": after, "quantity_delta": delta,
+        "back_in_stock_notifications": back_in_stock_result}
 
 
 class ProductImageIn(BaseModel):
@@ -1259,6 +1267,11 @@ def update_product(
     ).where(Product.id == product_id))
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
+    previous_product_stock = int(product.stock_quantity or 0)
+    previous_variant_stock = {
+        (variant.sku or "", variant.variant_type, variant.variant_value): (variant.id, int(variant.stock_quantity or 0))
+        for variant in product.variants
+    }
     for key, value in payload.model_dump(exclude={"images", "variants"}).items():
         setattr(product, key, value)
     try:
@@ -1268,6 +1281,21 @@ def update_product(
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Product SKU/slug/variant SKU conflict, or a variant is still referenced by a cart or order.")
+    if previous_product_stock <= 0 < int(product.stock_quantity or 0):
+        try:
+            from .back_in_stock import dispatch_back_in_stock_notifications
+            dispatch_back_in_stock_notifications(db, product.id, None, actor.id)
+        except Exception:
+            pass
+    for variant in product.variants:
+        key = (variant.sku or "", variant.variant_type, variant.variant_value)
+        previous = previous_variant_stock.get(key)
+        if previous and previous[1] <= 0 < int(variant.stock_quantity or 0):
+            try:
+                from .back_in_stock import dispatch_back_in_stock_notifications
+                dispatch_back_in_stock_notifications(db, product.id, variant.id, actor.id)
+            except Exception:
+                pass
     return {"id": product.id, "sku": product.sku, "slug": product.slug, "is_active": product.is_active}
 
 

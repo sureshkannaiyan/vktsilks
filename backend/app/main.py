@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from .config import settings
-from .api import catalog, tryon, campaigns, storefront, auth, admin, commerce, payments, chatbot, activity, segments, auth_otp, emails, reviews
+from .api import back_in_stock, catalog, tryon, campaigns, storefront, auth, admin, commerce, payments, chatbot, activity, segments, auth_otp, emails, reviews
 from . import models, models_platform  # noqa: F401
 
 app = FastAPI(title=settings.app_name, version="0.2.0")
@@ -36,6 +36,7 @@ app.include_router(chatbot.router, prefix=settings.api_prefix)
 app.include_router(activity.router, prefix=settings.api_prefix)
 app.include_router(segments.router, prefix=settings.api_prefix)
 app.include_router(reviews.router)
+app.include_router(back_in_stock.router)
 
 
 @app.get("/healthz", tags=["system"])
