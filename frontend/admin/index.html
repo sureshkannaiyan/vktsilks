@@ -620,6 +620,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   }
   $("loadMoreCustomers").onclick=()=>loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));
   $("composeEmailMode").onchange=()=>{const mode=$("composeEmailMode").value;$("composeSingleWrap").classList.toggle("hidden",mode!=="one");$("composeMultiWrap").classList.toggle("hidden",mode!=="selected");$("composeFilters").classList.toggle("hidden",mode!=="filtered");$("composeCustomWrap").classList.toggle("hidden",mode!=="custom");};
+  $("composeEmailMode").dispatchEvent(new Event("change"));
   let importedEmailAddresses=[],selectedCustomerIds=new Set(),emailRecipientRows=[];
   function parseEmailAddresses(raw){return [...new Set((String(raw||"").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)||[]).map(x=>x.toLowerCase()))];}
   function updateCustomRecipientPreview(){const all=[...new Set([...parseEmailAddresses($("composeCustomEmails").value),...importedEmailAddresses])];$("composeRecipientPreview").textContent=all.length+" unique email address(es) ready · "+Math.max(0,all.length-250)+" over the send limit";return all;}
