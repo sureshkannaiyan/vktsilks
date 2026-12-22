@@ -19,6 +19,35 @@
     .status{font-size:12px;border-radius:20px;padding:4px 9px;background:#edf3f8;color:#45647d}.hint{padding:12px;border-radius:10px;background:#f0f6fb;color:#557087;font-size:13px}
     .error{color:#a52836;font-size:13px}.success{color:#177348;font-size:13px}.hidden{display:none!important}
     @media(max-width:760px){.shell{padding:14px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.top{align-items:flex-start}.item{align-items:flex-start;flex-direction:column}}
+  
+    /* Admin workspace layout */
+    #appPanel{padding-left:258px;min-height:100vh}
+    .top{position:sticky;top:0;z-index:20;background:#fff;margin:0 -24px 22px;padding:14px 24px;border-bottom:1px solid #e2eaf1;box-shadow:0 3px 14px #173f5b08}
+    .top .brand{gap:12px}.top .mark{width:42px;height:42px;border-radius:12px}
+    .top-actions{display:flex;align-items:center;gap:12px}
+    .profile-trigger{display:flex;align-items:center;gap:10px;border:1px solid #e1e9f0;background:#fff;color:#19314a;padding:6px 12px 6px 7px;border-radius:13px}
+    .avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#176ba6,#7a83d2);color:#fff;font-size:12px;font-weight:800}
+    .profile-copy{text-align:left;line-height:1.25}.profile-copy strong{display:block;font-size:13px}.profile-copy small{color:#718397;font-size:11px}
+    .icon-btn{width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:12px;background:#eef4f8;color:#31536e;font-size:19px}
+    .profile-menu{position:absolute;right:72px;top:68px;z-index:30;width:250px;padding:15px;background:#fff;border:1px solid #e0e9f1;border-radius:14px;box-shadow:0 14px 40px #183a551c}
+    .profile-menu strong{display:block}.profile-menu .muted{margin:4px 0 12px}.profile-menu button{width:100%;text-align:left;margin-top:7px}
+    .nav{position:fixed;z-index:25;left:0;top:0;bottom:0;width:238px;overflow-y:auto;display:flex;flex-direction:column;flex-wrap:nowrap;gap:6px;margin:0;padding:22px 14px;background:linear-gradient(180deg,#123f66,#155b86);border-right:1px solid #164b70}
+    .nav:before{content:"VKT SILKS & SAREES";display:block;color:#fff;font-size:13px;font-weight:800;letter-spacing:1.1px;padding:8px 10px 22px}
+    .nav button{width:100%;flex:0 0 auto;text-align:left;padding:11px 13px;border-radius:10px;background:transparent;color:#d9e9f5;font-weight:600;font-size:13px}
+    .nav button:hover{background:#ffffff18}.nav button.active{background:#fff;color:#14547e;box-shadow:0 4px 12px #082f4b30}
+    .section{scroll-margin-top:90px}
+    @media(max-width:760px){
+      #appPanel{padding-left:0}
+      .nav{top:auto;bottom:0;width:100%;height:auto;max-height:42vh;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:8px;gap:6px;border-radius:16px 16px 0 0}
+      .nav:before{display:none}
+      .nav button{width:auto;min-width:max-content;padding:10px 12px}
+      .top{margin:0 -14px 16px;padding:12px 14px;position:sticky}
+      .top .brand h1{font-size:16px}.top .brand .muted{display:none}
+      .profile-copy{display:none}.profile-trigger{padding:5px;border:0}
+      .profile-menu{right:14px;top:62px}
+      .section{padding-bottom:48px}
+    }
+
   </style>
 </head>
 <body>
@@ -34,8 +63,16 @@
 
     <section id="appPanel" class="hidden">
       <header class="top">
-        <div class="brand"><div class="mark">VKT</div><div><h1>VKT Administration</h1><div id="userLabel" class="muted"></div></div></div>
-        <button class="secondary" id="logoutBtn">Sign out</button>
+        <div class="brand"><div class="mark">VKT</div><div><h1>VKT Silks & Sarees</h1><div class="muted">Administration workspace</div></div></div>
+        <div class="top-actions">
+          <button class="profile-trigger" id="profileTrigger" aria-expanded="false" aria-label="Open profile settings"><span class="avatar" id="userAvatar">VK</span><span class="profile-copy"><strong id="profileName">Administrator</strong><small id="profileRole">Admin</small></span><span aria-hidden="true">⌄</span></button>
+          <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out">↪</button>
+        </div>
+        <div id="profileMenu" class="profile-menu hidden">
+          <strong id="profileFullName">Administrator</strong><div id="profileEmail" class="muted"></div>
+          <div id="profileRoleDetail" class="muted"></div>
+          <button class="secondary" id="profileClose">Close profile</button>
+        </div>
       </header>
       <nav class="nav">
         <button class="active" data-tab="dashboard">Dashboard</button>
@@ -289,6 +326,9 @@
       token=data.access_token; user=data.user;
       $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
       $("userLabel").textContent=user.full_name+" · "+user.role;
+      const initials=user.full_name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
+      $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
+      $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
       document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
       document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
       document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
@@ -300,6 +340,9 @@
       } else $("usersTab").classList.add("hidden");
     } catch(e){message("loginMessage",e.message);}
   };
+  $("profileTrigger").onclick=()=>{const open=$("profileMenu").classList.toggle("hidden")===false;$("profileTrigger").setAttribute("aria-expanded",String(open));};
+  $("profileClose").onclick=()=>{$("profileMenu").classList.add("hidden");$("profileTrigger").setAttribute("aria-expanded","false");};
+  document.addEventListener("click",e=>{if(!$("profileMenu").contains(e.target)&&!$("profileTrigger").contains(e.target)){$("profileMenu").classList.add("hidden");$("profileTrigger").setAttribute("aria-expanded","false");}});
   $("logoutBtn").onclick=()=>{token="";user=null;$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";};
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
