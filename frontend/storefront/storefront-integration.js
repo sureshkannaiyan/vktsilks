@@ -208,6 +208,10 @@ function login(){
    try{
     if(mode==='login'){
      const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
+     if(d.user?.role!=='customer'){
+      box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Please use the secure staff portal.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a>';
+      return;
+     }
      token=d.access_token;localStorage.setItem('vkt_access_token',token);await showCustomerDashboard(d.user);return;
     }
     if(mode==='register'){
@@ -236,6 +240,19 @@ function login(){
    else if(control.dataset.authAction==='forgot'){mode='forgot';values.password='';values.otp='';values.new_password='';render();}
   }));
  };
+ if(token){
+  showModal('account');
+  box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Checking your account…</h2><p>Please wait while we securely restore your session.</p>';
+  api('/auth/me').then(user=>{
+   if(user.role==='customer')return showCustomerDashboard(user);
+   box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Staff / Admin account</h2><p>This is a staff account. Use the secure staff portal to access administration tools.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-clear-staff-session">Sign out</button>';
+   box.querySelector('#vkt-clear-staff-session')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');render();});
+  }).catch(()=>{
+   token='';localStorage.removeItem('vkt_access_token');
+   render();
+  });
+  return;
+ }
  render();showModal('account');
 }
 async function showCustomerOrder(orderId,box){
@@ -280,11 +297,22 @@ async function showCustomerDashboard(user){
   box.querySelector('#vkt-cancel-address').onclick=()=>{addressForm.hidden=true;};
   addressForm.onsubmit=async ev=>{ev.preventDefault();const payload=Object.fromEntries(new FormData(addressForm).entries());payload.is_default=addressForm.elements.is_default.checked;try{const saved=await api('/account/addresses'+(editingAddressId?'/'+editingAddressId:''),{method:editingAddressId?'PUT':'POST',body:JSON.stringify(payload)});if(saved.is_default)safeAddresses.forEach(x=>x.is_default=false);const i=safeAddresses.findIndex(x=>x.id===saved.id);if(i>=0)safeAddresses[i]=saved;else safeAddresses.unshift(saved);addressForm.hidden=true;renderAddresses();note('Address saved.');}catch(e){box.querySelector('#vkt-address-message').textContent=e.message;}};
   box.querySelector('#vkt-profile-form').onsubmit=async ev=>{ev.preventDefault();const form=ev.currentTarget;try{const saved=await api('/account/profile',{method:'PUT',body:JSON.stringify({full_name:form.elements.full_name.value,phone:form.elements.phone.value})});box.querySelector('#vkt-profile-message').textContent='Profile updated successfully.';box.querySelector('.vkt-account-head h2').textContent=saved.full_name;}catch(e){box.querySelector('#vkt-profile-message').textContent=e.message;}};
-  $('#vkt-account-logout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');hideModal('account');note('You have been signed out.');});
+  $('#vkt-account-logout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');const label=$('.signin-tool span');if(label)label.textContent='Sign In';hideModal('account');note('You have been signed out.');});
   note('Signed in successfully.');
  }catch(e){
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Welcome back</h2><p>Signed in, but account details could not be loaded.</p><p>'+esc(e.message||'Please try again.')+'</p><button class="btn" id="vkt-account-retry">Retry</button><button class="btn" onclick="hideModal(\'account\')">Continue Shopping</button>';
   $('#vkt-account-retry').onclick=()=>showCustomerDashboard(user);
+ }
+}
+async function openWishlist(){
+ if(!token){login();return;}
+ try{
+  const user=await api('/auth/me');
+  if(user.role!=='customer'){login();return;}
+  await showCustomerDashboard(user);
+  $('#account [data-tab="wishlist"]')?.click();
+ }catch(_){
+  token='';localStorage.removeItem('vkt_access_token');login();
  }
 }
 function ensureLogin(){if(token)return true;login();return false;}
@@ -484,6 +512,12 @@ async function renderPublishedCMSSections(){
 }
 
 function bind(){
+ if(token){
+  api('/auth/me').then(user=>{
+   const label=$('.signin-tool span');
+   if(label)label.textContent=user.role==='customer'?'My Account':'Staff Portal';
+  }).catch(()=>{token='';localStorage.removeItem('vkt_access_token');});
+ }
  sendVktActivity('page_view');
  window.setInterval(()=>{if(!document.hidden)sendVktActivity('heartbeat');},30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sendVktActivity('heartbeat');});
@@ -495,12 +529,14 @@ function bind(){
  // Capture account/cart actions before legacy inline handlers so all entry points
  // consistently open the live sign-in, OTP registration and cart workflows.
  document.addEventListener('click',e=>{
-  const trigger=e.target.closest('.signin-tool, .cart-tool, [onclick*="showModal"]');
+  const trigger=e.target.closest('.signin-tool, .wishlist-tool, .cart-tool, [onclick*="showModal"]');
   if(!trigger)return;
   const inline=trigger.getAttribute('onclick')||'';
   const isCart=trigger.classList.contains('cart-tool')||inline.includes("'cart'")||inline.includes('"cart"');
+  const isWishlist=trigger.classList.contains('wishlist-tool');
   const isAccount=trigger.classList.contains('signin-tool')||inline.includes("'account'")||inline.includes('"account"');
   if(isCart){e.preventDefault();e.stopImmediatePropagation();showCart();}
+  else if(isWishlist){e.preventDefault();e.stopImmediatePropagation();openWishlist();}
   else if(isAccount){e.preventDefault();e.stopImmediatePropagation();login();}
  },true);
  $$('#shop .product').forEach(p=>p.remove());
