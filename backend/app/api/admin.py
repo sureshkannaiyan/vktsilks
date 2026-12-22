@@ -12,7 +12,7 @@ from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer, CustomerActivity,
-    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense,
+    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS,
 )
 from ..security import require_roles
 from ..services.email import send_order_email, send_order_status_email
@@ -1108,6 +1108,28 @@ def admin_update_order_payment_status(
             pass
     return {"id": order.id, "payment_status": order.payment_status}
 
+
+
+@router.get("/notifications/sms")
+def admin_list_sms_notifications(
+    status: str | None = None,
+    order_id: int | None = None,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    stmt = select(OutboundSMS).order_by(OutboundSMS.created_at.desc()).limit(min(max(limit, 1), 200))
+    if status:
+        stmt = stmt.where(OutboundSMS.status == status)
+    if order_id:
+        stmt = stmt.where(OutboundSMS.order_id == order_id)
+    return [{
+        "id": row.id, "order_id": row.order_id, "recipient": row.recipient,
+        "template_id": row.template_id, "status": row.status,
+        "provider_request_id": row.provider_request_id,
+        "error_message": row.error_message, "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    } for row in db.scalars(stmt).all()]
 
 
 class CustomerConsentIn(BaseModel):

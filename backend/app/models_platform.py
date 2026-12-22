@@ -328,3 +328,19 @@ class OperatingExpense(Base):
     reference: Mapped[str] = mapped_column(String(120), default="")
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class OutboundSMS(Base):
+    """MSG91 transactional SMS request and provider outcome."""
+    __tablename__ = "outbound_sms"
+    __table_args__ = (UniqueConstraint("dedupe_key", name="uq_outbound_sms_dedupe_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dedupe_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    recipient: Mapped[str] = mapped_column(String(24))
+    template_id: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
+    provider_request_id: Mapped[str] = mapped_column(String(120), default="")
+    error_message: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

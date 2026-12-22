@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     imap_host: str = "imap.secureserver.net"
     imap_port: int = 993
     imap_sent_folder: str = "Sent"
+    msg91_enabled: bool = False
+    msg91_authkey: str = ""
+    msg91_sms_template_id: str = ""
+    msg91_sms_url: str = "https://control.msg91.com/api/v5/flow"
+    msg91_timeout_seconds: int = 15
     razorpay_enabled: bool = False
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
