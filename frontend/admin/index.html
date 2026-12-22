@@ -370,6 +370,11 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           <div id="inventorySummary" class="grid" style="margin:14px 0"></div>
           <div id="inventoryList" class="list"></div>
         </div>
+        <div class="panel" style="margin-top:14px">
+          <div class="row" style="align-items:center;justify-content:space-between"><h2>Back-in-stock alerts</h2><div class="row"><select id="backStockStatus"><option value="all">All subscribers</option><option value="subscribed">Waiting for stock</option><option value="notified">Email notified</option><option value="notifying">Sending</option></select><button id="refreshBackStock" class="secondary" type="button">Refresh alerts</button></div></div>
+          <p class="muted">Customers who requested an email when an unavailable product or variant becomes available.</p>
+          <div id="backStockSummary" class="muted"></div><div id="backStockList" class="list"></div><p id="backStockMessage" class="muted" aria-live="polite"></p>
+        </div>
         <div class="grid" style="margin-top:14px">
           <div class="panel"><h2>Adjust stock</h2>
             <label>Product / SKU <select id="inventoryProduct"></select></label>
@@ -723,6 +728,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
+    if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
   async function loadReviews(){
     const status=$("reviewStatusFilter").value;
@@ -1095,6 +1101,29 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   }
   $("inventoryProduct").onchange=updateInventoryVariants;
   $("refreshInventory").onclick=()=>loadInventory().catch(e=>message("inventoryMessage",e.message));
+  async function loadBackStockSubscriptions(){
+    const status=$("backStockStatus").value;
+    const rows=await request("/admin/back-in-stock/subscriptions?status="+encodeURIComponent(status)+"&limit=300");
+    $("backStockList").innerHTML="";
+    $("backStockSummary").textContent=rows.length+" subscription"+(rows.length===1?"":"s")+" shown";
+    if(!rows.length){$("backStockList").textContent="No back-in-stock subscribers in this view.";return;}
+    rows.forEach(row=>{
+      const card=document.createElement("article");card.className="item";
+      const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div"),error=document.createElement("div");
+      title.textContent=row.product_name+(row.variant?" · "+row.variant:"");
+      meta.className="muted";meta.textContent=[row.sku,row.email,row.customer_name,row.phone,row.status,"Attempts: "+row.notification_attempts,row.notified_at?"Notified: "+new Date(row.notified_at).toLocaleString():"Requested: "+new Date(row.created_at).toLocaleString()].filter(Boolean).join(" · ");
+      info.append(title,meta);card.append(info);
+      if(row.last_error){error.className="muted";error.textContent=row.last_error;card.append(error);}
+      if(row.status==="subscribed"&&row.last_error){
+        const retry=document.createElement("button");retry.type="button";retry.className="secondary";retry.textContent="Retry email";
+        retry.onclick=async()=>{try{retry.disabled=true;await request("/admin/back-in-stock/subscriptions/"+row.id+"/retry",{method:"POST"});message("backStockMessage","Notification email sent.",true);await loadBackStockSubscriptions();}catch(e){message("backStockMessage",e.message);retry.disabled=false;}};
+        card.append(retry);
+      }
+      $("backStockList").append(card);
+    });
+  }
+  $("refreshBackStock").onclick=()=>loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
+  $("backStockStatus").onchange=()=>loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   $("inventoryThreshold").onchange=()=>loadInventory().catch(e=>message("inventoryMessage",e.message));
   $("saveInventoryAdjustment").onclick=async()=>{
     try{

@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from sqlalchemy import (
     Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text,
-    UniqueConstraint,
+    UniqueConstraint, Index, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
@@ -424,5 +424,26 @@ class ProductReview(Base):
     admin_note: Mapped[str] = mapped_column(String(500), default="")
     moderated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     moderated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class BackInStockSubscription(Base):
+    """Customer request for a one-time email when an item becomes available."""
+    __tablename__ = "back_in_stock_subscriptions"
+    __table_args__ = (
+        Index("uq_back_in_stock_product_variant_email", "product_id",
+              text("COALESCE(variant_id, 0)"), text("lower(email)"), unique=True),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    variant_id: Mapped[int | None] = mapped_column(ForeignKey("product_variants.id", ondelete="CASCADE"), nullable=True, index=True)
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    customer_name: Mapped[str] = mapped_column(String(180), default="")
+    phone: Mapped[str] = mapped_column(String(30), default="")
+    status: Mapped[str] = mapped_column(String(24), default="subscribed", index=True)
+    notification_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
