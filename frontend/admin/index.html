@@ -91,6 +91,7 @@
     .nav button[data-tab="segments"]:before{content:"◎"}
     .nav button[data-tab="leads"]:before{content:"↗"}
     .nav button[data-tab="branding"]:before{content:"◇"}
+    .nav button[data-tab="cms"]:before{content:"✧"}
     .nav button[data-tab="homepage"]:before{content:"▧"}
     .nav button[data-tab="users"]:before{content:"♧"}
     .nav button:hover{background:#ffffff19}
@@ -272,7 +273,20 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 .email-signature-launch{width:42px;height:42px;min-width:42px;padding:0;display:inline-grid;place-items:center;font-size:20px}
 @media(max-width:640px){.email-signature-overlay{padding:0;place-items:end center}.email-signature-modal{width:100%;max-height:96dvh;border-radius:20px 20px 0 0;padding:16px}.email-signature-modal .grid{grid-template-columns:minmax(0,1fr)}.email-signature-modal .wide{grid-column:auto}}
 @media(max-width:640px) and (orientation:landscape){.email-signature-overlay{place-items:center;padding:8px}.email-signature-modal{max-height:98dvh;border-radius:14px}.email-signature-modal .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>
+
+    .cms-layout{align-items:start}.cms-toolbar{display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:12px;margin:16px 0}
+    .cms-editor-tabs{display:flex;gap:8px;margin:14px 0 8px;flex-wrap:wrap}.cms-editor-tabs button.active{background:#8f0b43;color:#fff}
+    .cms-code{width:100%;min-height:310px;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2;background:#281b24;color:#f8e9dc;border:1px solid #5d3346;border-radius:12px;padding:15px;white-space:pre;overflow:auto}
+    .cms-actions{margin-top:12px}.cms-preview-frame{width:100%;min-height:560px;overflow:auto;background:#fff;border:1px solid #ead9b6;border-radius:12px;padding:8px}
+    #cmsPreviewFrame{display:block;width:100%;height:560px;border:0;background:#fff}.cms-generated-image img{max-width:100%;max-height:340px;object-fit:contain;border-radius:12px;margin-top:12px}
+    .cms-generated-image a{color:#8f0b43;font-weight:700}.cms-heading{align-items:center}
+    .cms-chat-messages{display:grid;gap:8px;max-height:250px;overflow:auto;padding:12px;background:#fbf2e5;border:1px solid #ead9b6;border-radius:12px}
+    .cms-chat-message{padding:10px 12px;border-radius:10px;background:#fff;color:#54223a;white-space:pre-wrap;font-size:13px}
+    .cms-chat-message.user{background:#8d0b43;color:#fff;margin-left:12%}
+    @media(max-width:900px){.cms-toolbar{grid-template-columns:1fr 1fr}}
+    @media(max-width:560px){.cms-toolbar{grid-template-columns:1fr}.cms-code{min-height:240px;font-size:11px}.cms-preview-frame{min-height:420px}#cmsPreviewFrame{height:420px}.cms-actions>*{flex:1 1 100%}}
+
+  </style>
 </head>
 <body>
   <main class="shell">
@@ -311,6 +325,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="customers">CRM Customers</button>
         <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
+        <button data-tab="cms" id="cmsTab">CMS Design Studio</button>
         <button data-tab="branding">Website Branding</button>
         <button data-tab="homepage">Homepage Content</button>
         <button data-tab="users" id="usersTab">Staff & Users</button>
@@ -530,6 +545,48 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         </div>
       </section>
 
+
+      <section id="cms" class="section">
+        <div class="grid cms-layout">
+          <div class="panel wide">
+            <div class="row cms-heading"><div><h2>VKT CMS Design Studio</h2><p class="muted">Build pages with manual code or ask GPT-6.3 Astra to design them. Changes remain drafts until you publish.</p></div><span class="status">AI model: GPT-6.3 Astra</span></div>
+            <div class="cms-toolbar">
+              <div><label>Page / section key</label><input id="cmsSectionKey" maxlength="100" value="home_custom_design" placeholder="home_custom_design"></div>
+              <div><label>Section title</label><input id="cmsSectionTitle" maxlength="220" placeholder="New VKT collection experience"></div>
+              <div><label>Display order</label><input id="cmsSortOrder" type="number" value="10"></div>
+              <div><label>Visibility</label><select id="cmsVisible"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
+            </div>
+            <div class="cms-editor-tabs"><button type="button" class="secondary active" data-cms-editor="html">HTML</button><button type="button" class="secondary" data-cms-editor="css">CSS</button><button type="button" class="secondary" data-cms-editor="javascript">JavaScript</button></div>
+            <label id="cmsCodeLabel" for="cmsHtml">HTML source</label>
+            <textarea id="cmsHtml" class="cms-code" spellcheck="false" placeholder="<section class='vkt-hero'>...</section>"></textarea>
+            <textarea id="cmsCss" class="cms-code hidden" spellcheck="false" placeholder="/* Responsive VKT styles */"></textarea>
+            <textarea id="cmsJavascript" class="cms-code hidden" spellcheck="false" placeholder="// Optional page interactions"></textarea>
+            <div class="row cms-actions"><button type="button" class="secondary" id="cmsPreviewBtn">Refresh live preview</button><button type="button" class="secondary" id="cmsSaveDraftBtn">Save draft</button><button type="button" id="cmsPublishBtn">Publish to website</button></div>
+            <p id="cmsSaveMessage" class="muted" role="status"></p>
+          </div>
+          <div class="panel wide">
+            <div class="row"><div><h2>AI web design chat</h2><p class="muted">Continue the conversation with GPT-6.3 Astra. It can redesign or refine the current HTML, CSS and JavaScript.</p></div><span class="status">GPT-6.3 Astra</span></div>
+            <div id="cmsChatMessages" class="cms-chat-messages" aria-live="polite"><p class="muted">Tell Astra what you want to create or change.</p></div>
+            <label for="cmsAIPrompt">Your design instruction</label>
+            <textarea id="cmsAIPrompt" rows="3" maxlength="4000" placeholder="Design a premium silk saree collection hero with maroon and antique gold, responsive layout and elegant motion."></textarea>
+            <div class="row"><button type="button" id="cmsAskAI">Send to Astra</button><button type="button" class="secondary" id="cmsApplyAI" disabled>Apply generated code</button><button type="button" class="secondary" id="cmsClearChat">New chat</button></div>
+            <p id="cmsAIMessage" class="muted" role="status"></p>
+          </div>
+          <div class="panel wide">
+            <h2>AI image generation</h2>
+            <p class="muted">Generate original VKT website banners and campaign visuals. Images are saved to the public media library as WebP.</p>
+            <label for="cmsImagePrompt">Image description</label><textarea id="cmsImagePrompt" rows="3" maxlength="3000" placeholder="A premium maroon Kanchipuram silk saree displayed elegantly, wide luxury ecommerce banner."></textarea>
+            <div class="row"><select id="cmsImageSize" aria-label="Image orientation"><option value="1536x1024">Landscape banner</option><option value="1024x1536">Portrait</option><option value="1024x1024">Square</option></select><button type="button" id="cmsGenerateImage">Generate image</button></div>
+            <div id="cmsGeneratedImage" class="cms-generated-image"></div><p id="cmsImageMessage" class="muted" role="status"></p>
+          </div>
+          <div class="panel wide">
+            <div class="row"><h2>Responsive preview</h2><select id="cmsPreviewWidth" aria-label="Preview device"><option value="100%">Desktop</option><option value="768px">Tablet</option><option value="390px">Mobile</option></select></div>
+            <div class="cms-preview-frame"><iframe id="cmsPreviewFrame" title="CMS page preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div>
+          </div>
+          <div class="panel wide"><h2>Saved CMS sections</h2><button type="button" class="secondary" id="cmsRefreshSections">Refresh sections</button><div id="cmsSectionList" class="list"></div></div>
+        </div>
+      </section>
+
       <section id="emails" class="section">
         <div class="grid">
           <div class="panel wide">
@@ -631,14 +688,14 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       const initials=user.full_name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
       $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
       $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
-      document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+      document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="cms"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
       document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
       document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
       await loadDashboard();
       Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadEmailRecipients(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
-        await Promise.all([loadSettings(),loadSections(),loadUsers()]);
+        await Promise.all([loadSettings(),loadSections(),loadUsers(),loadCMSSections()]);
       } else $("usersTab").classList.add("hidden");
     } catch(e){message("loginMessage",e.message);}
   };
@@ -1225,6 +1282,93 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     const rows=await request("/admin/homepage/sections");$("sectionList").innerHTML="";
     rows.forEach(s=>{const el=document.createElement("div");el.className="item";const a=document.createElement("div");const title=document.createElement("strong");title.textContent=s.title||s.section_key;const sub=document.createElement("div");sub.className="muted";sub.textContent=s.section_type+" · "+(s.is_published?"published":"draft");a.append(title,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent="Edit";btn.onclick=()=>{$("sectionKey").value=s.section_key;$("sectionTitle").value=s.title;$("sectionType").value=s.section_type;$("sectionImage").value=s.image_path||"";$("sectionOrder").value=s.sort_order;$("sectionVisible").value=String(s.is_visible);$("sectionPublished").value=String(s.is_published);$("sectionData").value=JSON.stringify(s.section_data,null,2);};el.append(a,btn);$("sectionList").append(el);});
   }
+
+  let cmsAIResult=null, cmsActiveEditor="html", cmsLastImagePath="", cmsAIHistory=[];
+  const cmsEditors={html:"cmsHtml",css:"cmsCss",javascript:"cmsJavascript"};
+  function cmsCode(kind){return $(cmsEditors[kind]).value||"";}
+  function cmsBuildPreview(){
+    const html=cmsCode("html"),css=cmsCode("css"),js=cmsCode("javascript");
+    const safeCss=css.split("<" + "/style").join("<" + "\\/style");
+    const safeJs=js.split("<" + "/script").join("<" + "\\/script");
+    const closeScript="<" + "/script>";
+    const doc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}'+safeCss+'</style></head><body>'+html+'<script>'+safeJs+closeScript+'</body></html>';
+    $("cmsPreviewFrame").srcdoc=doc;
+  }
+  function cmsLoadEditor(kind){
+    cmsActiveEditor=kind;
+    Object.entries(cmsEditors).forEach(([key,id])=>$(id).classList.toggle("hidden",key!==kind));
+    document.querySelectorAll("[data-cms-editor]").forEach(b=>b.classList.toggle("active",b.dataset.cmsEditor===kind));
+    $("cmsCodeLabel").textContent=kind==="javascript"?"JavaScript source":kind==="css"?"CSS source":"HTML source";
+  }
+  function cmsChatLine(role,content){
+    const root=$("cmsChatMessages");if(root.querySelector(".muted"))root.innerHTML="";
+    const line=document.createElement("div");line.className="cms-chat-message "+role;line.textContent=content;root.append(line);root.scrollTop=root.scrollHeight;
+  }
+  document.querySelectorAll("[data-cms-editor]").forEach(b=>b.addEventListener("click",()=>cmsLoadEditor(b.dataset.cmsEditor)));
+  $("cmsPreviewBtn").onclick=cmsBuildPreview;
+  $("cmsPreviewWidth").onchange=()=>{$("cmsPreviewFrame").style.width=$("cmsPreviewWidth").value;};
+  async function cmsSave(publish){
+    const key=$("cmsSectionKey").value.trim();
+    if(!/^[a-zA-Z0-9_-]{2,100}$/.test(key))throw Error("Use a section key with 2–100 letters, numbers, hyphens or underscores.");
+    const payload={section_key:key,title:$("cmsSectionTitle").value.trim(),section_type:"custom_html",
+      section_data:{html:cmsCode("html"),css:cmsCode("css"),javascript:cmsCode("javascript"),editor_version:1},
+      image_path:cmsLastImagePath||null,sort_order:Number($("cmsSortOrder").value||0),
+      is_visible:$("cmsVisible").value==="true",is_published:!!publish};
+    await request("/admin/homepage/sections/"+encodeURIComponent(key),{method:"PUT",body:JSON.stringify(payload)});
+    message("cmsSaveMessage",publish?"CMS section published to the storefront.":"CMS section saved as draft.",true);
+    await loadCMSSections();
+  }
+  $("cmsSaveDraftBtn").onclick=async()=>{try{await cmsSave(false);}catch(e){message("cmsSaveMessage",e.message);}};
+  $("cmsPublishBtn").onclick=async()=>{if(!confirm("Publish this custom HTML section to the VKT storefront?"))return;try{await cmsSave(true);}catch(e){message("cmsSaveMessage",e.message);}};
+  async function loadCMSSections(){
+    try{
+      const rows=await request("/admin/homepage/sections");const root=$("cmsSectionList");root.innerHTML="";
+      rows.filter(s=>s.section_type==="custom_html").forEach(s=>{
+        const item=document.createElement("div");item.className="item";
+        const copy=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
+        title.textContent=s.title||s.section_key;meta.className="muted";meta.textContent=s.section_key+" · "+(s.is_published?"published":"draft")+" · "+(s.is_visible?"visible":"hidden");
+        copy.append(title,meta);const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Edit";
+        edit.onclick=()=>{const d=s.section_data||{};$("cmsSectionKey").value=s.section_key;$("cmsSectionTitle").value=s.title||"";
+          $("cmsHtml").value=d.html||"";$("cmsCss").value=d.css||"";$("cmsJavascript").value=d.javascript||"";
+          $("cmsSortOrder").value=s.sort_order??0;$("cmsVisible").value=String(s.is_visible);cmsLastImagePath=s.image_path||"";cmsBuildPreview();window.scrollTo({top:0,behavior:"smooth"});};
+        item.append(copy,edit);root.append(item);
+      });
+      if(!root.children.length)root.innerHTML='<p class="muted">No custom HTML sections saved yet.</p>';
+    }catch(e){message("cmsSaveMessage",e.message);}
+  }
+  $("cmsRefreshSections").onclick=loadCMSSections;
+  $("cmsAskAI").onclick=async()=>{
+    const prompt=$("cmsAIPrompt").value.trim();if(prompt.length<8){message("cmsAIMessage","Describe the design you want (at least 8 characters).");return;}
+    const btn=$("cmsAskAI");btn.disabled=true;cmsChatLine("user",prompt);message("cmsAIMessage","GPT-6.3 Astra is working on your design…");
+    try{
+      cmsAIResult=await request("/admin/cms/ai-design",{method:"POST",body:JSON.stringify({prompt,html:cmsCode("html"),css:cmsCode("css"),javascript:cmsCode("javascript"),history:cmsAIHistory})});
+      cmsAIHistory.push({role:"user",content:prompt},{role:"assistant",content:cmsAIResult.summary||"Design updated."});
+      cmsAIHistory=cmsAIHistory.slice(-12);cmsChatLine("assistant",cmsAIResult.summary||"Design generated.");
+      $("cmsApplyAI").disabled=false;message("cmsAIMessage","Review the generated code and preview before saving or publishing.",true);
+      $("cmsAIPrompt").value="";
+    }catch(e){message("cmsAIMessage",e.message);cmsChatLine("assistant","The design request failed: "+e.message);}finally{btn.disabled=false;}
+  };
+  $("cmsApplyAI").onclick=()=>{
+    if(!cmsAIResult)return;
+    $("cmsHtml").value=cmsAIResult.html;$("cmsCss").value=cmsAIResult.css;$("cmsJavascript").value=cmsAIResult.javascript;
+    cmsLoadEditor("html");cmsBuildPreview();message("cmsAIMessage","Generated code applied to the editor. Save as draft or publish after review.",true);
+  };
+  $("cmsClearChat").onclick=()=>{cmsAIHistory=[];cmsAIResult=null;$("cmsApplyAI").disabled=true;$("cmsChatMessages").innerHTML='<p class="muted">New design conversation started.</p>';};
+  $("cmsGenerateImage").onclick=async()=>{
+    const prompt=$("cmsImagePrompt").value.trim();if(prompt.length<8){message("cmsImageMessage","Describe the image you want (at least 8 characters).");return;}
+    const btn=$("cmsGenerateImage");btn.disabled=true;message("cmsImageMessage","Generating your VKT image…");
+    try{
+      const result=await request("/admin/cms/generate-image",{method:"POST",body:JSON.stringify({prompt,size:$("cmsImageSize").value})});
+      cmsLastImagePath=result.path;$("cmsGeneratedImage").innerHTML="";
+      const img=document.createElement("img");img.src=result.path;img.alt="AI-generated VKT website image";
+      const link=document.createElement("a");link.href=result.path;link.target="_blank";link.rel="noopener";link.textContent="Open generated image";
+      const insert=document.createElement("button");insert.type="button";insert.className="secondary";insert.textContent="Insert image into HTML";
+      insert.onclick=()=>{$("cmsHtml").value+='<img src="'+result.path+'" alt="VKT silk collection" loading="lazy">';cmsLoadEditor("html");cmsBuildPreview();};
+      $("cmsGeneratedImage").append(img,link,document.createTextNode(" "),insert);
+      message("cmsImageMessage","Image generated and saved: "+result.path,true);
+    }catch(e){message("cmsImageMessage",e.message);}finally{btn.disabled=false;}
+  };
+
 })();
 </script>
 </body>

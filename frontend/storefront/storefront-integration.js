@@ -344,6 +344,35 @@ async function showCheckout(){
   });
  }catch(e){note(e.message);}
 }
+
+async function renderPublishedCMSSections(){
+ try{
+  const sections=await api('/storefront/homepage');
+  const custom=(Array.isArray(sections)?sections:[]).filter(s=>s.section_type==='custom_html');
+  if(!custom.length)return;
+  const shop=$('#shop');if(!shop||document.querySelector('.vkt-cms-published-sections'))return;
+  const slot=document.createElement('div');slot.className='vkt-cms-published-sections';
+  custom.forEach(section=>{
+   const data=section.section_data||{},frame=document.createElement('iframe');
+   frame.title=section.title||'VKT custom website section';frame.loading='lazy';
+   frame.setAttribute('sandbox','allow-scripts allow-forms allow-popups');
+   const css=String(data.css||'').split('<'+'/style').join('<'+'\\/style');
+   const js=String(data.javascript||'').split('<'+'/script').join('<'+'\\/script');
+   const closeStyle='<'+'/style>',closeScript='<'+'/script>';
+   const resizeScript='try{const send=()=>parent.postMessage({type:"vkt-cms-height",height:Math.min(document.documentElement.scrollHeight,2400)},"*");new ResizeObserver(send).observe(document.documentElement);window.addEventListener("load",send);setTimeout(send,500)}catch(e){}';
+   frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}'+css+closeStyle+'</head><body>'+String(data.html||'')+'<script>'+resizeScript+js+closeScript+'</body></html>';
+   frame.style.cssText='display:block;width:100%;min-height:260px;height:640px;border:0;overflow:hidden';
+   slot.append(frame);
+  });
+  shop.parentNode.insertBefore(slot,shop);
+  window.addEventListener('message',event=>{
+   if(!event.data||event.data.type!=='vkt-cms-height')return;
+   const frame=[...slot.querySelectorAll('iframe')].find(item=>item.contentWindow===event.source);
+   if(frame)frame.style.height=Math.max(220,Math.min(2400,Number(event.data.height)||640))+'px';
+  });
+ }catch(e){/* CMS content is optional; storefront remains usable when it is unavailable. */}
+}
+
 function bind(){
  let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load(true);});
  $('#vkt-apply-filters')?.addEventListener('click',()=>{window.vktCategory='';load(true);});
@@ -362,7 +391,7 @@ function bind(){
   else if(isAccount){e.preventDefault();e.stopImmediatePropagation();login();}
  },true);
  $$('#shop .product').forEach(p=>p.remove());
- Promise.allSettled([loadCategories(),load()]);
+ Promise.allSettled([loadCategories(),load(),renderPublishedCMSSections()]);
 }
 let st=document.createElement('style');
 st.textContent='.vkt-spinner{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:vkt-spin .7s linear infinite}@keyframes vkt-spin{to{transform:rotate(360deg)}}.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
