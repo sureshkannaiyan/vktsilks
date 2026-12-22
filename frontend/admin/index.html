@@ -48,6 +48,65 @@
       .section{padding-bottom:48px}
     }
 
+  
+    /* VKT heritage visual system */
+    :root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#3a1727;background:#fbf6ec;font-synthesis:none}
+    body{background:#fbf6ec;color:#3a1727}
+    .shell{max-width:none;padding:0 28px 32px 276px}
+    #loginPanel{background:#fffdf8;border:1px solid #ead9b6;box-shadow:0 18px 55px #5b142018;border-radius:22px}
+    .mark{background:linear-gradient(145deg,#8f073d,#c51a5b)!important;border:2px solid #e8bd4c;box-shadow:0 4px 14px #7c0b3a30}
+    h1,h2,h3,h4{color:#50152d}
+    .muted{color:#87716e}
+    .panel{background:#fffdf9;border:1px solid #eddfc6;border-radius:16px;box-shadow:0 8px 24px #5a19300b}
+    input,select,textarea{border-color:#e5d6c2;border-radius:10px;color:#3a1727;background:#fffefa}
+    input:focus,select:focus,textarea:focus{outline:2px solid #e9c96f;outline-offset:1px}
+    button{background:#990b46;color:#fff;border-radius:10px}
+    button:hover{background:#760735}
+    button.secondary{background:#f5ead6;color:#74143a}
+    button.danger{background:#a73545}
+    .status{background:#f6ecd9;color:#75462c}
+    .hint{background:#fbf2df;color:#785c46}
+    #appPanel{padding-left:0;min-height:100vh}
+    .top{margin:0 -28px 24px;padding:16px 28px 16px 276px;background:#fffdf9;border-bottom:1px solid #ead9b6;box-shadow:0 4px 18px #5b14200a}
+    .top .brand .mark{width:48px;height:48px;border-radius:50%;font-size:14px}
+    .top .brand h1{font-size:20px;letter-spacing:-.35px}
+    .top .brand .muted{font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+    .profile-trigger{border-color:#eadcc8;background:#fffefa;color:#50152d}
+    .avatar{background:linear-gradient(135deg,#8f073d,#c51a5b);border:2px solid #e8bd4c}
+    .icon-btn{background:#f6ead9;color:#83103e}
+    .profile-menu{background:#fffdf9;border-color:#ead9b6}
+    .nav{width:248px;padding:18px 13px;background:linear-gradient(180deg,#71072f,#970b46 60%,#650629);border-right:1px solid #5b0929;box-shadow:5px 0 24px #4e092016}
+    .nav:before{content:"VKT  •  SINCE 1987";font-size:12px;letter-spacing:1.4px;padding:12px 12px 24px;border-bottom:1px solid #ffffff25;margin-bottom:10px}
+    .nav button{display:flex;align-items:center;gap:12px;padding:12px 13px;color:#f8e8dc;border-radius:10px;font-size:13px;letter-spacing:.1px}
+    .nav button:before{display:inline-grid;place-items:center;width:22px;height:22px;font-size:16px;opacity:.95}
+    .nav button[data-tab="dashboard"]:before{content:"⌂"}
+    .nav button[data-tab="campaigns"]:before{content:"✦"}
+    .nav button[data-tab="products"]:before{content:"▤"}
+    .nav button[data-tab="inventory"]:before{content:"▦"}
+    .nav button[data-tab="orders"]:before{content:"▣"}
+    .nav button[data-tab="reports"]:before{content:"▥"}
+    .nav button[data-tab="emails"]:before{content:"✉"}
+    .nav button[data-tab="customers"]:before{content:"♙"}
+    .nav button[data-tab="segments"]:before{content:"◎"}
+    .nav button[data-tab="leads"]:before{content:"↗"}
+    .nav button[data-tab="branding"]:before{content:"◇"}
+    .nav button[data-tab="homepage"]:before{content:"▧"}
+    .nav button[data-tab="users"]:before{content:"♧"}
+    .nav button:hover{background:#ffffff19}
+    .nav button.active{background:#fff8ed;color:#850b3d;box-shadow:0 5px 15px #3c041d38;font-weight:750}
+    .section{scroll-margin-top:90px}
+    .section h2,.section h3{letter-spacing:-.35px}
+    .item{background:#fffdf9;border-color:#eee1ce;border-radius:12px}
+    .list{gap:9px}
+    @media(max-width:760px){
+      .shell{padding:0 14px 76px}
+      .top{margin:0 -14px 16px;padding:12px 14px;background:#fffdf9}
+      .top .brand .mark{width:40px;height:40px}
+      .top .brand h1{font-size:15px}
+      .nav{width:100%;background:#760832;border-radius:16px 16px 0 0;box-shadow:0 -5px 22px #4e092022}
+      .nav button{padding:9px 12px}
+    }
+
   </style>
 </head>
 <body>
