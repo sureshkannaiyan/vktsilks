@@ -1,11 +1,14 @@
 from email import policy
 from email.parser import BytesParser
+from html import escape
+from html.parser import HTMLParser
+from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
-from ..models_platform import OutboundEmail, User, Customer
+from ..models_platform import OutboundEmail, User, Customer, SiteSetting
 from ..security import require_roles
 from ..services.email import decrypt_message, retry_sent_archive, retry_delivery, send_email
 
@@ -17,8 +20,111 @@ class CustomerEmailSend(BaseModel):
     source: str | None = None
     subject: str = Field(min_length=2, max_length=998)
     message: str = Field(min_length=1, max_length=12000)
+    html_message: str | None = Field(default=None, max_length=30000)
+    signature_id: str | None = None
     recipient_emails: list[str] = Field(default_factory=list, max_length=250)
     confirm_external_consent: bool = False
+
+
+
+class EmailSignaturePayload(BaseModel):
+    id: str | None = None
+    name: str = Field(min_length=1, max_length=80)
+    full_name: str = Field(default="", max_length=120)
+    designation: str = Field(default="", max_length=120)
+    phone: str = Field(default="", max_length=40)
+    website: str = Field(default="", max_length=300)
+    email: str = Field(default="", max_length=254)
+    social_links: list[dict] = Field(default_factory=list, max_length=8)
+
+
+class _SafeEmailHTML(HTMLParser):
+    ALLOWED = {"p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li", "h2", "h3", "blockquote", "a"}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.ALLOWED:
+            return
+        if tag == "a":
+            href = dict(attrs).get("href", "")
+            if urlparse(href).scheme in {"https", "http", "mailto", "tel"}:
+                self.parts.append(f'<a href="{escape(href, quote=True)}" rel="noopener noreferrer">')
+                return
+        self.parts.append(f"<{tag}>")
+    def handle_endtag(self, tag):
+        if tag in self.ALLOWED:
+            self.parts.append(f"</{tag}>")
+    def handle_data(self, data):
+        self.parts.append(escape(data))
+
+
+def _safe_html(value: str) -> str:
+    parser = _SafeEmailHTML()
+    parser.feed(value or "")
+    return "".join(parser.parts)
+
+
+def _signature_settings(db: Session):
+    return db.scalar(select(SiteSetting).where(SiteSetting.key == "email_signatures"))
+
+
+@router.get("/signatures")
+def list_email_signatures(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    row = _signature_settings(db)
+    return row.value if row and isinstance(row.value, list) else []
+
+
+@router.post("/signatures")
+def save_email_signature(payload: EmailSignaturePayload, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
+    import secrets
+    row = _signature_settings(db)
+    items = list(row.value) if row and isinstance(row.value, list) else []
+    item = payload.model_dump()
+    item["id"] = payload.id or secrets.token_hex(8)
+    if any(x.get("id") == item["id"] for x in items):
+        items = [item if x.get("id") == item["id"] else x for x in items]
+    else:
+        items.append(item)
+    if row is None:
+        row = SiteSetting(key="email_signatures", value=items, updated_by=actor.id)
+        db.add(row)
+    else:
+        row.value, row.updated_by = items, actor.id
+    db.commit()
+    return item
+
+
+@router.delete("/signatures/{signature_id}")
+def delete_email_signature(signature_id: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
+    row = _signature_settings(db)
+    items = list(row.value) if row and isinstance(row.value, list) else []
+    updated = [x for x in items if x.get("id") != signature_id]
+    if len(updated) == len(items):
+        raise HTTPException(status_code=404, detail="Signature not found.")
+    row.value, row.updated_by = updated, actor.id
+    db.commit()
+    return {"deleted": True}
+
+
+def _signature_html(item: dict) -> str:
+    fields = []
+    for key in ("full_name", "designation", "phone", "email"):
+        value = str(item.get(key) or "").strip()
+        if value:
+            fields.append(f"<div>{escape(value)}</div>")
+    website = str(item.get("website") or "").strip()
+    if website:
+        url = website if website.startswith(("https://", "http://")) else "https://" + website
+        fields.append(f'<div><a href="{escape(url, quote=True)}">{escape(website)}</a></div>')
+    socials = []
+    for social in item.get("social_links", []):
+        label, href = str(social.get("label") or "").strip(), str(social.get("url") or "").strip()
+        if label and urlparse(href).scheme in {"https", "http"}:
+            socials.append(f'<a href="{escape(href, quote=True)}">{escape(label)}</a>')
+    if socials:
+        fields.append("<div>" + " &nbsp;|&nbsp; ".join(socials) + "</div>")
+    return '<div style="margin-top:20px;padding-top:12px;border-top:1px solid #ddd;font-family:Arial,sans-serif;font-size:13px;line-height:1.6">' + "".join(fields) + "</div>"
 
 
 @router.get("/recipients")
@@ -74,10 +180,20 @@ def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db
     recipients.extend((address, None) for address in external if address not in existing)
     if len(recipients) > 250:
         raise HTTPException(status_code=422, detail="Please narrow the audience to 250 recipients or fewer.")
+    signature_html = ""
+    if payload.signature_id:
+        signature_row = _signature_settings(db)
+        signatures = signature_row.value if signature_row and isinstance(signature_row.value, list) else []
+        selected = next((x for x in signatures if x.get("id") == payload.signature_id), None)
+        if selected is None:
+            raise HTTPException(status_code=422, detail="Selected email signature was not found.")
+        signature_html = _signature_html(selected)
+    safe_html = _safe_html(payload.html_message) if payload.html_message else "<p>" + escape(payload.message).replace("\n", "<br>") + "</p>"
+    html_body = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#292929">' + safe_html + signature_html + "</div>"
     sent = failed = 0
     for address, customer_id in recipients:
         try:
-            send_email(db, recipient=address, subject=payload.subject.strip(), text_body=payload.message, category="marketing", related_customer_id=customer_id, created_by=actor.id)
+            send_email(db, recipient=address, subject=payload.subject.strip(), text_body=payload.message, html_body=html_body, category="marketing", related_customer_id=customer_id, created_by=actor.id)
             sent += 1
         except Exception:
             failed += 1
