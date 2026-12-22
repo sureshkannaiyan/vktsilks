@@ -23,7 +23,8 @@ def provider_credits_low(exc: Exception) -> bool:
     explicit = (
         "insufficient_quota", "billing_hard_limit", "billing limit", "insufficient credits",
         "insufficient credit", "low balance", "not enough credits", "out of credits",
-        "credit balance", "wallet balance", "payment required",
+        "credit balance", "wallet balance", "payment required", "exceeded your current quota",
+        "quota exceeded", "billing_not_active", "credits are exhausted", "no credits", "balance is insufficient",
     )
     return response.status_code == 402 or any(term in text for term in explicit)
 
