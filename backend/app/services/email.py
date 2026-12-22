@@ -218,6 +218,13 @@ def send_order_email(
     if order is None:
         return None
     customer = db.get(Customer, order.customer_id)
+    from .msg91 import send_order_sms
+    sms_event = "paid" if invoice else "placed"
+    try:
+        send_order_sms(db, order.id, event=sms_event, dedupe_key=f"order:{order.id}:sms:{sms_event}")
+    except Exception:
+        # SMS provider issues must never interrupt checkout or payment capture.
+        pass
     if customer is None or not customer.email:
         return None
     items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
@@ -291,6 +298,15 @@ def send_order_status_email(
     if order is None:
         return None
     customer = db.get(Customer, order.customer_id)
+    from .msg91 import send_order_sms
+    try:
+        send_order_sms(
+            db, order.id, event=new_status,
+            dedupe_key=f"order:{order.id}:sms:{previous_status}:{new_status}",
+        )
+    except Exception:
+        # SMS provider issues must never interrupt an order/payment state change.
+        pass
     if customer is None or not customer.email:
         return None
     title = labels[new_status]
