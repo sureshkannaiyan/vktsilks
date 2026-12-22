@@ -184,6 +184,24 @@ async function loadCategories(){
   load(true);
  }));
 }
+function updateStorefrontAccountButton(user){
+ const button=$('.signin-tool');if(!button)return;
+ const name=String(user?.full_name||user?.name||'').trim();
+ const first=name?name.split(/\\s+/)[0]:'My Account';
+ const signedIn=!!token;
+ button.setAttribute('aria-label',signedIn?'Open your VKT customer account':'Sign in to your account');
+ const label=button.querySelector('span');if(label)label.textContent=signedIn?first:'Sign In';
+ button.dataset.authenticated=signedIn?'true':'false';
+}
+async function restoreStorefrontSession(){
+ if(!token){updateStorefrontAccountButton(null);return;}
+ try{
+  const response=await fetch(API+'/account/profile',{headers:{Authorization:'Bearer '+token}});
+  if(response.status===401||response.status===403){token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);return;}
+  if(!response.ok)return;
+  const profile=await response.json();updateStorefrontAccountButton(profile);
+ }catch(_){/* Keep the stored session during temporary network failures. */}
+}
 function login(){
  const box=$('#account .modal');if(!box){note('Account sign-in is unavailable.');return;}
  const values={full_name:'',phone:'',email:'',password:'',otp:'',new_password:''};
@@ -208,7 +226,7 @@ function login(){
    try{
     if(mode==='login'){
      const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
-     token=d.access_token;localStorage.setItem('vkt_access_token',token);await showCustomerDashboard(d.user);return;
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await showCustomerDashboard(d.user);return;
     }
     if(mode==='register'){
      await api('/auth/register/request-otp',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password})});
@@ -216,7 +234,7 @@ function login(){
     }
     if(mode==='register_verify'){
      const d=await api('/auth/register/verify',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password,otp:values.otp})});
-     token=d.access_token;localStorage.setItem('vkt_access_token',token);await showCustomerDashboard(d.user);return;
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await showCustomerDashboard(d.user);return;
     }
     if(mode==='forgot'){
      await api('/auth/password/forgot',{method:'POST',body:JSON.stringify({email:values.email})});
@@ -263,6 +281,7 @@ async function showCustomerDashboard(user){
  showModal('account');box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>My VKT Account</h2><p>Loading your account…</p>';
  try{
   const [profile,orders,addresses,wishlist]=await Promise.all([api('/account/profile'),api('/orders'),api('/account/addresses'),api('/wishlist')]);
+  updateStorefrontAccountButton(profile);
   const safeOrders=Array.isArray(orders)?orders:[],safeAddresses=Array.isArray(addresses)?addresses:[],safeWishlist=Array.isArray(wishlist)?wishlist:[];
   const orderRows=safeOrders.length?safeOrders.map(o=>'<article class="vkt-account-card vkt-order-card"><div><strong>Order '+esc(o.order_number||('#'+o.id))+'</strong><small>'+esc((o.status||'placed').replaceAll('_',' '))+' · '+esc(o.payment_method||'')+' · Payment: '+esc(o.payment_status||'pending')+'</small><small>'+esc(o.created_at?new Date(o.created_at).toLocaleString():'')+'</small></div><div class="vkt-order-side"><strong>'+money(o.grand_total||0)+'</strong><button type="button" class="vkt-order-details" data-order-id="'+Number(o.id)+'">Track order</button></div></article>').join(''):'<p class="vkt-account-empty">You have not placed any orders yet.</p>';
   const wishlistRows=safeWishlist.length?safeWishlist.map(w=>'<article class="vkt-account-card"><strong>'+esc(w.name||'Saved product')+'</strong><small>'+money(w.price||0)+'</small></article>').join(''):'<p class="vkt-account-empty">Your wishlist is empty. It syncs to your account on every device when you sign in.</p>';
@@ -280,7 +299,7 @@ async function showCustomerDashboard(user){
   box.querySelector('#vkt-cancel-address').onclick=()=>{addressForm.hidden=true;};
   addressForm.onsubmit=async ev=>{ev.preventDefault();const payload=Object.fromEntries(new FormData(addressForm).entries());payload.is_default=addressForm.elements.is_default.checked;try{const saved=await api('/account/addresses'+(editingAddressId?'/'+editingAddressId:''),{method:editingAddressId?'PUT':'POST',body:JSON.stringify(payload)});if(saved.is_default)safeAddresses.forEach(x=>x.is_default=false);const i=safeAddresses.findIndex(x=>x.id===saved.id);if(i>=0)safeAddresses[i]=saved;else safeAddresses.unshift(saved);addressForm.hidden=true;renderAddresses();note('Address saved.');}catch(e){box.querySelector('#vkt-address-message').textContent=e.message;}};
   box.querySelector('#vkt-profile-form').onsubmit=async ev=>{ev.preventDefault();const form=ev.currentTarget;try{const saved=await api('/account/profile',{method:'PUT',body:JSON.stringify({full_name:form.elements.full_name.value,phone:form.elements.phone.value})});box.querySelector('#vkt-profile-message').textContent='Profile updated successfully.';box.querySelector('.vkt-account-head h2').textContent=saved.full_name;}catch(e){box.querySelector('#vkt-profile-message').textContent=e.message;}};
-  $('#vkt-account-logout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');hideModal('account');note('You have been signed out.');});
+  $('#vkt-account-logout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);hideModal('account');note('You have been signed out.');});
   note('Signed in successfully.');
  }catch(e){
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Welcome back</h2><p>Signed in, but account details could not be loaded.</p><p>'+esc(e.message||'Please try again.')+'</p><button class="btn" id="vkt-account-retry">Retry</button><button class="btn" onclick="hideModal(\'account\')">Continue Shopping</button>';
@@ -501,10 +520,11 @@ function bind(){
   const isCart=trigger.classList.contains('cart-tool')||inline.includes("'cart'")||inline.includes('"cart"');
   const isAccount=trigger.classList.contains('signin-tool')||inline.includes("'account'")||inline.includes('"account"');
   if(isCart){e.preventDefault();e.stopImmediatePropagation();showCart();}
-  else if(isAccount){e.preventDefault();e.stopImmediatePropagation();login();}
+  else if(isAccount){e.preventDefault();e.stopImmediatePropagation();if(token)showCustomerDashboard({});else login();}
  },true);
  $$('#shop .product').forEach(p=>p.remove());
  Promise.allSettled([loadCategories(),load(),renderPublishedCMSSections()]);
+ restoreStorefrontSession();
 }
 let st=document.createElement('style');
 st.textContent='.vkt-spinner{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:vkt-spin .7s linear infinite}@keyframes vkt-spin{to{transform:rotate(360deg)}}.vkt-add,.vkt-wish{margin:8px 6px 0 0;padding:9px 14px;border:1px solid #8e174b;border-radius:20px;background:#8e174b;color:white;cursor:pointer}.vkt-add:disabled{opacity:.5;cursor:not-allowed}.vkt-wish{background:transparent;color:#8e174b}#shop .product>img{width:100%;height:250px;object-fit:cover}#shop .product strong{display:block;color:#8e174b;margin-top:8px}.vkt-variant-label{display:block;margin:8px 0}.vkt-variant{display:block;width:100%;padding:8px;margin-top:4px}#vkt-address label,#vkt-cod label{display:block;margin:10px 0}#vkt-address input,#vkt-cod select,#vkt-cod textarea{display:block;max-width:100%;width:100%;padding:9px}';
@@ -513,6 +533,7 @@ st.textContent += "\n/* Back-in-stock subscription form */\n.vkt-back-stock-form
 st.textContent += "\n/* VKT checkout coupon entry */\n.vkt-coupon-box{margin:16px 0;padding:14px;border:1px solid #e8d8c4;border-radius:12px;background:#fffaf3}.vkt-coupon-box>label{display:block;font-weight:700;color:#702342;margin-bottom:8px}.vkt-coupon-row{display:flex;gap:8px}.vkt-coupon-row input{min-width:0;flex:1;padding:11px;border:1px solid #d9c8b5;border-radius:8px;font:inherit;text-transform:uppercase}.vkt-coupon-row button{border:0;border-radius:8px;background:#8e174b;color:#fff;padding:10px 16px;font-weight:700}.vkt-coupon-row button:disabled{opacity:.6}.vkt-coupon-box p{margin:8px 0 0;font-size:13px;color:#702342;overflow-wrap:anywhere}\n";
 st.textContent += "\n/* VKT checkout payment choices */\n.vkt-payment-choice{border:1px solid #dfcfb8;border-radius:12px;padding:12px;margin:16px 0;background:#fffaf1}.vkt-payment-choice legend{font-weight:700;color:#102b55;padding:0 6px}.vkt-payment-choice label{display:flex!important;align-items:center;gap:9px;margin:9px 0!important}.vkt-payment-choice input{width:auto!important;max-width:none!important;display:inline-block!important;accent-color:#8e174b}.vkt-payment-choice label:first-of-type{font-weight:600;color:#8e174b}\n";
 st.textContent += "\n.vkt-account-head{padding:18px;border-radius:16px;background:linear-gradient(120deg,#6f173d,#a91b5b);color:#fff;margin:12px 0}.vkt-account-head span{font-size:11px;letter-spacing:2px}.vkt-account-head h2{margin:7px 0}.vkt-account-head p{margin:0;color:#fff}.vkt-account-nav{display:flex;gap:8px;overflow:auto;margin:14px 0}.vkt-account-nav button{border:1px solid #d9c8b5;background:#fff8ef;border-radius:20px;padding:9px 14px;white-space:nowrap;color:#55203a}.vkt-account-nav button.active{background:#70183e;color:#fff}.vkt-account-section h3{color:#59213c}.vkt-account-card{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px;margin:8px 0;border:1px solid #eadfce;border-radius:12px;background:#fff}.vkt-account-card small{display:block;margin-top:5px;color:#766b64}.vkt-account-empty{padding:16px;background:#fff8ef;border-radius:10px}.vkt-saved-address-choice,.vkt-new-address-fields{padding:12px;border:1px solid #eadfce;border-radius:12px;background:#fffaf2;margin:12px 0}.vkt-new-address-fields label{display:block;margin:10px 0}.vkt-new-address-fields input,.vkt-saved-address-choice select{display:block;width:100%;box-sizing:border-box;padding:10px;border:1px solid #d8c8b7;border-radius:8px}.vkt-save-address-choice{display:flex!important;align-items:center;gap:8px}.vkt-save-address-choice input{width:auto}.vkt-add-new-address,.vkt-cancel-new-address{border:1px solid #8e174b;border-radius:18px;background:#fff8ef;color:#8e174b;padding:9px 14px;margin:8px 0;cursor:pointer}.vkt-add-new-address:disabled{opacity:.7}.vkt-account-footer{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}\n";
+st.textContent += '\n/* Account dashboard: readable tabs and safe viewport scrolling on every screen. */\n#account .modal{width:min(640px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:24px 22px}#account .vkt-account-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible;max-width:100%;padding:2px 0 8px}#account .vkt-account-nav button{min-width:0;white-space:normal;line-height:1.25;text-align:center;padding:10px 8px}#account .vkt-account-section{min-width:0}#account .vkt-account-card{min-width:0;overflow-wrap:anywhere}#account .vkt-account-footer .btn{min-width:0}#account .vkt-account-head h2{overflow-wrap:anywhere}#account .vkt-account-head p{overflow-wrap:anywhere}@media(max-width:600px){#account.modalbg{padding:10px;align-items:center}#account .modal{width:100%;max-height:calc(100dvh - 20px);padding:20px 15px;border-radius:15px}#account .vkt-account-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#account .vkt-account-nav button{font-size:13px;padding:9px 6px}#account .vkt-account-card{align-items:flex-start;flex-wrap:wrap}#account .vkt-account-footer{display:grid;grid-template-columns:1fr 1fr}#account .vkt-account-footer .btn{width:100%;padding:10px 8px;font-size:13px}}\n';
 document.head.append(st);
 st.textContent += '#vkt-auth-links{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px!important;font-size:16px}#vkt-auth-links a{display:inline-block!important;color:#8e174b!important;font-weight:700!important;text-decoration:underline!important;text-underline-offset:4px!important;cursor:pointer!important;padding:5px 0!important;opacity:1!important}#vkt-auth-links a:hover{color:#5f1032!important}#vkt-auth-message{display:block;min-height:1.4em;margin:12px 0;color:#5f1032}#vkt-auth input{box-sizing:border-box;max-width:100%}';
 let authLinkStyle=document.createElement('style');authLinkStyle.textContent='.vkt-auth-link{appearance:none!important;border:0!important;background:transparent!important;color:#8e174b!important;padding:5px 0!important;margin:0!important;font:inherit!important;font-weight:700!important;text-decoration:underline!important;text-underline-offset:4px!important;cursor:pointer!important;pointer-events:auto!important;position:relative!important;z-index:2!important}.vkt-auth-link:hover{color:#5f1032!important}#vkt-auth-links{display:flex;gap:9px;align-items:center;flex-wrap:wrap}';document.head.append(authLinkStyle);
