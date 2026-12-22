@@ -10,7 +10,7 @@ from ..config import settings
 from ..models import Product, ProductVariant
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
-    Coupon, CouponRedemption, Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent,
+    Coupon, CouponRedemption, Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent, OutboundEmail,
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
@@ -645,3 +645,81 @@ def remove_wishlist_item(product_id: int, db: Session = Depends(get_db), user: U
         ))
         db.commit()
     return None
+
+
+class CustomerIssueIn(BaseModel):
+    subject: str = Field(min_length=4, max_length=160)
+    message: str = Field(min_length=10, max_length=5000)
+
+
+@router.get("/api/v1/account/payments")
+def list_customer_payment_history(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    rows = db.execute(
+        select(Payment, Order).join(Order, Order.id == Payment.order_id)
+        .where(Order.customer_id == customer.id)
+        .order_by(Payment.created_at.desc(), Payment.id.desc())
+        .limit(100)
+    ).all()
+    return [{
+        "id": payment.id, "order_id": order.id, "order_number": order.order_number,
+        "gateway": payment.gateway, "amount": payment.amount, "currency": payment.currency,
+        "status": payment.status, "payment_id": payment.gateway_payment_id,
+        "created_at": payment.created_at, "order_status": order.status,
+    } for payment, order in rows]
+
+
+@router.get("/api/v1/account/notifications")
+def list_customer_notifications(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    activities = db.scalars(
+        select(CustomerActivity).where(CustomerActivity.customer_id == customer.id)
+        .order_by(CustomerActivity.occurred_at.desc(), CustomerActivity.id.desc()).limit(100)
+    ).all()
+    messages = db.scalars(
+        select(OutboundEmail).where(OutboundEmail.related_customer_id == customer.id)
+        .order_by(OutboundEmail.created_at.desc(), OutboundEmail.id.desc()).limit(50)
+    ).all()
+    return {
+        "notifications": [{
+            "id": row.id, "type": row.activity_type, "details": row.details or {},
+            "created_at": row.occurred_at,
+        } for row in activities],
+        "messages": [{
+            "id": row.id, "subject": row.subject, "category": row.category,
+            "status": row.status, "created_at": row.created_at,
+            "sent_at": row.sent_at,
+        } for row in messages if row.category not in {"otp", "password_reset"}],
+    }
+
+
+@router.post("/api/v1/account/issues", status_code=201)
+def raise_customer_issue(payload: CustomerIssueIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    subject = payload.subject.strip()
+    message = payload.message.strip()
+    if len(subject) < 4 or len(message) < 10:
+        raise HTTPException(status_code=422, detail="Please enter a subject and a message with at least 10 characters.")
+    issue = CustomerActivity(
+        customer_id=customer.id, activity_type="support_issue_raised",
+        reference_type="support_ticket",
+        details={"subject": subject, "message": message, "status": "received"},
+    )
+    db.add(issue)
+    db.commit()
+    db.refresh(issue)
+    try:
+        send_email(
+            db, recipient="contact@vktsilksandsarees.in",
+            subject=f"VKT Customer Support #{issue.id}: {subject}",
+            text_body=(
+                f"Customer support request #{issue.id}\\n"
+                f"Customer: {customer.full_name}\\nEmail: {user.email}\\n"
+                f"Phone: {customer.phone or 'Not provided'}\\n\\n{message}"
+            ),
+            category="customer_support", related_customer_id=customer.id,
+            dedupe_key=f"customer-support-{issue.id}",
+        )
+    except Exception:
+        pass
+    return {"id": issue.id, "subject": subject, "status": "received", "created_at": issue.occurred_at}
