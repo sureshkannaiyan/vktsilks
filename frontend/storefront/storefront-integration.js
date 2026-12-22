@@ -187,7 +187,7 @@ async function loadCategories(){
 function updateStorefrontAccountButton(user){
  const button=$('.signin-tool');if(!button)return;
  const name=String(user?.full_name||user?.name||'').trim();
- const first=name?name.split(/\\s+/)[0]:'My Account';
+ const first=name?name.split(/\s+/)[0]:'My Account';
  const signedIn=!!token;
  button.setAttribute('aria-label',signedIn?'Open your VKT customer account':'Sign in to your account');
  const label=button.querySelector('span');if(label)label.textContent=signedIn?first:'Sign In';
