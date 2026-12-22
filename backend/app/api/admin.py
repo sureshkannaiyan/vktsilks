@@ -228,21 +228,37 @@ def create_crm_customer(
 @router.get("/crm/customers")
 def list_crm_customers(
     q: str | None = None,
+    lifecycle_status: str | None = None,
+    source: str | None = None,
+    consent: bool | None = None,
     limit: int = 50,
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
-    stmt = select(Customer).order_by(Customer.created_at.desc()).limit(min(max(limit, 1), 100))
+    stmt = select(
+        Customer,
+        func.count(Order.id).label("order_count"),
+        func.coalesce(func.sum(Order.grand_total), 0).label("lifetime_value"),
+        func.max(Order.created_at).label("last_order_at"),
+    ).outerjoin(Order, (Order.customer_id == Customer.id) & (Order.status != "cancelled"))
     if q:
         pattern = f"%{q.strip()}%"
-        stmt = select(Customer).where(
-            Customer.full_name.ilike(pattern) | Customer.email.ilike(pattern) | Customer.phone.ilike(pattern)
-        ).order_by(Customer.created_at.desc()).limit(min(max(limit, 1), 100))
+        stmt = stmt.where(Customer.full_name.ilike(pattern) | Customer.email.ilike(pattern) | Customer.phone.ilike(pattern))
+    if lifecycle_status:
+        stmt = stmt.where(Customer.lifecycle_status == lifecycle_status)
+    if source:
+        stmt = stmt.where(Customer.source == source)
+    if consent is not None:
+        stmt = stmt.where(Customer.communication_consent.is_(consent))
+    stmt = stmt.group_by(Customer.id).order_by(Customer.created_at.desc()).limit(min(max(limit, 1), 200))
+    rows = db.execute(stmt).all()
     return [{
         "id": c.id, "full_name": c.full_name, "email": c.email, "phone": c.phone,
         "source": c.source, "lifecycle_status": c.lifecycle_status,
         "communication_consent": c.communication_consent, "created_at": c.created_at,
-    } for c in db.scalars(stmt).all()]
+        "order_count": int(order_count or 0), "lifetime_value": float(lifetime_value or 0),
+        "last_order_at": last_order_at,
+    } for c, order_count, lifetime_value, last_order_at in rows]
 
 
 @router.post("/crm/leads", status_code=201)
@@ -607,6 +623,12 @@ def get_crm_customer_360(
             "id": item.id, "due_at": item.due_at, "status": item.status,
             "assigned_to": item.assigned_to, "notes": item.notes,
         } for item in follow_ups],
+        "summary": {
+            "total_orders": sum(1 for order in orders if order.status != "cancelled"),
+            "lifetime_value": float(sum((order.grand_total or Decimal("0")) for order in orders if order.status != "cancelled")),
+            "last_order_at": orders[0].created_at if orders else None,
+            "repeat_customer": sum(1 for order in orders if order.status != "cancelled") > 1,
+        },
         "orders": [{
             "id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_status": order.payment_status, "grand_total": order.grand_total,
