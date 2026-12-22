@@ -631,6 +631,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       $("reportSummary").innerHTML="";cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const l=document.createElement("div"),v=document.createElement("h2");l.className="muted";l.textContent=label;v.textContent=value;card.append(l,v);$("reportSummary").append(card);});
       reportRows("dailySales",data.daily_sales,x=>x.date);reportRows("topProducts",data.top_products,x=>x.product);reportRows("categorySales",data.category_sales,x=>x.category);reportRows("paymentMethods",data.payment_methods,x=>x.method.toUpperCase());
       $("reportMessage").textContent="Report generated for "+(data.period.start_date||"all available dates")+" to "+(data.period.end_date||"today")+".";
+      await loadProfitFinance();
     }catch(e){message("reportMessage",e.message);}
   }
   $("runReports").onclick=loadSalesReport;
