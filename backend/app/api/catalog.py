@@ -20,6 +20,7 @@ def _with_campaign_prices(products: list[Product], db: Session) -> list[dict]:
             "discount_amount": quote.discount_amount,
             "campaign_id": quote.campaign_id,
             "campaign_name": quote.campaign_name,
+            "stock_status": ("out_of_stock" if product.stock_quantity <= 0 else "limited_stock" if product.stock_quantity <= 5 else "available"),
         })
         output.append(item)
     return output
