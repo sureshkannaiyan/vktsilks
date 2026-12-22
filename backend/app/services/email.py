@@ -81,7 +81,7 @@ def _append_sent(raw: bytes, message_id: str) -> None:
 
 def _email_content_fragment(value: str) -> str:
     """Extract the body fragment from legacy full-document templates before wrapping."""
-    match = re.search(r"<body\\b[^>]*>(.*?)</body\\s*>", value or "", flags=re.IGNORECASE | re.DOTALL)
+    match = re.search(r"<body\b[^>]*>(.*?)</body\s*>", value or "", flags=re.IGNORECASE | re.DOTALL)
     return match.group(1) if match else (value or "")
 
 
