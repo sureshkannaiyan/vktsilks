@@ -277,9 +277,11 @@ def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db
             except Exception:
                 failed += 1
                 status, provider_id, template = "failed", "", ""
-            log = OutboundMessage(channel=channel, recipient=address, subject=payload.subject[:998] if channel=="email" else "",
-                template_id=template, status=status, provider_request_id=provider_id, error_message="" if status in {"sent","accepted"} else "Provider delivery failed", created_by=actor.id)
-            db.add(log)
+            if channel == "email":
+                log = OutboundMessage(channel=channel, recipient=address, subject=payload.subject[:998],
+                    template_id=template, status=status, provider_request_id=provider_id,
+                    error_message="" if status in {"sent","accepted"} else "Provider delivery failed", created_by=actor.id)
+                db.add(log)
         db.commit()
         result["channels"][channel] = {"sent": sent, "failed": failed, "skipped_no_contact": skipped}
     return result
