@@ -34,7 +34,7 @@ jobs:
           from pathlib import Path
           p = Path("frontend/storefront/index.html")
           html = p.read_text()
-          script = '<script src="/storefront-integration.js?v=20261218-account-flow-2" defer></script>'
+          script = '<script src="/storefront-integration.js?v=20261222-session-restore-3" defer></script>'
           legacy_script = '<script src="/storefront-integration.js" defer></script>'
           if legacy_script in html:
               html = html.replace(legacy_script, script, 1)
@@ -45,10 +45,10 @@ jobs:
           p.write_text(html)
           integration = Path("frontend/storefront/storefront-integration.js").read_text(encoding="utf-8")
           page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
-                          'id="primaryNav"', 'id="q"', 'class="products"', 'signin-tool', 'cart-tool',
+                          'id="primaryNav"', 'id="q"', 'class="products"', 'signin-tool', 'wishlist-tool', 'cart-tool', 'href="/admin/"',
                           script]
           api_markers = ['/auth/register/request-otp', '/auth/register/verify',
-                         '/auth/login', '/products?', '/wishlist', '/checkout/cod', 'campaign_price']
+                         '/auth/login', '/auth/me', 'openAccount', 'openWishlist', '/products?', '/wishlist', '/checkout/cod', 'campaign_price']
           missing_page = [marker for marker in page_markers if marker not in html]
           missing_api = [marker for marker in api_markers if marker not in integration]
           if missing_page or missing_api:
