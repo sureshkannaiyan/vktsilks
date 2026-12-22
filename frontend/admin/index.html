@@ -84,6 +84,7 @@
     .nav button[data-tab="products"]:before{content:"▤"}
     .nav button[data-tab="inventory"]:before{content:"▦"}
     .nav button[data-tab="orders"]:before{content:"▣"}
+    .nav button[data-tab="shipping"]:before{content:"↗"}
     .nav button[data-tab="reports"]:before{content:"▥"}
     .nav button[data-tab="emails"]:before{content:"✉"}
     .nav button[data-tab="customers"]:before{content:"♙"}
@@ -300,6 +301,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="products">Products</button>
         <button data-tab="inventory">Inventory</button>
         <button data-tab="orders">Orders</button>
+        <button data-tab="shipping">Delivery & Shipping</button>
         <button data-tab="reports">Reports & Analytics</button>
         <button data-tab="emails">Email Centre</button>
         <button data-tab="customers">CRM Customers</button>
@@ -395,6 +397,41 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       </section>
       <section id="orders" class="section">
         <div class="panel"><h2>Order management</h2><div class="row"><select id="orderStatusFilter"><option value="">All statuses</option><option>placed</option><option>confirmed</option><option>processing</option><option>shipped</option><option>delivered</option><option>cancelled</option></select><button id="refreshOrders" class="secondary">Refresh orders</button></div><div id="orderList" class="list"></div><pre id="orderDetails" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select an order to view details.</pre></div>
+      </section>
+
+
+      <section id="shipping" class="section">
+        <div class="grid">
+          <div class="panel">
+            <h2>Shipment queue</h2>
+            <p class="muted">Select an order to create or update its courier details and tracking history. No courier account integration is required.</p>
+            <div class="row"><select id="shippingFilter"><option value="">All orders</option><option value="placed">Placed</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="shipped">Shipped</option><option value="delivered">Delivered</option></select><button id="refreshShipping" class="secondary" type="button">Refresh</button></div>
+            <div id="shippingOrderList" class="list"></div>
+          </div>
+          <div class="panel">
+            <h2>Courier & tracking details</h2>
+            <input id="shippingOrderId" type="hidden">
+            <p id="shippingSelectedOrder" class="hint">Select an order from the shipment queue.</p>
+            <label>Courier / delivery partner</label><input id="shippingCourier" maxlength="120" placeholder="Courier company or in-house delivery">
+            <label>AWB / tracking number</label><input id="shippingAwb" maxlength="120" placeholder="Tracking / consignment number">
+            <label>Tracking URL</label><input id="shippingTrackingUrl" type="url" maxlength="1000" placeholder="https://courier.example/track/...">
+            <label>Internal shipping notes</label><textarea id="shippingNotes" rows="3" maxlength="2000"></textarea>
+            <button id="saveShipmentDetails" type="button">Save courier details</button>
+            <p id="shippingMessage" class="muted"></p>
+            <div id="shipmentStatusControls" class="hidden">
+              <h3>Update shipment progress</h3>
+              <label>New status</label><select id="shipmentStatus">
+                <option value="dispatched">Dispatched</option><option value="in_transit">In transit</option>
+                <option value="out_for_delivery">Out for delivery</option><option value="delivered">Delivered</option>
+                <option value="failed_delivery">Failed delivery</option><option value="returned">Returned</option>
+              </select>
+              <label>Event description (optional)</label><input id="shipmentEventDescription" maxlength="500" placeholder="Picked up by courier / Delivery attempted">
+              <label>Location (optional)</label><input id="shipmentEventLocation" maxlength="180" placeholder="Trichy sorting centre">
+              <button id="updateShipmentStatus" type="button">Update status</button>
+            </div>
+            <h3>Tracking history</h3><div id="shipmentTimeline" class="list"><p class="muted">No shipment selected.</p></div>
+          </div>
+        </div>
       </section>
 
       <section id="customers" class="section">
@@ -864,6 +901,77 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     }catch(e){message("inventoryMessage",e.message);}
   };
   $("searchProducts").onclick=()=>loadProducts($("productSearch").value).catch(e=>message("productMessage",e.message));
+
+  let selectedShippingOrderId=null;
+  const shipmentNext={
+    packed:["dispatched"],dispatched:["in_transit","failed_delivery","returned"],
+    in_transit:["out_for_delivery","failed_delivery","returned"],
+    out_for_delivery:["delivered","failed_delivery","in_transit","returned"],
+    failed_delivery:["in_transit","out_for_delivery","returned"],delivered:["returned"],returned:[]
+  };
+  async function loadShippingQueue(){
+    const filter=$("shippingFilter").value;
+    const rows=await request("/admin/shipping?limit=300"+(filter?"&status="+encodeURIComponent(filter):""));
+    const root=$("shippingOrderList");root.innerHTML="";
+    rows.forEach(row=>{
+      const el=document.createElement("div");el.className="item";
+      const info=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("div");
+      title.textContent=row.order_number+" · "+(row.customer_name||"Customer");
+      const address=row.shipping_address||{};
+      sub.className="muted";sub.textContent=[row.order_status,row.shipment?.status||"Not packed",row.shipment?.courier_name,row.shipment?.awb_number,[address.city,address.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+      info.append(title,sub);
+      const select=document.createElement("button");select.className="secondary";select.type="button";select.textContent="Manage";
+      select.onclick=()=>selectShippingOrder(row);el.append(info,select);root.append(el);
+    });
+    if(!rows.length)root.textContent="No orders match this filter.";
+  }
+  async function selectShippingOrder(row){
+    selectedShippingOrderId=row.order_id;$("shippingOrderId").value=row.order_id;
+    $("shippingSelectedOrder").textContent=row.order_number+" · "+(row.customer_name||"Customer")+" · "+[row.customer_phone,row.shipping_address?.city,row.shipping_address?.state,row.shipping_address?.postal_code].filter(Boolean).join(" · ");
+    $("shippingCourier").value=row.shipment?.courier_name||"";
+    $("shippingAwb").value=row.shipment?.awb_number||"";
+    $("shippingTrackingUrl").value=row.shipment?.tracking_url||"";
+    $("shippingNotes").value=row.shipment?.notes||"";
+    await loadShipmentDetails(row.order_id);
+  }
+  async function loadShipmentDetails(orderId){
+    const shipment=await request("/admin/orders/"+orderId+"/shipment");
+    const timeline=$("shipmentTimeline");timeline.innerHTML="";
+    $("shipmentStatusControls").classList.toggle("hidden",!shipment);
+    if(!shipment){timeline.textContent="Save courier details to start tracking.";return;}
+    const next=shipmentNext[shipment.status]||[];
+    $("shipmentStatus").innerHTML="";
+    next.forEach(status=>{const o=document.createElement("option");o.value=status;o.textContent=status.replaceAll("_"," ");$("shipmentStatus").append(o);});
+    $("updateShipmentStatus").disabled=!next.length;
+    (shipment.events||[]).forEach(event=>{
+      const item=document.createElement("div");item.className="item";
+      const info=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("div");
+      title.textContent=event.status.replaceAll("_"," ").toUpperCase();
+      sub.className="muted";sub.textContent=[new Date(event.event_time).toLocaleString(),event.location,event.description].filter(Boolean).join(" · ");
+      info.append(title,sub);item.append(info);timeline.append(item);
+    });
+    if(!(shipment.events||[]).length)timeline.textContent="No tracking events yet.";
+  }
+  $("refreshShipping").onclick=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
+  $("shippingFilter").onchange=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
+  $("saveShipmentDetails").onclick=async()=>{
+    try{
+      if(!selectedShippingOrderId)throw new Error("Select an order first.");
+      const payload={courier_name:$("shippingCourier").value,awb_number:$("shippingAwb").value,tracking_url:$("shippingTrackingUrl").value,notes:$("shippingNotes").value};
+      await request("/admin/orders/"+selectedShippingOrderId+"/shipment",{method:"PUT",body:JSON.stringify(payload)});
+      message("shippingMessage","Courier details saved.",true);await loadShipmentDetails(selectedShippingOrderId);await loadShippingQueue();
+    }catch(e){message("shippingMessage",e.message);}
+  };
+  $("updateShipmentStatus").onclick=async()=>{
+    try{
+      if(!selectedShippingOrderId)throw new Error("Select an order first.");
+      const payload={status:$("shipmentStatus").value,description:$("shipmentEventDescription").value,location:$("shipmentEventLocation").value};
+      await request("/admin/orders/"+selectedShippingOrderId+"/shipment/status",{method:"PATCH",body:JSON.stringify(payload)});
+      $("shipmentEventDescription").value="";$("shipmentEventLocation").value="";
+      message("shippingMessage","Shipment progress updated.",true);await loadShipmentDetails(selectedShippingOrderId);await loadShippingQueue();await loadOrders();
+    }catch(e){message("shippingMessage",e.message);}
+  };
+  document.querySelector('[data-tab="shipping"]').addEventListener("click",()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message)));
   async function loadOrders(){
     const status=$("orderStatusFilter").value;const rows=await request("/admin/orders?limit=200"+(status?"&status="+encodeURIComponent(status):""));$("orderList").innerHTML="";
     rows.forEach(o=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=o.order_number;const sub=document.createElement("div");sub.className="muted";sub.textContent="₹"+o.grand_total+" · "+o.status+" · "+o.payment_status;info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const detail=document.createElement("button");detail.className="secondary";detail.textContent="Details";detail.onclick=async()=>{try{const d=await request("/admin/orders/"+o.id);$("orderDetails").textContent=JSON.stringify(d,null,2);}catch(e){alert(e.message)}};actions.append(detail);if(o.payment_method==="cod"&&o.payment_status==="pending"){const paid=document.createElement("button");paid.className="secondary";paid.textContent="Mark COD paid";paid.onclick=async()=>{try{await request("/admin/orders/"+o.id+"/payment-status",{method:"PATCH",body:JSON.stringify({payment_status:"paid"})});await loadOrders();}catch(e){alert(e.message)}};actions.append(paid);}if(!["delivered","cancelled"].includes(o.status)){const next={placed:["confirmed","cancelled"],confirmed:["processing","cancelled"],processing:["shipped","cancelled"],shipped:["delivered"]}[o.status]||[];if(next.length){const select=document.createElement("select");next.forEach(s=>{const option=document.createElement("option");option.value=s;option.textContent=s;select.append(option)});const update=document.createElement("button");update.textContent="Update";update.onclick=async()=>{try{await request("/admin/orders/"+o.id+"/status",{method:"PATCH",body:JSON.stringify({status:select.value})});await loadOrders();}catch(e){alert(e.message)}};actions.append(select,update);}}el.append(info,actions);$("orderList").append(el);});
