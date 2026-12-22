@@ -39,6 +39,13 @@ def lifecycle():
         )
         db.add(user)
         db.flush()
+        admin_user = User(
+            full_name="Lifecycle Admin", email="admin-lifecycle@example.test",
+            password_hash="not-used", role="admin", is_active=True,
+        )
+        db.add(admin_user)
+        db.flush()
+        admin_id = admin_user.id
         customer = Customer(
             user_id=user.id, full_name=user.full_name, email=user.email,
             phone="9000000000", source="website",
@@ -72,6 +79,7 @@ def lifecycle():
         "client": client, "Session": TestingSession,
         "user_id": user_id, "customer_id": customer_id, "product_id": product_id,
         "token": token,
+        "admin_token": create_access_token(User(id=admin_id, role="admin")),
     }
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
@@ -343,3 +351,109 @@ def test_cod_checkout_remains_available_when_razorpay_is_disabled(lifecycle, mon
         assert payment.status == "pending"
         assert db.scalar(select(InventoryReservation)) is None
         assert db.get(Product, ctx["product_id"]).stock_quantity == 3
+
+
+def test_admin_refund_is_gateway_backed_idempotent_and_limited_to_captured_balance(
+    lifecycle, razorpay_config, monkeypatch
+):
+    ctx = lifecycle
+    order_id = _start_checkout(ctx, monkeypatch)
+    _capture_webhook(ctx["client"])
+    gateway_calls = []
+
+    def fake_refund(method, path, payload=None, idempotency_key=None):
+        gateway_calls.append((method, path, payload, idempotency_key))
+        return {
+            "id": "rfnd_test_123", "payment_id": "pay_gateway_123",
+            "amount": payload["amount"], "currency": "INR",
+            "status": "processed", "speed_requested": "normal",
+            "acquirer_data": {"arn": "test-arn"},
+        }
+
+    monkeypatch.setattr(payments_api, "_gateway_refund_api", fake_refund)
+    headers = {"Authorization": f"Bearer {ctx['admin_token']}"}
+    payload = {"amount": 50, "reason": "Customer return", "request_key": "refundkey000000000001"}
+    response = ctx["client"].post(
+        f"/api/v1/admin/orders/{order_id}/refund", headers=headers, json=payload
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["status"] == "processed"
+    assert response.json()["gateway_refund_id"] == "rfnd_test_123"
+    assert len(gateway_calls) == 1
+    assert gateway_calls[0][2]["amount"] == 5000
+    assert gateway_calls[0][3] == payload["request_key"]
+
+    duplicate = ctx["client"].post(
+        f"/api/v1/admin/orders/{order_id}/refund", headers=headers, json=payload
+    )
+    assert duplicate.status_code == 202
+    assert duplicate.json()["reused"] is True
+    assert len(gateway_calls) == 1
+
+    with ctx["Session"]() as db:
+        order = db.get(Order, order_id)
+        assert order.payment_status == "partially_refunded"
+
+    over_refund = ctx["client"].post(
+        f"/api/v1/admin/orders/{order_id}/refund",
+        headers=headers,
+        json={"amount": 160, "reason": "Additional refund", "request_key": "refundkey000000000002"},
+    )
+    assert over_refund.status_code == 409
+    assert "remaining refundable balance" in over_refund.json()["detail"]
+
+
+def test_refund_requires_admin_and_cannot_be_manually_marked_refunded(
+    lifecycle, razorpay_config, monkeypatch
+):
+    ctx = lifecycle
+    order_id = _start_checkout(ctx, monkeypatch)
+    _capture_webhook(ctx["client"])
+    payload = {"amount": 100, "reason": "Return", "request_key": "refundkey000000000003"}
+    denied = ctx["client"].post(
+        f"/api/v1/admin/orders/{order_id}/refund",
+        headers=_headers(ctx), json=payload,
+    )
+    assert denied.status_code == 403
+    manual = ctx["client"].patch(
+        f"/api/v1/admin/orders/{order_id}/payment-status",
+        headers={"Authorization": f"Bearer {ctx['admin_token']}"},
+        json={"payment_status": "refunded"},
+    )
+    assert manual.status_code == 422
+
+
+def test_refund_webhook_updates_partial_refund_state(
+    lifecycle, razorpay_config, monkeypatch
+):
+    ctx = lifecycle
+    order_id = _start_checkout(ctx, monkeypatch)
+    _capture_webhook(ctx["client"])
+    monkeypatch.setattr(payments_api, "_gateway_refund_api", lambda *args, **kwargs: {
+        "id": "rfnd_webhook_123", "amount": 10000, "currency": "INR",
+        "status": "pending", "acquirer_data": {},
+    })
+    headers = {"Authorization": f"Bearer {ctx['admin_token']}"}
+    created = ctx["client"].post(
+        f"/api/v1/admin/orders/{order_id}/refund", headers=headers,
+        json={"amount": 100, "reason": "Partial refund", "request_key": "refundkey000000000004"},
+    )
+    assert created.status_code == 202
+    event = {
+        "event": "refund.processed",
+        "payload": {"refund": {"entity": {
+            "id": "rfnd_webhook_123", "payment_id": "pay_gateway_123",
+            "amount": 10000, "currency": "INR", "status": "processed",
+            "receipt": "VKT-RF-refundkey000000000004",
+        }}},
+    }
+    raw = json.dumps(event, separators=(",", ":")).encode()
+    signature = hmac.new(b"webhook-secret", raw, hashlib.sha256).hexdigest()
+    response = ctx["client"].post(
+        "/api/v1/payments/razorpay/webhook", content=raw,
+        headers={"X-Razorpay-Signature": signature, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["refund_status"] == "processed"
+    with ctx["Session"]() as db:
+        assert db.get(Order, order_id).payment_status == "partially_refunded"

@@ -1347,7 +1347,7 @@ def upload_product_media(
     }
 
 
-from ..models_platform import Order, OrderItem, Payment
+from ..models_platform import Order, OrderItem, Payment, PaymentRefund
 
 
 class OrderStatusIn(BaseModel):
@@ -1355,7 +1355,7 @@ class OrderStatusIn(BaseModel):
 
 
 class OrderPaymentStatusIn(BaseModel):
-    payment_status: Literal["pending", "paid", "failed", "refunded"]
+    payment_status: Literal["paid"]
 
 
 @router.get("/orders")
@@ -1390,6 +1390,9 @@ def admin_get_order(
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    payments = db.scalars(select(Payment).where(Payment.order_id == order.id).order_by(Payment.id.desc())).all()
+    refunds = db.scalars(select(PaymentRefund).join(Payment, Payment.id == PaymentRefund.payment_id)
+        .where(Payment.order_id == order.id).order_by(PaymentRefund.created_at.desc())).all()
     return {
         "id": order.id, "order_number": order.order_number, "customer_id": order.customer_id,
         "status": order.status, "payment_method": order.payment_method,
@@ -1402,6 +1405,20 @@ def admin_get_order(
                 .where(Shipment.order_id == order.id)
                 .order_by(ShipmentEvent.event_time.desc(), ShipmentEvent.id.desc())).all())
             if db.scalar(select(Shipment).where(Shipment.order_id == order.id)) else None,
+        "payment_attempts": [{
+            "id": payment.id, "gateway": payment.gateway,
+            "gateway_order_id": payment.gateway_order_id,
+            "gateway_payment_id": payment.gateway_payment_id,
+            "amount": payment.amount, "currency": payment.currency,
+            "status": payment.status, "signature_verified": payment.signature_verified,
+            "created_at": payment.created_at,
+        } for payment in payments],
+        "refunds": [{
+            "id": refund.id, "gateway_refund_id": refund.gateway_refund_id,
+            "amount": refund.amount, "currency": refund.currency,
+            "status": refund.status, "reason": refund.reason,
+            "created_at": refund.created_at, "processed_at": refund.processed_at,
+        } for refund in refunds],
         "items": [{
             "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
             "variant": item.variant_snapshot, "quantity": item.quantity,
@@ -1463,26 +1480,25 @@ def admin_update_order_payment_status(
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin")),
 ):
-    order = db.get(Order, order_id)
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
+    if order.payment_method != "cod" or payload.payment_status != "paid":
+        raise HTTPException(status_code=409, detail="Only a Cash on Delivery payment can be manually marked as paid. Online refunds and payment states are gateway-verified.")
+    if order.payment_status == "paid":
+        return {"id": order.id, "payment_status": "paid"}
     previous = order.payment_status
-    order.payment_status = payload.payment_status
+    order.payment_status = "paid"
     payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
     for payment in payments:
-        payment.status = payload.payment_status
-    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": order.payment_status})
+        if payment.gateway == "cod":
+            payment.status = "paid"
+    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": "paid"})
     db.commit()
-    if order.payment_status == "paid" and previous != "paid":
-        try:
-            send_order_email(db, order.id, invoice=True, created_by=actor.id)
-        except Exception:
-            pass
-    elif order.payment_status != previous:
-        try:
-            send_order_status_email(db, order.id, previous_status=previous, new_status="payment_review" if order.payment_status == "refund_required" else order.status, created_by=actor.id)
-        except Exception:
-            pass
+    try:
+        send_order_email(db, order.id, invoice=True, created_by=actor.id)
+    except Exception:
+        pass
     return {"id": order.id, "payment_status": order.payment_status}
 
 

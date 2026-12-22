@@ -2,6 +2,8 @@
 import hashlib
 import hmac
 import json
+import secrets
+from datetime import datetime
 import urllib.error
 import urllib.request
 from decimal import Decimal, ROUND_HALF_UP
@@ -13,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models_platform import Customer, Order, Payment, User, InventoryReservation
-from ..security import get_current_user
+from ..models_platform import Customer, Order, Payment, PaymentRefund, User, InventoryReservation, AuditEvent
+from ..security import get_current_user, require_roles
 from ..services.email import send_order_email
 
 router = APIRouter(tags=["payments"])
@@ -37,6 +39,72 @@ def _paise(amount: Decimal) -> int:
 def _signature_valid(secret: str, message: str, signature: str) -> bool:
     expected = hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
+
+
+def _gateway_refund_api(method: str, path: str, payload: dict | None = None, idempotency_key: str | None = None) -> dict:
+    body = json.dumps(payload or {}).encode() if method.upper() != "GET" else None
+    credentials = (settings.razorpay_key_id + ":" + settings.razorpay_key_secret).encode()
+    headers = {
+        "Authorization": "Basic " + __import__("base64").b64encode(credentials).decode(),
+        "Content-Type": "application/json",
+    }
+    if idempotency_key:
+        headers["X-Refund-Idempotency"] = idempotency_key
+    request = urllib.request.Request("https://api.razorpay.com/v1" + path,
+        data=body, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Razorpay could not complete the refund request. Check the refund record before retrying.") from exc
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Razorpay refund status is not confirmed yet. Refresh the refund record before retrying.") from exc
+
+
+def _refund_payload(refund: PaymentRefund) -> dict:
+    return {"id": refund.id, "payment_id": refund.payment_id,
+        "gateway_refund_id": refund.gateway_refund_id, "amount": refund.amount,
+        "currency": refund.currency, "status": refund.status, "reason": refund.reason,
+        "created_at": refund.created_at, "processed_at": refund.processed_at}
+
+
+def _sync_order_refund_status(db: Session, payment: Payment, order: Order) -> None:
+    refunds = db.scalars(select(PaymentRefund).where(PaymentRefund.payment_id == payment.id)).all()
+    processed = sum((Decimal(row.amount) for row in refunds if row.status == "processed"), Decimal("0.00"))
+    pending = any(row.status == "pending" for row in refunds)
+    paid_amount = Decimal(payment.amount)
+    if processed >= paid_amount:
+        order.payment_status = "refunded"
+    elif processed > 0:
+        order.payment_status = "partially_refunded"
+    elif pending:
+        order.payment_status = "refund_pending"
+    elif order.payment_status not in {"refund_required", "payment_review"}:
+        order.payment_status = "paid"
+
+
+def _apply_refund_gateway_state(db: Session, refund: PaymentRefund, gateway_data: dict) -> None:
+    if gateway_data.get("id"):
+        refund.gateway_refund_id = gateway_data["id"]
+    gateway_status = str(gateway_data.get("status") or "pending").lower()
+    if gateway_status in {"processed", "failed"}:
+        if refund.status != "processed" or gateway_status == "processed":
+            refund.status = gateway_status
+    else:
+        refund.status = "pending"
+    refund.gateway_response = {
+        "status": gateway_status, "amount": gateway_data.get("amount"),
+        "currency": gateway_data.get("currency"),
+        "acquirer_data": gateway_data.get("acquirer_data") or {},
+        "speed_requested": gateway_data.get("speed_requested"),
+        "speed_processed": gateway_data.get("speed_processed"),
+    }
+    if refund.status == "processed" and refund.processed_at is None:
+        refund.processed_at = datetime.utcnow()
+    payment = db.get(Payment, refund.payment_id)
+    order = db.get(Order, payment.order_id) if payment else None
+    if payment and order:
+        _sync_order_refund_status(db, payment, order)
 
 
 def _gateway_request(payload: dict) -> dict:
@@ -174,6 +242,112 @@ def verify_razorpay_payment(
     return {"status": "verification_pending_capture", "order_id": payment.order_id}
 
 
+class RefundCreateIn(BaseModel):
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    reason: str = Field(min_length=3, max_length=500)
+    request_key: str = Field(min_length=10, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@router.post("/api/v1/admin/orders/{order_id}/refund", status_code=202)
+def admin_create_order_refund(order_id: int, payload: RefundCreateIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin"))):
+    _configured()
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    payment = db.scalar(select(Payment).where(
+        Payment.order_id == order.id, Payment.gateway == "razorpay"
+    ).order_by(Payment.id.desc()).with_for_update())
+    if payment is None or payment.status != "captured" or not payment.gateway_payment_id:
+        raise HTTPException(status_code=409, detail="Only captured Razorpay payments can be refunded.")
+    existing = db.scalar(select(PaymentRefund).where(
+        PaymentRefund.idempotency_key == payload.request_key
+    ).with_for_update())
+    if existing is not None:
+        if (existing.payment_id != payment.id
+            or Decimal(existing.amount) != (payload.amount or Decimal(existing.amount))
+            or existing.reason != payload.reason.strip()):
+            raise HTTPException(status_code=409, detail="This refund request key was already used with different details.")
+        refund = existing
+        if refund.gateway_refund_id:
+            return {**_refund_payload(refund), "reused": True}
+    else:
+        refunds = db.scalars(select(PaymentRefund).where(
+            PaymentRefund.payment_id == payment.id
+        ).with_for_update()).all()
+        committed = sum((Decimal(row.amount) for row in refunds if row.status in {"pending", "processed"}), Decimal("0.00"))
+        remaining = Decimal(payment.amount) - committed
+        amount = payload.amount if payload.amount is not None else remaining
+        if amount <= 0 or amount > remaining:
+            raise HTTPException(status_code=409, detail=f"Refund amount exceeds the remaining refundable balance of ₹{remaining:.2f}.")
+        refund = PaymentRefund(payment_id=payment.id, idempotency_key=payload.request_key,
+            amount=amount.quantize(Decimal("0.01")), currency="INR",
+            status="pending", reason=payload.reason.strip(), requested_by=actor.id)
+        db.add(refund)
+        db.flush()
+        db.add(AuditEvent(actor_user_id=actor.id, action="payment.refund_requested",
+            entity_type="order", entity_id=str(order.id),
+            details={"refund_id": refund.id, "amount": str(refund.amount), "reason": refund.reason}))
+        order.payment_status = "refund_pending"
+        db.commit()
+        db.refresh(refund)
+    gateway_payload = {"amount": _paise(Decimal(refund.amount)),
+        "receipt": "VKT-RF-" + refund.idempotency_key,
+        "notes": {"order_number": order.order_number, "reason": refund.reason[:200]}}
+    result = _gateway_refund_api("POST",
+        f"/payments/{payment.gateway_payment_id}/refund", gateway_payload, refund.idempotency_key)
+    _apply_refund_gateway_state(db, refund, result)
+    db.add(AuditEvent(actor_user_id=actor.id, action="payment.refund_gateway_response",
+        entity_type="order", entity_id=str(order.id),
+        details={"refund_id": refund.id, "gateway_refund_id": refund.gateway_refund_id, "status": refund.status}))
+    db.commit()
+    return _refund_payload(refund)
+
+
+@router.get("/api/v1/admin/payments/refunds")
+def admin_list_refunds(status: str | None = None, limit: int = 100,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin"))):
+    stmt = select(PaymentRefund).order_by(PaymentRefund.created_at.desc()).limit(min(max(limit, 1), 200))
+    if status:
+        stmt = stmt.where(PaymentRefund.status == status)
+    rows = db.scalars(stmt).all()
+    result = []
+    for refund in rows:
+        payment = db.get(Payment, refund.payment_id)
+        order = db.get(Order, payment.order_id) if payment else None
+        result.append({**_refund_payload(refund), "order_id": order.id if order else None,
+            "order_number": order.order_number if order else None,
+            "gateway_payment_id": payment.gateway_payment_id if payment else None})
+    return result
+
+
+@router.post("/api/v1/admin/payments/refunds/{refund_id}/refresh")
+def admin_refresh_refund(refund_id: int, db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin"))):
+    _configured()
+    refund = db.scalar(select(PaymentRefund).where(PaymentRefund.id == refund_id).with_for_update())
+    if refund is None:
+        raise HTTPException(status_code=404, detail="Refund record not found.")
+    if not refund.gateway_refund_id:
+        payment = db.get(Payment, refund.payment_id)
+        order = db.get(Order, payment.order_id) if payment else None
+        if payment is None or order is None or not payment.gateway_payment_id:
+            raise HTTPException(status_code=409, detail="The original payment reference is unavailable.")
+        result = _gateway_refund_api("POST", f"/payments/{payment.gateway_payment_id}/refund",
+            {"amount": _paise(Decimal(refund.amount)), "receipt": "VKT-RF-" + refund.idempotency_key,
+             "notes": {"order_number": order.order_number, "reason": refund.reason[:200]}}, refund.idempotency_key)
+    else:
+        result = _gateway_refund_api("GET", f"/refunds/{refund.gateway_refund_id}")
+    _apply_refund_gateway_state(db, refund, result)
+    db.add(AuditEvent(actor_user_id=actor.id, action="payment.refund_reconciled",
+        entity_type="refund", entity_id=str(refund.id),
+        details={"gateway_refund_id": refund.gateway_refund_id, "status": refund.status}))
+    db.commit()
+    return _refund_payload(refund)
+
+
 @router.post("/api/v1/payments/razorpay/webhook")
 async def razorpay_webhook(
     request: Request,
@@ -193,7 +367,30 @@ async def razorpay_webhook(
     except (UnicodeDecodeError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid webhook payload.")
     event_type = event.get("event")
-    entity = event.get("payload", {}).get("payment", {}).get("entity", {})
+    payload_data = event.get("payload", {})
+    if event_type in {"refund.created", "refund.processed", "refund.failed"}:
+        refund_entity = payload_data.get("refund", {}).get("entity", {})
+        gateway_refund_id = refund_entity.get("id")
+        if not gateway_refund_id:
+            raise HTTPException(status_code=400, detail="Webhook refund reference is incomplete.")
+        refund = db.scalar(select(PaymentRefund).where(
+            PaymentRefund.gateway_refund_id == gateway_refund_id
+        ).with_for_update())
+        if refund is None:
+            receipt = str(refund_entity.get("receipt") or "")
+            if receipt.startswith("VKT-RF-"):
+                refund = db.scalar(select(PaymentRefund).where(
+                    PaymentRefund.idempotency_key == receipt[7:]
+                ).with_for_update())
+        if refund is None:
+            return {"received": True, "processed": False}
+        _apply_refund_gateway_state(db, refund, {
+            **refund_entity,
+            "status": {"refund.created": "pending", "refund.processed": "processed", "refund.failed": "failed"}[event_type],
+        })
+        db.commit()
+        return {"received": True, "processed": True, "refund_status": refund.status}
+    entity = payload_data.get("payment", {}).get("entity", {})
     if event_type not in {"payment.captured", "payment.failed"} or not entity:
         return {"received": True, "processed": False}
     gateway_order_id = entity.get("order_id")
