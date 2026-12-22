@@ -209,7 +209,7 @@ function login(){
     if(mode==='login'){
      const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
      if(d.user?.role!=='customer'){
-      box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Please use the secure staff portal.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a>';
+      box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Please use the secure staff portal.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a>';
       return;
      }
      token=d.access_token;localStorage.setItem('vkt_access_token',token);await showCustomerDashboard(d.user);return;
@@ -242,10 +242,10 @@ function login(){
  };
  if(token){
   showModal('account');
-  box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Checking your account…</h2><p>Please wait while we securely restore your session.</p>';
+  box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Checking your account…</h2><p>Please wait while we securely restore your session.</p>';
   api('/auth/me').then(user=>{
    if(user.role==='customer')return showCustomerDashboard(user);
-   box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Staff / Admin account</h2><p>This is a staff account. Use the secure staff portal to access administration tools.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-clear-staff-session">Sign out</button>';
+   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This is a staff account. Use the secure staff portal to access administration tools.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-clear-staff-session">Sign out</button>';
    box.querySelector('#vkt-clear-staff-session')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');render();});
   }).catch(()=>{
    token='';localStorage.removeItem('vkt_access_token');
