@@ -788,6 +788,7 @@ class ProductManageIn(BaseModel):
     sale_price: Decimal | None = Field(default=None, ge=0)
     stock_quantity: int = Field(default=0, ge=0)
     is_active: bool = False
+    is_new_arrival: bool = False
     images: list[ProductImageIn] = Field(default_factory=list)
     variants: list[ProductVariantIn] = Field(default_factory=list)
 
@@ -861,7 +862,8 @@ def admin_list_products(
         "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
         "category": p.category, "description": p.description,
         "price": p.price, "sale_price": p.sale_price,
-        "stock_quantity": p.stock_quantity, "is_active": p.is_active,
+        "stock_quantity": p.stock_quantity, "is_active": p.is_active, "is_new_arrival": p.is_new_arrival,
+        "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
         "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
         "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
     } for p in products]
