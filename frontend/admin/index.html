@@ -784,7 +784,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   const mobileMenu=document.createElement("button");mobileMenu.type="button";mobileMenu.className="mobile-menu-trigger";mobileMenu.setAttribute("aria-label","Open navigation");mobileMenu.textContent="☰";$("appPanel").querySelector(".top").prepend(mobileMenu);
   mobileMenu.onclick=()=>document.body.classList.add("mobile-nav-open");
   document.querySelectorAll(".nav [data-tab]").forEach(btn=>btn.addEventListener("click",()=>document.body.classList.remove("mobile-nav-open")));
-  $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";};
+  $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;try{sessionStorage.removeItem("vkt_admin_handoff_token");}catch(_){}$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";$("loginMessage").textContent="";$("loginMessage").className="muted";$("loginBtn").disabled=false;$("loginBtn").textContent="Sign in";};
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
