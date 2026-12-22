@@ -102,7 +102,10 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
         job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
         if job is not None:
             job.status = "failed"
-            job.error_message = f"tryon_worker:{type(exc).__name__}"[:500]
+            if isinstance(exc, AICreditsLow):
+                job.error_message = "ai_credits_low:" + ",".join(exc.providers)
+            else:
+                job.error_message = f"tryon_worker:{type(exc).__name__}"[:500]
             db.commit()
         raise
     finally:
