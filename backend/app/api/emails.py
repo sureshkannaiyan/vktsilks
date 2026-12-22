@@ -54,6 +54,8 @@ def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db
         staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
         if not staff:
             safe.append(customer)
+    if not payload.customer_id and not (payload.lifecycle_status or payload.source):
+        safe = []
     external = []
     for raw in payload.recipient_emails:
         value = raw.strip().lower()
