@@ -22,6 +22,7 @@ from ..models import Product
 from ..models_platform import AuditEvent, Campaign, Customer, Order, User
 from ..services.pricing import quote_product_prices
 from ..security import oauth2_scheme
+from ..services.ai_credits import provider_credits_low, credits_message
 
 router = APIRouter(prefix="/chatbot", tags=["store-chatbot"])
 _local_hits: dict[str, deque[float]] = defaultdict(deque)
@@ -280,6 +281,8 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
+        if provider_credits_low(exc):
+            raise HTTPException(status_code=402, detail=credits_message("GPT")) from exc
         raise HTTPException(status_code=502, detail="The VKT chat assistant could not reach its language service.") from exc
     except (httpx.TimeoutException, httpx.RequestError, ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail="The VKT chat assistant is temporarily unavailable. Please retry.") from exc
