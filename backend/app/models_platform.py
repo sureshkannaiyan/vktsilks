@@ -300,3 +300,18 @@ class OutboundEmail(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     imap_saved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class InventoryMovement(Base):
+    """Auditable manual stock adjustment history."""
+    __tablename__ = "inventory_movements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
+    variant_id: Mapped[int | None] = mapped_column(ForeignKey("product_variants.id", ondelete="RESTRICT"), nullable=True, index=True)
+    actor_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    movement_type: Mapped[str] = mapped_column(String(20))
+    quantity_delta: Mapped[int] = mapped_column(Integer)
+    stock_before: Mapped[int] = mapped_column(Integer)
+    stock_after: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
