@@ -14,7 +14,7 @@ from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegis
 from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
-    AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer, CustomerActivity,
+    AuditEvent, Campaign, CampaignCategory, CampaignProduct, Coupon, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
 )
 from ..security import require_roles
@@ -40,6 +40,23 @@ class CampaignCreate(BaseModel):
     weekdays: list[int] | None = None
     product_ids: list[int] = []
     categories: list[str] = []
+
+
+class CouponCreate(BaseModel):
+    code: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+    description: str = Field(default="", max_length=300)
+    discount_type: Literal["percentage", "fixed"]
+    discount_value: Decimal = Field(gt=0)
+    minimum_order_amount: Decimal = Field(default=0, ge=0)
+    max_discount_amount: Decimal | None = Field(default=None, gt=0)
+    starts_at: datetime
+    ends_at: datetime
+    usage_limit: int | None = Field(default=None, ge=1)
+    per_customer_limit: int = Field(default=1, ge=1, le=100)
+
+
+class CouponStatusIn(BaseModel):
+    is_active: bool
 
 
 class CampaignStatusIn(BaseModel):
@@ -317,6 +334,55 @@ class LeadStageIn(BaseModel):
 
 class FollowUpStatusIn(BaseModel):
     status: Literal["pending", "completed", "cancelled"]
+
+
+@router.get("/coupons")
+def admin_list_coupons(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    rows = db.scalars(select(Coupon).order_by(Coupon.created_at.desc())).all()
+    return [{
+        "id": c.id, "code": c.code, "description": c.description,
+        "discount_type": c.discount_type, "discount_value": c.discount_value,
+        "minimum_order_amount": c.minimum_order_amount, "max_discount_amount": c.max_discount_amount,
+        "starts_at": c.starts_at, "ends_at": c.ends_at, "usage_limit": c.usage_limit,
+        "per_customer_limit": c.per_customer_limit, "used_count": c.used_count,
+        "is_active": c.is_active, "created_at": c.created_at,
+    } for c in rows]
+
+
+@router.post("/coupons", status_code=201)
+def admin_create_coupon(payload: CouponCreate, db: Session = Depends(get_db),
+                         actor: User = Depends(require_roles("super_admin", "admin"))):
+    start = payload.starts_at if payload.starts_at.tzinfo is None else payload.starts_at.astimezone(timezone.utc).replace(tzinfo=None)
+    end = payload.ends_at if payload.ends_at.tzinfo is None else payload.ends_at.astimezone(timezone.utc).replace(tzinfo=None)
+    if end <= start:
+        raise HTTPException(status_code=422, detail="Coupon end date must be after its start date.")
+    if payload.discount_type == "percentage" and payload.discount_value > 100:
+        raise HTTPException(status_code=422, detail="Percentage discount cannot exceed 100.")
+    code = payload.code.strip().upper()
+    if db.scalar(select(Coupon.id).where(Coupon.code == code)):
+        raise HTTPException(status_code=409, detail="This coupon code already exists.")
+    coupon = Coupon(code=code, description=payload.description.strip(),
+                    discount_type=payload.discount_type, discount_value=payload.discount_value,
+                    minimum_order_amount=payload.minimum_order_amount,
+                    max_discount_amount=payload.max_discount_amount, starts_at=start, ends_at=end,
+                    usage_limit=payload.usage_limit, per_customer_limit=payload.per_customer_limit,
+                    is_active=False, created_by=actor.id)
+    db.add(coupon)
+    db.commit()
+    db.refresh(coupon)
+    return {"id": coupon.id, "code": coupon.code, "is_active": coupon.is_active}
+
+
+@router.patch("/coupons/{coupon_id}/status")
+def admin_update_coupon_status(coupon_id: int, payload: CouponStatusIn,
+                               db: Session = Depends(get_db),
+                               actor: User = Depends(require_roles("super_admin", "admin"))):
+    coupon = db.get(Coupon, coupon_id)
+    if coupon is None:
+        raise HTTPException(status_code=404, detail="Coupon not found.")
+    coupon.is_active = payload.is_active
+    db.commit()
+    return {"id": coupon.id, "is_active": coupon.is_active}
 
 
 @router.get("/campaigns")

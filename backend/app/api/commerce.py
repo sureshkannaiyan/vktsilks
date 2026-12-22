@@ -3,14 +3,14 @@ from decimal import Decimal
 import secrets
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..config import settings
 from ..models import Product, ProductVariant
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
-    Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent,
+    Coupon, CouponRedemption, Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent,
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
@@ -70,12 +70,46 @@ class CheckoutIn(BaseModel):
     address_id: int | None = None
     shipping_address: AddressIn | None = None
     customer_notes: str = Field(default="", max_length=1000)
+    coupon_code: str | None = Field(default=None, max_length=40)
 
     @model_validator(mode="after")
     def require_one_address_source(self):
         if (self.address_id is None) == (self.shipping_address is None):
             raise ValueError("Provide either a saved address_id or a new shipping_address.")
         return self
+
+
+def _coupon_quote(db: Session, customer_id: int, code: str | None, subtotal: Decimal, eligible_total: Decimal, lock: bool = True):
+    if not code or not code.strip():
+        return None, Decimal("0.00")
+    statement = select(Coupon).where(Coupon.code == code.strip().upper())
+    if lock:
+        statement = statement.with_for_update()
+    coupon = db.scalar(statement)
+    now = datetime.utcnow()
+    if coupon is None or not coupon.is_active:
+        raise HTTPException(status_code=422, detail="This coupon code is invalid or inactive.")
+    if now < coupon.starts_at or now > coupon.ends_at:
+        raise HTTPException(status_code=422, detail="This coupon is not currently valid.")
+    if subtotal < coupon.minimum_order_amount:
+        raise HTTPException(status_code=422, detail=f"Minimum order value for this coupon is ₹{coupon.minimum_order_amount}.")
+    if coupon.usage_limit is not None and coupon.used_count >= coupon.usage_limit:
+        raise HTTPException(status_code=409, detail="This coupon has reached its usage limit.")
+    customer_uses = db.scalar(select(func.count(CouponRedemption.id)).where(
+        CouponRedemption.coupon_id == coupon.id, CouponRedemption.customer_id == customer_id
+    )) or 0
+    if customer_uses >= coupon.per_customer_limit:
+        raise HTTPException(status_code=409, detail="You have already used this coupon the maximum number of times.")
+    if coupon.discount_type == "percentage":
+        discount = (eligible_total * coupon.discount_value / Decimal("100")).quantize(Decimal("0.01"))
+    else:
+        discount = coupon.discount_value
+    if coupon.max_discount_amount is not None:
+        discount = min(discount, coupon.max_discount_amount)
+    discount = min(discount, eligible_total).quantize(Decimal("0.01"))
+    if discount <= 0:
+        raise HTTPException(status_code=422, detail="This coupon does not apply to the current cart.")
+    return coupon, discount
 
 
 def _address_dict(address: CustomerAddress) -> dict:
@@ -268,6 +302,32 @@ def remove_cart_item(item_id: int, db: Session = Depends(get_db), user: User = D
     return None
 
 
+@router.post("/api/v1/coupons/validate")
+def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    cart = _cart(db, customer)
+    rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
+    if not rows:
+        raise HTTPException(status_code=422, detail="Your cart is empty.")
+    products = [db.get(Product, row.product_id) for row in rows]
+    if any(product is None or not product.is_active for product in products):
+        raise HTTPException(status_code=409, detail="Your cart contains an unavailable product.")
+    quotes = quote_product_prices(db, products)
+    subtotal = Decimal("0.00")
+    eligible_total = Decimal("0.00")
+    for row, product in zip(rows, products):
+        variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
+        if row.variant_id and (variant is None or variant.product_id != product.id):
+            raise HTTPException(status_code=409, detail="A selected product variant is no longer available.")
+        extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
+        quote = quotes[product.id]
+        subtotal += (quote.base_price + extra) * row.quantity
+        eligible_total += (quote.final_price + extra) * row.quantity
+    coupon, discount = _coupon_quote(db, customer.id, str(payload.get("code") or ""), subtotal, eligible_total, lock=False)
+    return {"code": coupon.code, "description": coupon.description, "discount_amount": discount,
+            "grand_total": (eligible_total - discount).quantize(Decimal("0.01"))}
+
+
 @router.post("/api/v1/checkout/cod", status_code=201)
 def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     customer = _customer(db, user)
@@ -316,6 +376,9 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             "line_total": line_total, "campaign_id": quote.campaign_id,
         })
 
+    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
+    grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
+    discount_total += coupon_discount
     shipping = Decimal("0.00")
     order = Order(
         order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
@@ -323,11 +386,15 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         shipping_address_snapshot=address_snapshot,
         status="placed", payment_method="cod", payment_status="pending",
         subtotal=subtotal, discount_total=discount_total,
+        coupon_code=coupon.code if coupon else None, coupon_discount=coupon_discount,
         shipping_fee=shipping, grand_total=grand_total,
         customer_notes=payload.customer_notes,
     )
     db.add(order)
     db.flush()
+    if coupon and coupon_discount > 0:
+        db.add(CouponRedemption(coupon_id=coupon.id, order_id=order.id, customer_id=customer.id, discount_amount=coupon_discount))
+        coupon.used_count += 1
     for data in order_items:
         row, product, variant = data["row"], data["product"], data["variant"]
         variant_snapshot = f"{variant.variant_type}: {variant.variant_value}" if variant else ""
@@ -413,6 +480,9 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             "line_total": line_total, "campaign_id": quote.campaign_id,
         })
 
+    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
+    grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
+    discount_total += coupon_discount
     shipping = Decimal("0.00")
     order = Order(
         order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
@@ -420,11 +490,15 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         shipping_address_snapshot=address_snapshot,
         status="pending_payment", payment_method="razorpay", payment_status="pending",
         subtotal=subtotal, discount_total=discount_total,
+        coupon_code=coupon.code if coupon else None, coupon_discount=coupon_discount,
         shipping_fee=shipping, grand_total=grand_total,
         customer_notes=payload.customer_notes,
     )
     db.add(order)
     db.flush()
+    if coupon and coupon_discount > 0:
+        db.add(CouponRedemption(coupon_id=coupon.id, order_id=order.id, customer_id=customer.id, discount_amount=coupon_discount))
+        coupon.used_count += 1
     for data in order_items:
         row, product, variant = data["row"], data["product"], data["variant"]
         variant_snapshot = f"{variant.variant_type}: {variant.variant_value}" if variant else ""

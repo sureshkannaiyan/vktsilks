@@ -195,6 +195,8 @@ class Order(Base):
     payment_status: Mapped[str] = mapped_column(String(30), default="pending", index=True)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     discount_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    coupon_code: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    coupon_discount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     shipping_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     grand_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     customer_notes: Mapped[str] = mapped_column(Text, default="")
@@ -447,3 +449,34 @@ class BackInStockSubscription(Base):
     last_error: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Coupon(Base):
+    __tablename__ = "coupons"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    description: Mapped[str] = mapped_column(String(300), default="")
+    discount_type: Mapped[str] = mapped_column(String(20))
+    discount_value: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    minimum_order_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    max_discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    starts_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    ends_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    usage_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    per_customer_limit: Mapped[int] = mapped_column(Integer, default=1)
+    used_count: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CouponRedemption(Base):
+    __tablename__ = "coupon_redemptions"
+    __table_args__ = (UniqueConstraint("order_id", name="uq_coupon_redemption_order"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    coupon_id: Mapped[int] = mapped_column(ForeignKey("coupons.id", ondelete="RESTRICT"), index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), index=True)
+    discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
