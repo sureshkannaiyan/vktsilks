@@ -19,6 +19,13 @@ def test_coupon_routes_are_registered():
     assert "/api/v1/coupons/validate" in paths
 
 
+def test_crm_live_activity_and_report_routes_are_registered():
+    paths = {route.path for route in app.routes}
+    assert "/api/v1/admin/crm/live-users" in paths
+    assert "/api/v1/admin/crm/reports" in paths
+    assert "/api/v1/activity" in paths
+
+
 def test_expected_platform_routes_are_registered():
     paths = {route.path for route in app.routes}
     expected = {

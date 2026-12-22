@@ -246,6 +246,72 @@ def create_crm_customer(
     return {"id": customer.id, "full_name": customer.full_name, "email": customer.email, "phone": customer.phone}
 
 
+
+
+@router.get("/crm/reports")
+def crm_reports(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    now = datetime.utcnow()
+    month_start = now - timedelta(days=30)
+    customer_total = db.scalar(select(func.count(Customer.id))) or 0
+    new_customers = db.scalar(select(func.count(Customer.id)).where(Customer.created_at >= month_start)) or 0
+    lead_rows = db.execute(select(CRMLead.stage, func.count(CRMLead.id)).group_by(CRMLead.stage)).all()
+    followup_pending = db.scalar(select(func.count(CRMFollowUp.id)).where(CRMFollowUp.status == "pending")) or 0
+    followup_overdue = db.scalar(select(func.count(CRMFollowUp.id)).where(
+        CRMFollowUp.status == "pending", CRMFollowUp.due_at < now
+    )) or 0
+    followup_due_soon = db.scalar(select(func.count(CRMFollowUp.id)).where(
+        CRMFollowUp.status == "pending", CRMFollowUp.due_at >= now,
+        CRMFollowUp.due_at <= now + timedelta(days=1)
+    )) or 0
+    source_rows = db.execute(select(Customer.source, func.count(Customer.id)).group_by(Customer.source)).all()
+    active_sessions = db.scalar(select(func.count(func.distinct(CustomerActivity.session_hash))).where(
+        CustomerActivity.session_hash.is_not(None),
+        CustomerActivity.occurred_at >= now - timedelta(minutes=3)
+    )) or 0
+    activity_rows = db.execute(select(CustomerActivity.activity_type, func.count(CustomerActivity.id))
+        .where(CustomerActivity.occurred_at >= month_start)
+        .group_by(CustomerActivity.activity_type)).all()
+    top_views = db.execute(select(CustomerActivity.reference_id, func.count(CustomerActivity.id).label("views"))
+        .where(CustomerActivity.reference_type == "product", CustomerActivity.occurred_at >= month_start)
+        .group_by(CustomerActivity.reference_id).order_by(func.count(CustomerActivity.id).desc()).limit(5)).all()
+    top_products = []
+    for product_id, views in top_views:
+        product = db.get(Product, product_id) if product_id else None
+        if product:
+            top_products.append({"product_id": product.id, "name": product.name, "views": views})
+    due_rows = db.scalars(select(CRMFollowUp).where(
+        CRMFollowUp.status == "pending",
+        CRMFollowUp.due_at <= now + timedelta(hours=24)
+    ).order_by(CRMFollowUp.due_at.asc()).limit(30)).all()
+    due_reminders = []
+    for item in due_rows:
+        customer = db.get(Customer, item.customer_id) if item.customer_id else None
+        lead = db.get(CRMLead, item.lead_id) if item.lead_id else None
+        assignee = db.get(User, item.assigned_to) if item.assigned_to else None
+        due_value = item.due_at.replace(tzinfo=None) if item.due_at.tzinfo else item.due_at
+        due_reminders.append({
+            "id": item.id, "due_at": item.due_at, "notes": item.notes,
+            "customer_name": customer.full_name if customer else None,
+            "lead_title": lead.title if lead else None,
+            "assigned_to_name": assignee.full_name if assignee else None,
+            "overdue": due_value < now,
+        })
+    return {
+        "generated_at": now,
+        "customers": {"total": customer_total, "new_last_30_days": new_customers},
+        "leads_by_stage": {stage: count for stage, count in lead_rows},
+        "follow_ups": {"pending": followup_pending, "overdue": followup_overdue, "due_next_24_hours": followup_due_soon},
+        "due_reminders": due_reminders,
+        "active_storefront_sessions": active_sessions,
+        "activity_last_30_days": {kind: count for kind, count in activity_rows},
+        "top_viewed_products": top_products,
+        "customers_by_source": {source: count for source, count in source_rows},
+    }
+
+
 @router.get("/crm/customers")
 def list_crm_customers(
     q: str | None = None,
