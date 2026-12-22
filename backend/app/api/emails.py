@@ -8,9 +8,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
-from ..models_platform import OutboundEmail, User, Customer, SiteSetting
+from ..models_platform import OutboundEmail, OutboundMessage, User, Customer, SiteSetting
 from ..security import require_roles
 from ..services.email import decrypt_message, retry_sent_archive, retry_delivery, send_email
+from ..services.msg91 import normalize_indian_mobile
+from ..services.multichannel import send_sms_campaign, send_whatsapp_template
 
 router = APIRouter(prefix="/admin/emails", tags=["outbound-email"])
 
@@ -25,6 +27,13 @@ class CustomerEmailSend(BaseModel):
     signature_id: str | None = None
     recipient_emails: list[str] = Field(default_factory=list, max_length=250)
     confirm_external_consent: bool = False
+    channels: list[str] = Field(default_factory=lambda: ["email"], min_length=1, max_length=3)
+    recipient_phones: list[str] = Field(default_factory=list, max_length=250)
+    sms_template_id: str | None = Field(default=None, max_length=120)
+    whatsapp_template_name: str | None = Field(default=None, max_length=120)
+    whatsapp_language: str = Field(default="en", max_length=20)
+    whatsapp_variables: list[str] = Field(default_factory=list, max_length=20)
+    confirm_external_phone_consent: bool = False
 
 
 
@@ -138,7 +147,7 @@ def _signature_html(item: dict) -> str:
 
 @router.get("/recipients")
 def list_email_recipients(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
-    rows = db.scalars(select(Customer).where(Customer.communication_consent.is_(True), Customer.email.is_not(None)).order_by(Customer.full_name).limit(500)).all()
+    rows = db.scalars(select(Customer).where(Customer.communication_consent.is_(True), (Customer.email.is_not(None) | Customer.phone.is_not(None))).order_by(Customer.full_name).limit(500)).all()
     result = []
     for customer in rows:
         linked = db.get(User, customer.user_id) if customer.user_id else None
@@ -146,69 +155,137 @@ def list_email_recipients(db: Session = Depends(get_db), actor: User = Depends(r
             continue
         staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
         if not staff:
-            result.append({"id": customer.id, "name": customer.full_name, "email": customer.email})
+            result.append({"id": customer.id, "name": customer.full_name, "email": customer.email, "phone": customer.phone})
     return result
 
 
 @router.post("/send")
 def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
-    stmt = select(Customer).where(Customer.communication_consent.is_(True), Customer.email.is_not(None))
+    channels = list(dict.fromkeys(str(x).lower().strip() for x in payload.channels))
+    if not channels or any(x not in {"email", "sms", "whatsapp"} for x in channels):
+        raise HTTPException(status_code=422, detail="Choose Email, SMS and/or WhatsApp.")
+    if "email" in channels and not payload.subject.strip():
+        raise HTTPException(status_code=422, detail="Email requires a subject.")
+    if ("sms" in channels or "whatsapp" in channels) and not payload.message.strip():
+        raise HTTPException(status_code=422, detail="Enter a message.")
+    if "whatsapp" in channels and not payload.whatsapp_template_name:
+        raise HTTPException(status_code=422, detail="Enter the approved MSG91 WhatsApp template name.")
+    if "whatsapp" in channels and not payload.whatsapp_language:
+        raise HTTPException(status_code=422, detail="Enter the WhatsApp template language code.")
+
+    stmt = select(Customer).where(Customer.communication_consent.is_(True))
     if payload.customer_id:
         stmt = stmt.where(Customer.id == payload.customer_id)
+    elif payload.customer_ids:
+        stmt = stmt.where(Customer.id.in_(payload.customer_ids))
+    elif payload.lifecycle_status:
+        stmt = stmt.where(Customer.lifecycle_status == payload.lifecycle_status)
+    elif payload.source:
+        stmt = stmt.where(Customer.source == payload.source)
     else:
-        if payload.customer_ids:
-            stmt = stmt.where(Customer.id.in_(payload.customer_ids))
-        if payload.lifecycle_status:
-            stmt = stmt.where(Customer.lifecycle_status == payload.lifecycle_status)
-        if payload.source:
-            stmt = stmt.where(Customer.source == payload.source)
-    recipients = db.scalars(stmt.order_by(Customer.id).limit(251)).all()
+        stmt = None
+    customers = db.scalars(stmt.order_by(Customer.id).limit(251)).all() if stmt is not None else []
     safe = []
-    for customer in recipients:
+    for customer in customers:
         linked = db.get(User, customer.user_id) if customer.user_id else None
         if linked and linked.role != "customer":
             continue
-        staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
-        if not staff:
-            safe.append(customer)
-    if not payload.customer_id and not payload.customer_ids and not (payload.lifecycle_status or payload.source):
-        safe = []
-    external = []
+        if customer.email:
+            staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
+            if staff:
+                continue
+        safe.append(customer)
+
+    external_emails = []
     for raw in payload.recipient_emails:
         value = raw.strip().lower()
         if not value or "@" not in value or "." not in value.rsplit("@", 1)[-1] or len(value) > 254:
             raise HTTPException(status_code=422, detail=f"Invalid email address: {raw}")
-        if value not in external:
-            external.append(value)
-    if external and not payload.confirm_external_consent:
-        raise HTTPException(status_code=422, detail="Confirm that every manually entered or imported recipient has consented to receive these emails.")
-    if payload.customer_id and not safe and not external:
-        raise HTTPException(status_code=400, detail="Customer not found, has no email address, or has not consented to marketing emails.")
-    if not payload.customer_id and not payload.customer_ids and not (payload.lifecycle_status or payload.source) and not external:
-        raise HTTPException(status_code=422, detail="Choose a customer filter or provide recipient email addresses.")
-    recipients = [(c.email, c.id) for c in safe]
-    existing = {address.lower() for address, _ in recipients}
-    recipients.extend((address, None) for address in external if address not in existing)
+        if value not in external_emails:
+            external_emails.append(value)
+    external_phones = []
+    for raw in payload.recipient_phones:
+        value = normalize_indian_mobile(raw)
+        if not value:
+            raise HTTPException(status_code=422, detail=f"Invalid Indian mobile number: {raw}")
+        if value not in external_phones:
+            external_phones.append(value)
+    if external_emails and not payload.confirm_external_consent:
+        raise HTTPException(status_code=422, detail="Confirm consent for manually entered email recipients.")
+    if external_phones and not payload.confirm_external_phone_consent:
+        raise HTTPException(status_code=422, detail="Confirm consent for manually entered SMS/WhatsApp recipients.")
+    if not (payload.customer_id or payload.customer_ids or payload.lifecycle_status or payload.source or external_emails or external_phones):
+        raise HTTPException(status_code=422, detail="Choose customers or enter recipient email/mobile numbers.")
+    if payload.customer_id and not safe:
+        raise HTTPException(status_code=400, detail="Customer not found or has not consented to marketing communication.")
+
+    recipients = []
+    by_phone = {}
+    for c in safe:
+        phone = normalize_indian_mobile(c.phone)
+        recipients.append({"email": c.email, "phone": phone, "customer_id": c.id})
+        if phone:
+            by_phone[phone] = True
+    for address in external_emails:
+        if not any(x["email"] and x["email"].lower() == address for x in recipients):
+            recipients.append({"email": address, "phone": None, "customer_id": None})
+    for phone in external_phones:
+        if not by_phone.get(phone):
+            recipients.append({"email": None, "phone": phone, "customer_id": None})
     if len(recipients) > 250:
         raise HTTPException(status_code=422, detail="Please narrow the audience to 250 recipients or fewer.")
+
     signature_html = ""
-    if payload.signature_id:
+    if "email" in channels and payload.signature_id:
         signature_row = _signature_settings(db)
         signatures = signature_row.value if signature_row and isinstance(signature_row.value, list) else []
         selected = next((x for x in signatures if x.get("id") == payload.signature_id), None)
         if selected is None:
             raise HTTPException(status_code=422, detail="Selected email signature was not found.")
         signature_html = _signature_html(selected)
-    safe_html = _safe_html(payload.html_message) if payload.html_message else "<p>" + escape(payload.message).replace("\n", "<br>") + "</p>"
+    safe_html = _safe_html(payload.html_message) if payload.html_message else "<p>" + escape(payload.message).replace("\\n", "<br>") + "</p>"
     html_body = '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#292929">' + safe_html + signature_html + "</div>"
-    sent = failed = 0
-    for address, customer_id in recipients:
-        try:
-            send_email(db, recipient=address, subject=payload.subject.strip(), text_body=payload.message, html_body=html_body, category="marketing", related_customer_id=customer_id, created_by=actor.id)
-            sent += 1
-        except Exception:
-            failed += 1
-    return {"matched": len(recipients), "sent": sent, "failed": failed}
+
+    result = {"matched": len(recipients), "channels": {}}
+    for channel in channels:
+        sent = failed = skipped = 0
+        for recipient in recipients:
+            address = recipient["email"] if channel == "email" else recipient["phone"]
+            if not address:
+                skipped += 1
+                continue
+            try:
+                if channel == "email":
+                    send_email(db, recipient=address, subject=payload.subject.strip(), text_body=payload.message,
+                        html_body=html_body, category="marketing", related_customer_id=recipient["customer_id"], created_by=actor.id)
+                    status, provider_id, template = "sent", "", ""
+                elif channel == "sms":
+                    outcome = send_sms_campaign(db, recipient=address, message=payload.message,
+                        template_id=payload.sms_template_id, created_by=actor.id)
+                    status, provider_id, template = outcome["status"], outcome.get("provider_request_id", ""), outcome.get("template_id", "")
+                    if status not in {"accepted", "sent"}:
+                        failed += 1
+                        continue
+                else:
+                    outcome = send_whatsapp_template(db, recipient=address, template_name=payload.whatsapp_template_name,
+                        language=payload.whatsapp_language, variables=payload.whatsapp_variables, created_by=actor.id)
+                    status, provider_id, template = outcome["status"], outcome.get("provider_request_id", ""), payload.whatsapp_template_name
+                    if status not in {"accepted", "sent"}:
+                        failed += 1
+                        continue
+                sent += 1
+            except Exception:
+                failed += 1
+                status, provider_id, template = "failed", "", ""
+            if channel == "email":
+                log = OutboundMessage(channel=channel, recipient=address, subject=payload.subject[:998],
+                    template_id=template, status=status, provider_request_id=provider_id,
+                    error_message="" if status in {"sent","accepted"} else "Provider delivery failed", created_by=actor.id)
+                db.add(log)
+        db.commit()
+        result["channels"][channel] = {"sent": sent, "failed": failed, "skipped_no_contact": skipped}
+    return result
+
 
 
 
