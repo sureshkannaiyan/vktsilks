@@ -34,6 +34,8 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/admin/products/bulk-status",
         "/api/v1/admin/media/products",
         "/api/v1/admin/media/brand",
+        "/api/v1/admin/cms/ai-design",
+        "/api/v1/admin/cms/generate-image",
         "/api/v1/admin/campaigns",
         "/api/v1/admin/crm/customers",
         "/api/v1/admin/crm/leads",

@@ -1,4 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
+import base64
+import json
+import httpx
 from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
@@ -544,6 +547,169 @@ from fastapi import File, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 from ..config import settings
 
+
+
+
+class CMSDesignChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class CMSAIDesignIn(BaseModel):
+    prompt: str = Field(min_length=8, max_length=4000)
+    html: str = Field(default="", max_length=30000)
+    css: str = Field(default="", max_length=30000)
+    javascript: str = Field(default="", max_length=20000)
+    history: list[CMSDesignChatMessage] = Field(default_factory=list, max_length=12)
+
+
+class CMSImageGenerateIn(BaseModel):
+    prompt: str = Field(min_length=8, max_length=3000)
+    size: Literal["1536x1024", "1024x1536", "1024x1024"] = "1536x1024"
+
+
+def _cms_response_text(payload: dict) -> str:
+    return "\n".join(
+        part.get("text", "")
+        for item in payload.get("output", [])
+        if item.get("type") == "message"
+        for part in item.get("content", [])
+        if part.get("type") == "output_text"
+    ).strip()
+
+
+@router.post("/cms/ai-design")
+async def cms_ai_design(
+    payload: CMSAIDesignIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    if not settings.openai_api_key:
+        raise HTTPException(status_code=503, detail="AI design is not configured. Add OPENAI_API_KEY to the server environment.")
+    instructions = (
+        "You are the VKT Silks & Sarees senior web designer and frontend engineer. "
+        "Create polished, production-minded responsive storefront code. Use the VKT heritage palette: "
+        "deep maroon, warm beige, ivory and restrained antique gold. Avoid black-heavy or white-dominant designs. "
+        "Support mobile, tablet and desktop. Use semantic accessible HTML, scoped CSS, and vanilla JavaScript only. "
+        "Do not add checkout/payment forms, collect credentials, access parent-window storage, or call admin APIs. "
+        "Return complete HTML, CSS and JavaScript in the required JSON schema. Preserve existing useful code unless "
+        "the request clearly asks to replace it. Do not use external image URLs; use supplied media paths or placeholders."
+    )
+    conversation = [
+        {"role": item.role, "content": [{"type": "input_text", "text": item.content[:4000]}]}
+        for item in payload.history[-12:]
+    ]
+    conversation.append({
+        "role": "user",
+        "content": [{
+            "type": "input_text",
+            "text": (
+                "Design request:\\n" + payload.prompt.strip()
+                + "\\n\\nCURRENT HTML:\\n" + payload.html
+                + "\\n\\nCURRENT CSS:\\n" + payload.css
+                + "\\n\\nCURRENT JAVASCRIPT:\\n" + payload.javascript
+            ),
+        }],
+    })
+    body = {
+        "model": settings.chatbot_model or "gpt-6.3-astra",
+        "reasoning": {"effort": settings.chatbot_reasoning_effort or "high"},
+        "instructions": instructions,
+        "input": conversation,
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": "vkt_cms_design",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "html": {"type": "string"},
+                        "css": {"type": "string"},
+                        "javascript": {"type": "string"},
+                        "summary": {"type": "string"},
+                    },
+                    "required": ["html", "css", "javascript", "summary"],
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "max_output_tokens": 10000,
+        "store": False,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10)) as client:
+            response = await client.post(
+                "https://api.openai.com/v1/responses",
+                headers={"Authorization": f"Bearer {settings.openai_api_key}", "Content-Type": "application/json"},
+                json=body,
+            )
+            response.raise_for_status()
+        result = response.json()
+        design = json.loads(_cms_response_text(result))
+        if not all(isinstance(design.get(key), str) for key in ("html", "css", "javascript", "summary")):
+            raise ValueError("Incomplete design response")
+        if len(design["html"]) > 30000 or len(design["css"]) > 30000 or len(design["javascript"]) > 20000:
+            raise ValueError("Generated design exceeded the allowed size")
+        _audit(db, actor, "cms.ai_design_generated", "cms", None, {"model": settings.chatbot_model})
+        db.commit()
+        return {"model": settings.chatbot_model, **design}
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail="The AI design service returned an error. Please retry.") from exc
+    except (httpx.TimeoutException, httpx.RequestError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="The AI design service is temporarily unavailable or returned an invalid design.") from exc
+
+
+@router.post("/cms/generate-image", status_code=201)
+async def cms_generate_image(
+    payload: CMSImageGenerateIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin")),
+):
+    if not settings.openai_api_key:
+        raise HTTPException(status_code=503, detail="Image generation is not configured. Add OPENAI_API_KEY to the server environment.")
+    prompt = (
+        "Create a premium, photorealistic ecommerce website visual for VKT Silks & Sarees, "
+        "an established South Indian silk saree retailer. Elegant textile styling, refined composition, "
+        "deep maroon and warm beige brand atmosphere with subtle antique-gold accents. "
+        "No logos, no watermarks, no fake text, no typography unless specifically requested. "
+        + payload.prompt.strip()
+    )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=10)) as client:
+            response = await client.post(
+                "https://api.openai.com/v1/images/generations",
+                headers={"Authorization": f"Bearer {settings.openai_api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": settings.openai_image_model,
+                    "prompt": prompt,
+                    "size": payload.size,
+                    "quality": "high",
+                    "output_format": "webp",
+                },
+            )
+            response.raise_for_status()
+        encoded = response.json().get("data", [{}])[0].get("b64_json")
+        if not encoded:
+            raise ValueError("Image service returned no image data")
+        raw = base64.b64decode(encoded, validate=True)
+        if not raw or len(raw) > 25 * 1024 * 1024:
+            raise ValueError("Generated image size is invalid")
+        with Image.open(io.BytesIO(raw)) as source:
+            image = source.convert("RGB")
+            image.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+            filename = f"cms-ai-{uuid.uuid4().hex}.webp"
+            root = Path(settings.public_media_root).resolve()
+            root.mkdir(parents=True, exist_ok=True)
+            destination = root / filename
+            image.save(destination, "WEBP", quality=88, method=6)
+        _audit(db, actor, "cms.ai_image_generated", "media", filename, {"model": settings.openai_image_model, "size_bytes": destination.stat().st_size})
+        db.commit()
+        return {"path": f"/media/{filename}", "filename": filename, "content_type": "image/webp", "width": image.width, "height": image.height}
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail="The image generation service returned an error. Please retry.") from exc
+    except (httpx.TimeoutException, httpx.RequestError, ValueError, OSError) as exc:
+        raise HTTPException(status_code=502, detail="Image generation is temporarily unavailable or returned an invalid image.") from exc
 
 @router.post("/media/brand", status_code=201)
 async def upload_brand_media(
