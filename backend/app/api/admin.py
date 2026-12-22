@@ -1341,9 +1341,20 @@ def update_customer_consent(
 
 @router.get("/dashboard/summary")
 def admin_dashboard_summary(
+    start_date: date | None = None,
+    end_date: date | None = None,
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
+    if start_date and end_date and end_date < start_date:
+        raise HTTPException(status_code=422, detail="End date must be on or after start date.")
+    period_end = end_date or datetime.utcnow().date()
+    period_start = start_date or (period_end - timedelta(days=29))
+    start_at = datetime.combine(period_start, datetime.min.time())
+    end_at = datetime.combine(period_end + timedelta(days=1), datetime.min.time())
+    period_days = (period_end - period_start).days + 1
+    previous_start = start_at - timedelta(days=period_days)
+    previous_end = start_at
     total_products = db.scalar(select(func.count(Product.id))) or 0
     active_products = db.scalar(select(func.count(Product.id)).where(Product.is_active.is_(True))) or 0
     total_customers = db.scalar(select(func.count(Customer.id))) or 0
@@ -1365,8 +1376,26 @@ def admin_dashboard_summary(
         Campaign.starts_at <= datetime.now(timezone.utc),
         Campaign.ends_at > datetime.now(timezone.utc),
     )) or 0
-    since = datetime.utcnow() - timedelta(days=29)
-    recent_orders = db.scalars(select(Order).where(Order.created_at >= since, Order.status != "cancelled").order_by(Order.created_at)).all()
+    recent_orders = db.scalars(select(Order).where(
+        Order.created_at >= start_at, Order.created_at < end_at, Order.status != "cancelled"
+    ).order_by(Order.created_at)).all()
+    previous_orders = db.scalars(select(Order).where(
+        Order.created_at >= previous_start, Order.created_at < previous_end, Order.status != "cancelled"
+    )).all()
+    new_customers = db.scalar(select(func.count(Customer.id)).where(
+        Customer.created_at >= start_at, Customer.created_at < end_at
+    )) or 0
+    previous_revenue = sum((order.grand_total or Decimal("0")) for order in previous_orders)
+    current_revenue = sum((order.grand_total or Decimal("0")) for order in recent_orders)
+    previous_order_count = len(previous_orders)
+    revenue_change_pct = (
+        ((current_revenue - previous_revenue) / previous_revenue) * 100
+        if previous_revenue else (Decimal("100") if current_revenue else Decimal("0"))
+    )
+    order_change_pct = (
+        (Decimal(len(recent_orders) - previous_order_count) / previous_order_count) * 100
+        if previous_order_count else (Decimal("100") if recent_orders else Decimal("0"))
+    )
     daily_map = {}
     for order in recent_orders:
         key = order.created_at.date().isoformat()
@@ -1378,8 +1407,18 @@ def admin_dashboard_summary(
              "limited": sum(1 for p in stock_rows if 0 < p.stock_quantity <= 5),
              "out_of_stock": sum(1 for p in stock_rows if p.stock_quantity <= 0),
              "new_arrivals": sum(1 for p in stock_rows if p.is_new_arrival)}
-    discounts = db.scalar(select(func.coalesce(func.sum(Order.discount_total), 0)).where(Order.created_at >= since, Order.status != "cancelled")) or Decimal("0")
-    engagement = db.scalar(select(func.count(CustomerActivity.id)).where(CustomerActivity.occurred_at >= since)) or 0
+    discounts = db.scalar(select(func.coalesce(func.sum(Order.discount_total), 0)).where(
+        Order.created_at >= start_at, Order.created_at < end_at, Order.status != "cancelled"
+    )) or Decimal("0")
+    engagement = db.scalar(select(func.count(CustomerActivity.id)).where(
+        CustomerActivity.occurred_at >= start_at, CustomerActivity.occurred_at < end_at
+    )) or 0
+    order_status_rows = db.execute(select(Order.status, func.count(Order.id)).where(
+        Order.created_at >= start_at, Order.created_at < end_at
+    ).group_by(Order.status).order_by(func.count(Order.id).desc())).all()
+    payment_status_rows = db.execute(select(Order.payment_status, func.count(Order.id)).where(
+        Order.created_at >= start_at, Order.created_at < end_at, Order.status != "cancelled"
+    ).group_by(Order.payment_status).order_by(func.count(Order.id).desc())).all()
     category_rows = db.execute(select(Product.category, func.count(Product.id), func.coalesce(func.sum(Product.stock_quantity), 0)).group_by(Product.category).order_by(func.count(Product.id).desc()).limit(10)).all()
     recent_ids = [o.id for o in recent_orders]
     top_product_rows = []
@@ -1390,14 +1429,25 @@ def admin_dashboard_summary(
         "customers": {"total": total_customers},
         "orders": {"total": total_orders, "pending": pending_orders},
         "revenue": revenue,
+        "period": {"start_date": period_start, "end_date": period_end, "days": period_days},
+        "period_summary": {
+            "orders": len(recent_orders), "revenue": current_revenue,
+            "paid_revenue": sum((o.grand_total or Decimal("0")) for o in recent_orders if o.payment_status == "paid"),
+            "average_order_value": current_revenue / len(recent_orders) if recent_orders else Decimal("0"),
+            "new_customers": int(new_customers), "discounts": discounts,
+            "revenue_change_pct": revenue_change_pct, "orders_change_pct": order_change_pct,
+            "previous_orders": previous_order_count, "previous_revenue": previous_revenue,
+        },
         "crm": {"open_leads": open_leads, "pending_follow_ups": pending_follow_ups},
         "active_campaigns": active_campaigns,
         "trends": {"daily_sales": sorted(daily_map.values(), key=lambda x: x["date"]),
-                   "discounts_given_30d": discounts, "customer_engagements_30d": engagement,
+                   "discounts_given": discounts, "customer_engagements": engagement,
+                   "order_status": [{"status": status or "unknown", "orders": int(count)} for status, count in order_status_rows],
+                   "payment_status": [{"status": status or "unknown", "orders": int(count)} for status, count in payment_status_rows],
                    "stock": stock,
                    "category_inventory": [{"category": c or "Uncategorised", "products": int(n), "units_available": int(q or 0)} for c,n,q in category_rows],
                    "top_products": [{"product": name, "units": int(units or 0), "revenue": amount or Decimal("0")} for name,units,amount in top_product_rows],
-                   "gross_profit": None, "profit_note": "Product cost prices are not maintained; profit is not estimated."},
+                   "gross_profit": None, "profit_note": "Profitability is calculated from recorded cost snapshots in the profitability report."},
     }
 
 
