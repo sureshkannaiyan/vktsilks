@@ -213,6 +213,7 @@ class OrderItem(Base):
     variant_snapshot: Mapped[str] = mapped_column(String(180), default="")
     quantity: Mapped[int] = mapped_column(Integer)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    unit_cost_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     campaign_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
@@ -315,3 +316,15 @@ class InventoryMovement(Base):
     stock_after: Mapped[int] = mapped_column(Integer)
     reason: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class OperatingExpense(Base):
+    __tablename__ = "operating_expenses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    expense_date: Mapped[datetime] = mapped_column(DateTime, index=True)
+    category: Mapped[str] = mapped_column(String(80), index=True)
+    description: Mapped[str] = mapped_column(String(500), default="")
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    reference: Mapped[str] = mapped_column(String(120), default="")
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
