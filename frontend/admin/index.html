@@ -385,7 +385,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           <div class="panel"><h2>Customer directory</h2>
             <div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div>
             <div class="row"><select id="customerLifecycle"><option value="">All lifecycle stages</option><option value="new">New</option><option value="active">Active</option><option value="repeat">Repeat</option><option value="inactive">Inactive</option></select><select id="customerSourceFilter"><option value="">All sources</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select><select id="customerConsentFilter"><option value="">All consent states</option><option value="true">Marketing consent</option><option value="false">No marketing consent</option></select></div>
-            <div id="customerList" class="list"></div><h3>Customer 360 profile</h3><div id="customer360" class="hint">Select a customer to view their CRM activity.</div></div>
+            <div id="customerList" class="list"></div><div class="row"><button class="secondary" id="loadMoreCustomers" type="button">Load more customers</button><span id="customerPageInfo" class="muted"></span></div><h3>Customer 360 profile</h3><div id="customer360" class="hint">Select a customer to view their CRM activity.</div></div>
         </div>
       </section>
 
@@ -445,6 +445,18 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 
       <section id="emails" class="section">
         <div class="grid">
+          <div class="panel wide">
+            <h2>Compose customer email</h2>
+            <div class="grid">
+              <div><label>Send to</label><select id="composeEmailMode"><option value="one">One customer</option><option value="filtered">Filtered customers</option></select></div>
+              <div id="composeSingleWrap"><label>Customer (marketing consent required)</label><select id="composeEmailCustomer"><option value="">Loading customers…</option></select></div>
+              <div id="composeFilters" class="hidden"><label>Customer lifecycle</label><select id="composeLifecycle"><option value="">Any lifecycle</option><option value="new">New</option><option value="active">Active</option><option value="repeat">Repeat</option><option value="inactive">Inactive</option></select><label>Customer source</label><select id="composeSource"><option value="">Any source</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select></div>
+              <div class="wide"><label>Subject</label><input id="composeEmailSubject" maxlength="998" placeholder="Your message subject"></div>
+              <div class="wide"><label>Message</label><textarea id="composeEmailBody" rows="6" placeholder="Write your email message…"></textarea></div>
+            </div>
+            <p class="hint">Only customers who have consented to marketing emails are eligible. Filtered sends are limited to 250 recipients per send.</p>
+            <button id="sendCustomerEmail">Send email</button><p id="composeEmailMessage" class="muted"></p>
+          </div>
           <div class="panel wide">
             <h2>Outbound Email Centre</h2>
             <p class="hint">Messages sent by VKT are archived in the application database and copied to the mailbox Sent folder. OTP codes and full message bodies are encrypted in the database.</p>
@@ -529,7 +541,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
       document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
       await loadDashboard();
-      Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
+      Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadEmailRecipients(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
       if(user.role==="super_admin") {
         $("usersTab").classList.remove("hidden");
         await Promise.all([loadSettings(),loadSections(),loadUsers()]);
@@ -578,6 +590,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       $("emailMessage").textContent=data.error_message||"";
     }catch(e){message("emailMessage",e.message);}
   }
+  $("loadMoreCustomers").onclick=()=>loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));
+  $("composeEmailMode").onchange=()=>{$("composeSingleWrap").classList.toggle("hidden",$("composeEmailMode").value!=="one");$("composeFilters").classList.toggle("hidden",$("composeEmailMode").value!=="filtered");};
+  async function loadEmailRecipients(){const rows=await request("/admin/emails/recipients");const select=$("composeEmailCustomer");select.innerHTML="";rows.forEach(c=>{const o=document.createElement("option");o.value=c.id;o.textContent=c.name+" · "+c.email;select.append(o);});if(!rows.length){const o=document.createElement("option");o.value="";o.textContent="No opted-in customers with email";select.append(o);}}
+  $("sendCustomerEmail").onclick=async()=>{try{const one=$("composeEmailMode").value==="one",payload={customer_id:one?Number($("composeEmailCustomer").value)||null:null,lifecycle_status:one?null:$("composeLifecycle").value||null,source:one?null:$("composeSource").value||null,subject:$("composeEmailSubject").value.trim(),message:$("composeEmailBody").value.trim()};if(!payload.subject||!payload.message)throw new Error("Enter an email subject and message.");if(one&&!payload.customer_id)throw new Error("Choose a customer.");if(!one&&!payload.lifecycle_status&&!payload.source)throw new Error("Choose at least one customer filter.");if(!confirm(one?"Send this email to the selected customer?":"Send this email to all opted-in customers matching the filters?"))return;const result=await request("/admin/emails/send",{method:"POST",body:JSON.stringify(payload)});message("composeEmailMessage","Matched: "+result.matched+" · Sent: "+result.sent+" · Failed: "+result.failed,result.failed===0);await loadEmails();}catch(e){message("composeEmailMessage",e.message);}};
   $("refreshEmails").onclick=()=>loadEmails().catch(e=>message("emailMessage",e.message));
   $("emailCategory").onchange=()=>loadEmails().catch(e=>message("emailMessage",e.message));
   $("emailStatus").onchange=()=>loadEmails().catch(e=>message("emailMessage",e.message));
@@ -769,17 +785,20 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     try{const data=await request("/admin/crm/customers",{method:"POST",body:JSON.stringify({full_name:$("customerName").value,phone:$("customerPhone").value||null,email:$("customerEmail").value||null,source:$("customerSource").value,notes:$("customerNotes").value})});message("customerMessage","Customer created #"+data.id,true);await loadCustomers();}
     catch(e){message("customerMessage",e.message);}
   };
-  async function loadCustomers(q=""){
-    const params=new URLSearchParams({limit:"100"});if(q)params.set("q",q);
+  let customerOffset=0,customerHasMore=false,customerQuery="";
+  async function loadCustomers(q="",append=false){
+    if(!append){customerOffset=0;customerQuery=q;$("customerList").innerHTML="";}
+    const params=new URLSearchParams({limit:"50",offset:String(customerOffset)});if(customerQuery)params.set("q",customerQuery);
     if($("customerLifecycle").value)params.set("lifecycle_status",$("customerLifecycle").value);
     if($("customerSourceFilter").value)params.set("source",$("customerSourceFilter").value);
     if($("customerConsentFilter").value!=="")params.set("consent",$("customerConsentFilter").value);
-    const rows=await request("/admin/crm/customers?"+params.toString());$("customerList").innerHTML="";
+    const rows=await request("/admin/crm/customers?"+params.toString());customerHasMore=rows.length===50;
     rows.forEach(c=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div"),strong=document.createElement("strong");strong.textContent=c.full_name;
       const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.source,"Orders: "+c.order_count,"Lifetime: ₹"+Number(c.lifetime_value).toLocaleString("en-IN",{minimumFractionDigits:2}),c.last_order_at?"Last order: "+new Date(c.last_order_at).toLocaleDateString():"No orders"].filter(Boolean).join(" · ");info.append(strong,sub);
       const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const tag=document.createElement("span");tag.className="status";tag.textContent=c.lifecycle_status;
       const view=document.createElement("button");view.className="secondary";view.textContent="View 360";view.onclick=()=>loadCustomer360(c.id);actions.append(tag,view);el.append(info,actions);$("customerList").append(el);});
-    if(!rows.length)$("customerList").textContent="No customers match these filters.";
+    customerOffset+=rows.length;$("loadMoreCustomers").classList.toggle("hidden",!customerHasMore);$("customerPageInfo").textContent=customerOffset+" customers loaded";
+    if(!customerOffset)$("customerList").textContent="No customers match these filters.";
   }
   async function loadCustomer360(id){
     try{const p=await request("/admin/crm/customers/"+id),c=p.customer,s=p.summary||{},root=$("customer360");root.innerHTML="";
