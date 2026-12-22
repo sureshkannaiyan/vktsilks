@@ -227,7 +227,9 @@ function login(){
     if(mode==='login'){
      const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:values.email,password:values.password})});
      if(d.user?.role!=='customer'){
-      box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Please use the secure staff portal.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a>';
+      if(!['super_admin','admin','staff'].includes(d.user?.role))throw new Error('This account does not have access to the administration portal.');
+      try{sessionStorage.setItem('vkt_admin_handoff_token',d.access_token);}catch(_){throw new Error('Unable to securely open the administration portal. Please enable session storage and try again.');}
+      window.location.assign('/admin/');
       return;
      }
      token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await showCustomerDashboard(d.user);return;
