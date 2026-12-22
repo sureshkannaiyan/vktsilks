@@ -263,6 +263,24 @@ class Payment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class PaymentRefund(Base):
+    __tablename__ = "payment_refunds"
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_payment_refunds_idempotency_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("payments.id", ondelete="CASCADE"), index=True)
+    gateway_refund_id: Mapped[str | None] = mapped_column(String(120), nullable=True, unique=True, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    gateway_response: Mapped[dict] = mapped_column(JSON, default=dict)
+    requested_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class WishlistItem(Base):
     __tablename__ = "wishlist_items"
     __table_args__ = (UniqueConstraint("customer_id", "product_id", name="uq_wishlist_customer_product"),)
