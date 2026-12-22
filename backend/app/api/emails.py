@@ -17,6 +17,8 @@ class CustomerEmailSend(BaseModel):
     source: str | None = None
     subject: str = Field(min_length=2, max_length=998)
     message: str = Field(min_length=1, max_length=12000)
+    recipient_emails: list[str] = Field(default_factory=list, max_length=250)
+    confirm_external_consent: bool = False
 
 
 @router.get("/recipients")
@@ -52,20 +54,34 @@ def send_customer_email(payload: CustomerEmailSend, db: Session = Depends(get_db
         staff = db.scalar(select(User.id).where(func.lower(User.email) == func.lower(customer.email), User.role.in_(["super_admin", "admin", "staff"])))
         if not staff:
             safe.append(customer)
-    if payload.customer_id and not safe:
-        raise HTTPException(status_code=400, detail="Customer not found, has no email address, or has not consented to marketing emails.")
     if not payload.customer_id and not (payload.lifecycle_status or payload.source):
-        raise HTTPException(status_code=422, detail="Choose a customer or at least one customer filter.")
-    if len(safe) > 250:
-        raise HTTPException(status_code=422, detail="Please narrow the audience to 250 customers or fewer.")
+        safe = []
+    external = []
+    for raw in payload.recipient_emails:
+        value = raw.strip().lower()
+        if not value or "@" not in value or "." not in value.rsplit("@", 1)[-1] or len(value) > 254:
+            raise HTTPException(status_code=422, detail=f"Invalid email address: {raw}")
+        if value not in external:
+            external.append(value)
+    if external and not payload.confirm_external_consent:
+        raise HTTPException(status_code=422, detail="Confirm that every manually entered or imported recipient has consented to receive these emails.")
+    if payload.customer_id and not safe and not external:
+        raise HTTPException(status_code=400, detail="Customer not found, has no email address, or has not consented to marketing emails.")
+    if not payload.customer_id and not (payload.lifecycle_status or payload.source) and not external:
+        raise HTTPException(status_code=422, detail="Choose a customer filter or provide recipient email addresses.")
+    recipients = [(c.email, c.id) for c in safe]
+    existing = {address.lower() for address, _ in recipients}
+    recipients.extend((address, None) for address in external if address not in existing)
+    if len(recipients) > 250:
+        raise HTTPException(status_code=422, detail="Please narrow the audience to 250 recipients or fewer.")
     sent = failed = 0
-    for customer in safe:
+    for address, customer_id in recipients:
         try:
-            send_email(db, recipient=customer.email, subject=payload.subject.strip(), text_body=payload.message, category="marketing", related_customer_id=customer.id, created_by=actor.id)
+            send_email(db, recipient=address, subject=payload.subject.strip(), text_body=payload.message, category="marketing", related_customer_id=customer_id, created_by=actor.id)
             sent += 1
         except Exception:
             failed += 1
-    return {"matched": len(safe), "sent": sent, "failed": failed}
+    return {"matched": len(recipients), "sent": sent, "failed": failed}
 
 
 

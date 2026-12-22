@@ -245,7 +245,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 
 .variant-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px}.variant-heading h3{margin:0;font-size:16px}.variant-heading p{margin:4px 0}.variant-list{display:grid;gap:10px;margin-top:10px}.variant-row{display:grid;grid-template-columns:1fr 1.3fr 1fr .7fr .9fr auto;gap:8px;align-items:end;padding:12px;border:1px solid #eadcc8;border-radius:12px;background:#fffaf3}.variant-row label{margin:0;font-size:11px}.variant-row input{margin-top:5px;min-width:0;padding:9px}.variant-remove{padding:9px 10px;white-space:nowrap}@media(max-width:850px){.variant-row{grid-template-columns:repeat(2,minmax(0,1fr))}.variant-remove{grid-column:1/-1}}@media(max-width:420px){.variant-row{grid-template-columns:1fr}}
     .dashboard-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}.dashboard-panel-heading h2{margin:0}.dashboard-refresh-icon{width:40px;height:40px;flex:0 0 40px;padding:0;display:grid;place-items:center;border:1px solid #ead9bd;border-radius:12px;background:#f5ead6;color:#861044;cursor:pointer;transition:background .18s ease,transform .18s ease}.dashboard-refresh-icon:hover{background:#eedbb9;transform:rotate(25deg)}.dashboard-refresh-icon:focus-visible{outline:3px solid #c58a35;outline-offset:2px}.dashboard-refresh-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  </style>
+      .dashboard-analytics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.dashboard-analytics .panel{min-width:0}.dashboard-chart{display:flex;align-items:flex-end;gap:5px;height:170px;padding:12px 4px 24px;border-bottom:1px solid #eadfcf}.dashboard-bar{flex:1;min-width:4px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#c02a67,#790b3b);position:relative}.dashboard-bar span{position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-size:9px;color:#776b70;white-space:nowrap}.email-audience-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.email-audience-grid .wide{grid-column:1/-1}@media(max-width:760px){.dashboard-analytics,.email-audience-grid{grid-template-columns:1fr}.email-audience-grid .wide{grid-column:auto}}
+</style>
 </head>
 <body>
   <main class="shell">
@@ -290,6 +291,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 
       <section id="dashboard" class="section active">
         <div class="panel"><div class="dashboard-panel-heading"><h2>Business overview</h2><button id="refreshDashboard" class="dashboard-refresh-icon" type="button" title="Refresh dashboard" aria-label="Refresh dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg></button></div><div id="dashboardSummary" class="grid" style="margin-top:16px"></div></div>
+        <div id="dashboardAnalytics" class="dashboard-analytics"></div>
       </section>
       <section id="campaigns" class="section">
         <div class="grid">
@@ -448,14 +450,15 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <div class="grid">
           <div class="panel wide">
             <h2>Compose customer email</h2>
-            <div class="grid">
-              <div><label>Send to</label><select id="composeEmailMode"><option value="one">One customer</option><option value="filtered">Filtered customers</option></select></div>
+            <div class="email-audience-grid">
+              <div><label>Recipient source</label><select id="composeEmailMode"><option value="one">One database customer</option><option value="filtered">Filter database customers</option><option value="custom">Type / import email addresses</option></select></div>
               <div id="composeSingleWrap"><label>Customer (marketing consent required)</label><select id="composeEmailCustomer"><option value="">Loading customers…</option></select></div>
               <div id="composeFilters" class="hidden"><label>Customer lifecycle</label><select id="composeLifecycle"><option value="">Any lifecycle</option><option value="new">New</option><option value="active">Active</option><option value="repeat">Repeat</option><option value="inactive">Inactive</option></select><label>Customer source</label><select id="composeSource"><option value="">Any source</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select></div>
+              <div id="composeCustomWrap" class="wide hidden"><label>Email addresses</label><textarea id="composeCustomEmails" rows="4" placeholder="customer@example.com, another@example.com"></textarea><label>Import CSV / TXT</label><input id="composeEmailFile" type="file" accept=".csv,.txt"><p class="muted">Excel files should be saved as CSV before importing. Paste or upload email addresses; duplicates are removed.</p><label><input id="composeConsentConfirm" type="checkbox" style="width:auto"> I confirm these manually entered/imported recipients have consented to receive marketing emails.</label><div id="composeRecipientPreview" class="hint">No custom recipients loaded.</div></div>
               <div class="wide"><label>Subject</label><input id="composeEmailSubject" maxlength="998" placeholder="Your message subject"></div>
               <div class="wide"><label>Message</label><textarea id="composeEmailBody" rows="6" placeholder="Write your email message…"></textarea></div>
             </div>
-            <p class="hint">Only customers who have consented to marketing emails are eligible. Filtered sends are limited to 250 recipients per send.</p>
+            <p class="hint">Database recipients must have marketing consent. Imported or manually entered addresses require consent confirmation. Maximum 250 unique recipients per send.</p>
             <button id="sendCustomerEmail">Send email</button><p id="composeEmailMessage" class="muted"></p>
           </div>
           <div class="panel wide">
@@ -592,9 +595,14 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     }catch(e){message("emailMessage",e.message);}
   }
   $("loadMoreCustomers").onclick=()=>loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));
-  $("composeEmailMode").onchange=()=>{$("composeSingleWrap").classList.toggle("hidden",$("composeEmailMode").value!=="one");$("composeFilters").classList.toggle("hidden",$("composeEmailMode").value!=="filtered");};
+  $("composeEmailMode").onchange=()=>{const mode=$("composeEmailMode").value;$("composeSingleWrap").classList.toggle("hidden",mode!=="one");$("composeFilters").classList.toggle("hidden",mode!=="filtered");$("composeCustomWrap").classList.toggle("hidden",mode!=="custom");};
+  let importedEmailAddresses=[];
+  function parseEmailAddresses(raw){return [...new Set((raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)||[]).map(x=>x.toLowerCase()))];}
+  function updateCustomRecipientPreview(){const typed=parseEmailAddresses($("composeCustomEmails").value);const all=[...new Set([...typed,...importedEmailAddresses])];$("composeRecipientPreview").textContent=all.length+" unique email address(es) ready · "+Math.max(0,all.length-250)+" over the send limit";return all;}
+  $("composeCustomEmails").oninput=updateCustomRecipientPreview;
+  $("composeEmailFile").onchange=async()=>{const file=$("composeEmailFile").files[0];if(!file)return;try{importedEmailAddresses=parseEmailAddresses(await file.text());updateCustomRecipientPreview();$("composeRecipientPreview").textContent+=" · Imported from "+file.name;}catch(e){message("composeEmailMessage","Unable to read file. Save Excel as CSV and try again.");}};
   async function loadEmailRecipients(){const rows=await request("/admin/emails/recipients");const select=$("composeEmailCustomer");select.innerHTML="";rows.forEach(c=>{const o=document.createElement("option");o.value=c.id;o.textContent=c.name+" · "+c.email;select.append(o);});if(!rows.length){const o=document.createElement("option");o.value="";o.textContent="No opted-in customers with email";select.append(o);}}
-  $("sendCustomerEmail").onclick=async()=>{try{const one=$("composeEmailMode").value==="one",payload={customer_id:one?Number($("composeEmailCustomer").value)||null:null,lifecycle_status:one?null:$("composeLifecycle").value||null,source:one?null:$("composeSource").value||null,subject:$("composeEmailSubject").value.trim(),message:$("composeEmailBody").value.trim()};if(!payload.subject||!payload.message)throw new Error("Enter an email subject and message.");if(one&&!payload.customer_id)throw new Error("Choose a customer.");if(!one&&!payload.lifecycle_status&&!payload.source)throw new Error("Choose at least one customer filter.");if(!confirm(one?"Send this email to the selected customer?":"Send this email to all opted-in customers matching the filters?"))return;const result=await request("/admin/emails/send",{method:"POST",body:JSON.stringify(payload)});message("composeEmailMessage","Matched: "+result.matched+" · Sent: "+result.sent+" · Failed: "+result.failed,result.failed===0);await loadEmails();}catch(e){message("composeEmailMessage",e.message);}};
+  $("sendCustomerEmail").onclick=async()=>{try{const mode=$("composeEmailMode").value,payload={customer_id:mode==="one"?Number($("composeEmailCustomer").value)||null:null,lifecycle_status:mode==="filtered"?$("composeLifecycle").value||null:null,source:mode==="filtered"?$("composeSource").value||null:null,recipient_emails:mode==="custom"?updateCustomRecipientPreview():[],confirm_external_consent:mode==="custom"&&$("composeConsentConfirm").checked,subject:$("composeEmailSubject").value.trim(),message:$("composeEmailBody").value.trim()};if(!payload.subject||!payload.message)throw new Error("Enter an email subject and message.");if(mode==="one"&&!payload.customer_id)throw new Error("Choose a customer.");if(mode==="filtered"&&!payload.lifecycle_status&&!payload.source)throw new Error("Choose at least one customer filter.");if(mode==="custom"&&!payload.recipient_emails.length)throw new Error("Enter or import at least one valid email address.");if(payload.recipient_emails.length>250)throw new Error("Maximum 250 recipients per send.");if(!confirm("Send this email to the selected audience?"))return;const result=await request("/admin/emails/send",{method:"POST",body:JSON.stringify(payload)});message("composeEmailMessage","Matched: "+result.matched+" · Sent: "+result.sent+" · Failed: "+result.failed,result.failed===0);await loadEmails();}catch(e){message("composeEmailMessage",e.message);}};
   $("refreshEmails").onclick=()=>loadEmails().catch(e=>message("emailMessage",e.message));
   $("emailCategory").onchange=()=>loadEmails().catch(e=>message("emailMessage",e.message));
   $("emailStatus").onchange=()=>loadEmails().catch(e=>message("emailMessage",e.message));
@@ -629,15 +637,27 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   };
   async function loadDashboard(){
     const data=await request("/admin/dashboard/summary");const cards=[
-      ["Products",data.products.total+" total · "+data.products.active+" published"],
-      ["Customers",data.customers.total],
-      ["Orders",data.orders.total+" total · "+data.orders.pending+" pending"],
-      ["Booked revenue","₹"+Number(data.revenue).toLocaleString("en-IN")],
-      ["Open CRM leads",data.crm.open_leads],
-      ["Pending follow-ups",data.crm.pending_follow_ups],
-      ["Active campaigns",data.active_campaigns]
+      ["Products",data.products.total+" total · "+data.products.active+" published"],["Customers",data.customers.total],
+      ["Orders",data.orders.total+" total · "+data.orders.pending+" pending"],["Booked revenue","₹"+Number(data.revenue).toLocaleString("en-IN")],
+      ["Open CRM leads",data.crm.open_leads],["Pending follow-ups",data.crm.pending_follow_ups],["Active campaigns",data.active_campaigns]
     ];$("dashboardSummary").innerHTML="";
     cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const heading=document.createElement("div");heading.className="muted";heading.textContent=label;const strong=document.createElement("h2");strong.style.margin="8px 0 0";strong.textContent=value;card.append(heading,strong);$("dashboardSummary").append(card);});
+    const t=data.trends||{},root=$("dashboardAnalytics");root.innerHTML="";
+    const money=v=>"₹"+Number(v||0).toLocaleString("en-IN",{maximumFractionDigits:0});
+    const addPanel=(title,content)=>{const p=document.createElement("div");p.className="panel";const h=document.createElement("h3");h.textContent=title;p.append(h,content);root.append(p);};
+    const sales=t.daily_sales||[],chart=document.createElement("div");chart.className="dashboard-chart";const max=Math.max(1,...sales.map(x=>Number(x.revenue)));
+    sales.forEach((x,i)=>{const bar=document.createElement("div");bar.className="dashboard-bar";bar.style.height=Math.max(3,Number(x.revenue)/max*135)+"px";bar.title=x.date+" · "+money(x.revenue)+" · "+x.orders+" orders";if(i%5===0){const lab=document.createElement("span");lab.textContent=x.date.slice(5);bar.append(lab);}chart.append(bar);});addPanel("Sales volume · last 30 days",chart);
+    const lineWrap=document.createElement("div");lineWrap.style.height="170px";lineWrap.style.width="100%";
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 600 170");svg.setAttribute("width","100%");svg.setAttribute("height","170");
+    const vals=sales.map(x=>Number(x.revenue)),vmax=Math.max(1,...vals),points=vals.map((v,i)=>(vals.length<2?300:i*580/(vals.length-1)+10)+","+(150-v/vmax*125)).join(" ");
+    const poly=document.createElementNS("http://www.w3.org/2000/svg","polyline");poly.setAttribute("points",points);poly.setAttribute("fill","none");poly.setAttribute("stroke","#970d4d");poly.setAttribute("stroke-width","3");poly.setAttribute("stroke-linecap","round");poly.setAttribute("stroke-linejoin","round");svg.append(poly);lineWrap.append(svg);addPanel("Revenue line · daily trend",lineWrap);
+    const stats=document.createElement("div");stats.className="list";[["Discounts / offers given",money(t.discounts_given_30d)],["Customer engagements",Number(t.customer_engagements_30d||0).toLocaleString("en-IN")],["Gross profit","Not available"],["Profit calculation","Product cost prices are not maintained"]].forEach(([a,b])=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=a;v.textContent=b;row.append(l,v);stats.append(row);});addPanel("Offers & engagement · 30 days",stats);
+    const stock=t.stock||{},stockPanel=document.createElement("div");stockPanel.className="list";[["In stock",stock.in_stock],["Limited stock",stock.limited],["Out of stock",stock.out_of_stock],["New arrivals",stock.new_arrivals]].forEach(([a,b])=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=a;v.textContent=b??0;row.append(l,v);stockPanel.append(row);});addPanel("Product availability",stockPanel);
+    const totalStock=Math.max(1,Number(stock.in_stock||0)+Number(stock.limited||0)+Number(stock.out_of_stock||0));
+    const donut=document.createElement("div");donut.style.cssText="width:170px;height:170px;border-radius:50%;margin:12px auto;background:conic-gradient(#27845b 0 "+(Number(stock.in_stock||0)/totalStock*100)+"%,#d59a35 0 "+((Number(stock.in_stock||0)+Number(stock.limited||0))/totalStock*100)+"%,#b64054 0 100%);display:grid;place-items:center";
+    const hole=document.createElement("div");hole.style.cssText="width:105px;height:105px;border-radius:50%;background:white;display:grid;place-items:center;font-weight:700;color:#5d1537";hole.textContent=String(Number(stock.in_stock||0)+Number(stock.limited||0)+Number(stock.out_of_stock||0));donut.append(hole);addPanel("Stock mix",donut);
+    const best=t.top_products||[],bestList=document.createElement("div");bestList.className="list";best.forEach(x=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=x.product;v.textContent=x.units+" sold · "+money(x.revenue);row.append(l,v);bestList.append(row);});if(!best.length)bestList.textContent="No product sales in this period.";addPanel("Top products · 30 days",bestList);
+    const categories=t.category_inventory||[],cat=document.createElement("div");cat.className="list";categories.forEach(x=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=x.category;v.textContent=x.products+" products · "+x.units_available+" units";row.append(l,v);cat.append(row);});if(!categories.length)cat.textContent="No product inventory yet.";addPanel("Category inventory",cat);
   }
   $("refreshDashboard").onclick=()=>loadDashboard().catch(e=>alert(e.message));
   $("campTarget").onchange=()=>{
