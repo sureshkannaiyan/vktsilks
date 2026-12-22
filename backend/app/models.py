@@ -13,6 +13,7 @@ class Product(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     price: Mapped[float] = mapped_column(Numeric(12, 2))
     sale_price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    cost_price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     is_new_arrival: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
