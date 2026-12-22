@@ -308,7 +308,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             variant_id=variant.id if variant else None,
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
-            unit_price=data["unit_base"], campaign_id=data["campaign_id"],
+            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"],
             discount_amount=data["discount"], line_total=data["line_total"],
         ))
         if variant:
@@ -405,7 +405,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             variant_id=variant.id if variant else None,
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
-            unit_price=data["unit_base"], campaign_id=data["campaign_id"],
+            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"],
             discount_amount=data["discount"], line_total=data["line_total"],
         ))
         if variant:
