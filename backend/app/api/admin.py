@@ -12,7 +12,7 @@ from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, Customer, CustomerActivity,
-    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement,
+    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense,
 )
 from ..security import require_roles
 from ..services.email import send_order_email, send_order_status_email
@@ -790,6 +790,7 @@ class ProductManageIn(BaseModel):
     description: str = ""
     price: Decimal = Field(gt=0)
     sale_price: Decimal | None = Field(default=None, ge=0)
+    cost_price: Decimal | None = Field(default=None, ge=0)
     stock_quantity: int = Field(default=0, ge=0)
     is_active: bool = False
     is_new_arrival: bool = False
@@ -865,7 +866,7 @@ def admin_list_products(
     return [{
         "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
         "category": p.category, "description": p.description,
-        "price": p.price, "sale_price": p.sale_price,
+        "price": p.price, "sale_price": p.sale_price, "cost_price": p.cost_price,
         "stock_quantity": p.stock_quantity, "is_active": p.is_active, "is_new_arrival": p.is_new_arrival,
         "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
         "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
@@ -1193,6 +1194,55 @@ def admin_dashboard_summary(
                    "gross_profit": None, "profit_note": "Product cost prices are not maintained; profit is not estimated."},
     }
 
+
+
+class ExpenseIn(BaseModel):
+    expense_date: date
+    category: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=500)
+    amount: Decimal = Field(gt=0)
+    reference: str = Field(default="", max_length=120)
+
+
+@router.post("/finance/expenses", status_code=201)
+def create_operating_expense(payload: ExpenseIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
+    item = OperatingExpense(expense_date=datetime.combine(payload.expense_date, datetime.min.time()), category=payload.category.strip(), description=payload.description.strip(), amount=payload.amount, reference=payload.reference.strip(), created_by=actor.id)
+    db.add(item)
+    _audit(db, actor, "finance.expense_created", "operating_expense", None, {"category": item.category, "amount": str(item.amount)})
+    db.commit()
+    db.refresh(item)
+    return {"id": item.id, "expense_date": item.expense_date.date(), "category": item.category, "description": item.description, "amount": item.amount, "reference": item.reference}
+
+
+@router.get("/finance/expenses")
+def list_operating_expenses(start_date: date | None = None, end_date: date | None = None, limit: int = 100, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
+    stmt = select(OperatingExpense).order_by(OperatingExpense.expense_date.desc(), OperatingExpense.id.desc()).limit(min(max(limit, 1), 500))
+    if start_date: stmt = stmt.where(OperatingExpense.expense_date >= datetime.combine(start_date, datetime.min.time()))
+    if end_date: stmt = stmt.where(OperatingExpense.expense_date < datetime.combine(end_date + timedelta(days=1), datetime.min.time()))
+    rows = db.scalars(stmt).all()
+    return [{"id": x.id, "expense_date": x.expense_date.date(), "category": x.category, "description": x.description, "amount": x.amount, "reference": x.reference} for x in rows]
+
+
+@router.get("/reports/profitability")
+def profitability_report(start_date: date | None = None, end_date: date | None = None, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
+    if start_date and end_date and end_date < start_date: raise HTTPException(status_code=422, detail="End date must be on or after start date.")
+    conditions = [Order.status != "cancelled"]
+    if start_date: conditions.append(Order.created_at >= datetime.combine(start_date, datetime.min.time()))
+    if end_date: conditions.append(Order.created_at < datetime.combine(end_date + timedelta(days=1), datetime.min.time()))
+    orders = db.scalars(select(Order).where(*conditions)).all()
+    ids = [o.id for o in orders]
+    if ids:
+        revenue, cogs = db.execute(select(func.coalesce(func.sum(OrderItem.line_total), 0), func.coalesce(func.sum(OrderItem.unit_cost_snapshot * OrderItem.quantity), 0)).where(OrderItem.order_id.in_(ids))).one()
+        unknown_costs = db.scalar(select(func.count(OrderItem.id)).where(OrderItem.order_id.in_(ids), OrderItem.unit_cost_snapshot.is_(None))) or 0
+    else:
+        revenue, cogs, unknown_costs = Decimal("0"), Decimal("0"), 0
+    expense_filters = []
+    if start_date: expense_filters.append(OperatingExpense.expense_date >= datetime.combine(start_date, datetime.min.time()))
+    if end_date: expense_filters.append(OperatingExpense.expense_date < datetime.combine(end_date + timedelta(days=1), datetime.min.time()))
+    expenses = db.scalar(select(func.coalesce(func.sum(OperatingExpense.amount), 0)).where(*expense_filters)) or Decimal("0")
+    complete = int(unknown_costs) == 0
+    gross = revenue - cogs if complete else None
+    return {"period": {"start_date": start_date, "end_date": end_date}, "revenue": revenue, "cost_of_goods_sold": cogs if complete else None, "gross_profit": gross, "operating_expenses": expenses, "net_operating_profit": gross - expenses if gross is not None else None, "orders_included": len(orders), "order_lines_missing_cost": int(unknown_costs), "cost_data_complete": complete, "note": "Historical order lines without a cost snapshot are excluded from profit until costs are backfilled."}
 
 
 @router.get("/reports/sales")
