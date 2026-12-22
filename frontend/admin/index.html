@@ -240,6 +240,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 #segmentMembers{scroll-margin-top:100px}
 @media(max-width:760px){.sidebar-head{width:100%;flex:0 0 auto}.sidebar-toggle{margin-left:auto}}
 
+
+.product-image-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:10px;margin:12px 0}.product-image-card{min-width:0;border:1px solid #eadcc8;border-radius:12px;padding:8px;background:#fffaf2;display:grid;gap:7px}.product-image-card img{width:100%;height:112px;object-fit:cover;border-radius:8px}.product-image-card span{font-size:12px;color:#79515d}.product-image-actions{display:flex;gap:6px;align-items:center}.product-image-actions button,.image-action{font-size:11px;padding:7px 8px;min-width:0;flex:1;text-align:center;border-radius:7px}.image-action{background:#f5ead6;color:#74143a;font-weight:650;cursor:pointer}.product-image-actions .danger{background:#a73545;color:#fff}.checkline{display:flex;align-items:center;gap:9px}.checkline input{width:auto}
 </style>
 </head>
 <body>
@@ -341,10 +343,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <label>Description</label><textarea id="productDescription"></textarea>
             <div class="row"><div><label>Regular price (₹)</label><input id="productPrice" type="number" min="0.01" step="0.01"></div><div><label>Sale price (₹, optional)</label><input id="productSalePrice" type="number" min="0" step="0.01"></div></div>
             <label>Stock quantity</label><input id="productStock" type="number" min="0" value="0">
-            <label>Product images (one managed /media path per line)</label><textarea id="productImages" placeholder="/media/products/product-image.webp"></textarea>
-            <label>Upload product image</label><input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp"><button id="uploadProductImageBtn" class="secondary" style="margin-top:8px">Upload image</button><p id="productUploadMessage" class="muted"></p>
+            <label>Product images</label><input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp" multiple><button id="uploadProductImageBtn" class="secondary" type="button" style="margin-top:8px">Upload selected images</button><p id="productUploadMessage" class="muted">Add multiple product photos. Remove or replace images before saving.</p><div id="productImageGallery" class="product-image-gallery"></div><textarea id="productImages" class="hidden" aria-label="Managed product image paths"></textarea>
+            <label>Product options / variants (JSON)</label>
             <label>Variants (JSON array)</label><textarea id="productVariants" placeholder='[{"variant_type":"colour","variant_value":"Maroon","stock_quantity":5,"additional_price":0},{"variant_type":"size","variant_value":"Free Size","stock_quantity":5,"additional_price":0}]'></textarea>
-            <label>Publish product</label><select id="productActive"><option value="false">Save as draft</option><option value="true">Publish</option></select>
+            <label class="checkline"><input id="productNewArrival" type="checkbox"> Mark as new arrival</label><label>Publish product</label><select id="productActive"><option value="false">Save as draft</option><option value="true">Publish</option></select>
             <div class="row" style="margin-top:14px"><button id="saveProductBtn">Save product</button><button id="resetProductBtn" class="secondary">New product</button></div><p id="productMessage" class="muted"></p>
           </div>
           <div class="panel"><h2>Product catalogue</h2><div class="row"><input id="productSearch" placeholder="Search product name or SKU"><button id="searchProducts" class="secondary">Search</button></div><div id="productList" class="list"></div></div>
@@ -652,26 +654,42 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   }
   $("refreshCampaigns").onclick=()=>loadCampaigns().catch(e=>message("campaignMessage",e.message));
   function resetProductForm(){
-    ["productId","productSku","productSlug","productName","productCategory","productDescription","productPrice","productSalePrice","productImages","productVariants"].forEach(id=>$(id).value="");
+    ["productId","productSku","productSlug","productName","productCategory","productDescription","productPrice","productSalePrice","productImages","productVariants"].forEach(id=>$(id).value=""); $("productNewArrival").checked=false; $("productImageFile").value=""; renderProductImages();
     $("productStock").value="0";$("productActive").value="false";$("productFormTitle").textContent="Add product";$("productMessage").textContent="";
   }
   $("resetProductBtn").onclick=resetProductForm;
+  function productImagePaths(){return $("productImages").value.split(/\n/).map(x=>x.trim()).filter(Boolean);}
+  function renderProductImages(){
+    const paths=productImagePaths(),gallery=$("productImageGallery");gallery.innerHTML="";
+    paths.forEach((path,index)=>{const card=document.createElement("div");card.className="product-image-card";
+      const img=document.createElement("img");img.src=path;img.alt="Product image "+(index+1);
+      const caption=document.createElement("span");caption.textContent=index===0?"Primary image":"Image "+(index+1);
+      const actions=document.createElement("div");actions.className="product-image-actions";
+      const replace=document.createElement("label");replace.className="image-action";replace.textContent="Replace";const picker=document.createElement("input");picker.type="file";picker.accept="image/jpeg,image/png,image/webp";picker.hidden=true;picker.onchange=async()=>{const file=picker.files[0];if(!file)return;try{const form=new FormData();form.append("file",file);const response=await fetch(api()+"/admin/media/products",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const result=await response.json();if(!response.ok)throw new Error(result.detail||"Upload failed");const next=productImagePaths();next[index]=result.path;$("productImages").value=next.join("\n");renderProductImages();message("productUploadMessage","Image replaced.",true);}catch(e){message("productUploadMessage",e.message);}};
+      replace.append(picker);replace.onclick=()=>picker.click();
+      const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="Remove";remove.onclick=()=>{const next=productImagePaths();next.splice(index,1);$("productImages").value=next.join("\n");renderProductImages();};
+      actions.append(replace,remove);card.append(img,caption,actions);gallery.append(card);
+    });
+  }
+  $("productImages").addEventListener("input",renderProductImages);
   $("uploadProductImageBtn").onclick=async()=>{
-    try{const file=$("productImageFile").files[0];if(!file)throw new Error("Choose an image first.");const form=new FormData();form.append("file",file);const response=await fetch(api()+"/admin/media/products",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const data=await response.json().catch(()=>({detail:"Unexpected server response"}));if(!response.ok)throw new Error(data?.detail||"Upload failed.");$("productImages").value=[$("productImages").value.trim(),data.path].filter(Boolean).join("\n");message("productUploadMessage","Uploaded: "+data.path,true);}
-    catch(e){message("productUploadMessage",e.message);}
+    const files=Array.from($("productImageFile").files||[]);if(!files.length){message("productUploadMessage","Select one or more images.");return;}
+    try{const paths=productImagePaths();for(const file of files){const form=new FormData();form.append("file",file);const response=await fetch(api()+"/admin/media/products",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const result=await response.json().catch(()=>({detail:"Unexpected server response"}));if(!response.ok)throw new Error(result.detail||"Upload failed");paths.push(result.path);}
+      $("productImages").value=paths.join("\n");$("productImageFile").value="";renderProductImages();message("productUploadMessage",files.length+" image(s) uploaded. Save product to apply changes.",true);
+    }catch(e){message("productUploadMessage",e.message);}
   };
   $("saveProductBtn").onclick=async()=>{
     try{
       const images=$("productImages").value.split(/\n/).map(x=>x.trim()).filter(Boolean).map((image_path,i)=>({image_path,alt_text:$("productName").value,sort_order:i,is_primary:i===0}));
       const variants=JSON.parse($("productVariants").value||"[]");
-      const payload={sku:$("productSku").value,slug:$("productSlug").value,name:$("productName").value,category:$("productCategory").value,description:$("productDescription").value,price:Number($("productPrice").value),sale_price:$("productSalePrice").value?Number($("productSalePrice").value):null,stock_quantity:Number($("productStock").value),is_active:$("productActive").value==="true",images,variants};
+      const payload={sku:$("productSku").value,slug:$("productSlug").value,name:$("productName").value,category:$("productCategory").value,description:$("productDescription").value,price:Number($("productPrice").value),sale_price:$("productSalePrice").value?Number($("productSalePrice").value):null,stock_quantity:Number($("productStock").value),is_active:$("productActive").value==="true",is_new_arrival:$("productNewArrival").checked,images,variants};
       const id=$("productId").value;const data=await request(id?"/admin/products/"+id:"/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(payload)});
       message("productMessage","Product saved #"+data.id,true);resetProductForm();await loadProducts();
     }catch(e){message("productMessage",e.message);}
   };
   async function loadProducts(q=""){
     const rows=await request("/admin/products?limit=200"+(q?"&q="+encodeURIComponent(q):""));$("productList").innerHTML="";
-    rows.forEach(p=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=p.name;const sub=document.createElement("div");sub.className="muted";sub.textContent=p.sku+" · ₹"+p.price+" · Stock "+p.stock_quantity;info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const edit=document.createElement("button");edit.className="secondary";edit.textContent="Edit";edit.onclick=()=>{$("productId").value=p.id;$("productSku").value=p.sku;$("productSlug").value=p.slug;$("productName").value=p.name;$("productCategory").value=p.category;$("productDescription").value=p.description;$("productPrice").value=p.price;$("productSalePrice").value=p.sale_price??"";$("productStock").value=p.stock_quantity;$("productImages").value=p.images.map(i=>i.image_path).join("\n");$("productVariants").value=JSON.stringify(p.variants.map(v=>({variant_type:v.variant_type,variant_value:v.variant_value,sku:v.sku,stock_quantity:v.stock_quantity,additional_price:v.additional_price})),null,2);$("productActive").value=String(p.is_active);$("productFormTitle").textContent="Edit product #"+p.id;};const status=document.createElement("button");status.className="secondary";status.textContent=p.is_active?"Unpublish":"Publish";status.onclick=async()=>{try{await request("/admin/products/"+p.id+"/status",{method:"PATCH",body:JSON.stringify({is_active:!p.is_active})});await loadProducts();}catch(e){alert(e.message)}};actions.append(edit,status);el.append(info,actions);$("productList").append(el);});
+    rows.forEach(p=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=p.name;const sub=document.createElement("div");sub.className="muted";sub.textContent=p.sku+" · ₹"+p.price+" · "+(p.stock_status==="out_of_stock"?"Out of stock":p.stock_status==="limited_stock"?"Limited stock ("+p.stock_quantity+")":"Available ("+p.stock_quantity+")")+(p.is_new_arrival?" · New arrival":"");info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const edit=document.createElement("button");edit.className="secondary";edit.textContent="Edit";edit.onclick=()=>{$("productId").value=p.id;$("productSku").value=p.sku;$("productSlug").value=p.slug;$("productName").value=p.name;$("productCategory").value=p.category;$("productDescription").value=p.description;$("productPrice").value=p.price;$("productSalePrice").value=p.sale_price??"";$("productStock").value=p.stock_quantity;$("productImages").value=p.images.map(i=>i.image_path).join("\n");renderProductImages();$("productNewArrival").checked=!!p.is_new_arrival;$("productVariants").value=JSON.stringify(p.variants.map(v=>({variant_type:v.variant_type,variant_value:v.variant_value,sku:v.sku,stock_quantity:v.stock_quantity,additional_price:v.additional_price})),null,2);$("productActive").value=String(p.is_active);$("productFormTitle").textContent="Edit product #"+p.id;};const status=document.createElement("button");status.className="secondary";status.textContent=p.is_active?"Unpublish":"Publish";status.onclick=async()=>{try{await request("/admin/products/"+p.id+"/status",{method:"PATCH",body:JSON.stringify({is_active:!p.is_active})});await loadProducts();}catch(e){alert(e.message)}};actions.append(edit,status);el.append(info,actions);$("productList").append(el);});
   }
   let inventoryProducts=[];
   async function loadInventory(){
