@@ -194,7 +194,7 @@ async def razorpay_webhook(
         raise HTTPException(status_code=400, detail="Invalid webhook payload.")
     event_type = event.get("event")
     entity = event.get("payload", {}).get("payment", {}).get("entity", {})
-    if event_type != "payment.captured" or not entity:
+    if event_type not in {"payment.captured", "payment.failed"} or not entity:
         return {"received": True, "processed": False}
     gateway_order_id = entity.get("order_id")
     gateway_payment_id = entity.get("id")
@@ -214,6 +214,26 @@ async def razorpay_webhook(
         return {"received": True, "processed": False}
     if payment.status == "captured":
         return {"received": True, "processed": True}
+    if event_type == "payment.failed":
+        if payment.status == "failed":
+            return {"received": True, "processed": True}
+        payment.gateway_payment_id = gateway_payment_id or payment.gateway_payment_id
+        payment.status = "failed"
+        payment.gateway_response = {"failed": True, "event": event_type}
+        if order and order.payment_status != "paid":
+            previous_status = order.payment_status
+            order.payment_status = "failed"
+        else:
+            previous_status = None
+        db.commit()
+        if order and previous_status != "failed":
+            try:
+                from ..services.email import send_order_status_email
+                send_order_status_email(db, order.id, previous_status=previous_status or "pending",
+                    new_status="payment_failed")
+            except Exception:
+                pass
+        return {"received": True, "processed": True, "payment_status": order.payment_status if order else "failed"}
     if entity.get("currency") != "INR" or payment.currency != "INR":
         raise HTTPException(status_code=400, detail="Captured currency does not match the order.")
     if int(entity.get("amount", -1)) != _paise(Decimal(payment.amount)):

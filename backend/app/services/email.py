@@ -268,3 +268,57 @@ def send_order_email(
         dedupe_key=f"order-invoice:{order.id}" if invoice else f"order-confirmation:{order.id}",
         created_by=created_by,
     )
+
+
+def send_order_status_email(
+    db: Session, order_id: int, *, previous_status: str, new_status: str,
+    created_by: int | None = None,
+) -> dict | None:
+    """Send a deduplicated customer notification after an order status transition."""
+    labels = {
+        "placed": "Order placed",
+        "confirmed": "Order confirmed",
+        "processing": "Order is being prepared",
+        "shipped": "Order shipped",
+        "delivered": "Order delivered",
+        "cancelled": "Order cancelled",
+        "payment_review": "Payment requires review",
+        "payment_failed": "Payment failed",
+    }
+    if new_status not in labels or previous_status == new_status:
+        return None
+    order = db.get(Order, order_id)
+    if order is None:
+        return None
+    customer = db.get(Customer, order.customer_id)
+    if customer is None or not customer.email:
+        return None
+    title = labels[new_status]
+    subject = f"VKT Silks & Sarees · {title} · {order.order_number}"
+    message = (
+        f"Dear {customer.full_name},\\n\\n"
+        f"{title} for your order {order.order_number}.\\n"
+        f"Current order status: {new_status.replace('_', ' ').title()}.\\n"
+        f"Payment: {order.payment_method} / {order.payment_status}.\\n"
+        f"Order total: INR {order.grand_total:.2f}.\\n\\n"
+        "Thank you for shopping with VKT Silks & Sarees."
+    )
+    safe_name = html.escape(customer.full_name)
+    safe_number = html.escape(order.order_number)
+    safe_status = html.escape(new_status.replace("_", " ").title())
+    html_body = (
+        "<html><body style='font-family:Arial,sans-serif;color:#19314a'>"
+        f"<h2>VKT Silks &amp; Sarees · {html.escape(title)}</h2>"
+        f"<p>Dear {safe_name},</p><p>Order <strong>{safe_number}</strong> has been updated.</p>"
+        f"<p>Current status: <strong>{safe_status}</strong></p>"
+        f"<p>Payment: {html.escape(order.payment_method)} / {html.escape(order.payment_status)}</p>"
+        f"<p>Order total: ₹{order.grand_total:.2f}</p>"
+        "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
+    )
+    return send_email(
+        db, recipient=customer.email, subject=subject, text_body=message,
+        html_body=html_body, category="order_status", related_order_id=order.id,
+        related_customer_id=customer.id,
+        dedupe_key=f"order-status:{order.id}:{previous_status}:{new_status}",
+        created_by=created_by,
+    )
