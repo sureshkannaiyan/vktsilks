@@ -107,7 +107,85 @@
       .nav button{padding:9px 12px}
     }
 
-  </style>
+  
+/* Responsive admin navigation and control alignment */
+#appPanel{min-height:100vh}
+#appPanel .shell{max-width:none}
+.sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 17px;margin-bottom:8px;border-bottom:1px solid #ffffff30}
+.sidebar-brand{color:#fff8ed;font-size:13px;font-weight:850;letter-spacing:1px;white-space:nowrap}
+.sidebar-brand small{font-size:10px;opacity:.85}
+.sidebar-toggle{flex:0 0 34px;width:34px;height:34px;padding:0;display:grid;place-items:center;background:#ffffff18;color:#fff;border:1px solid #ffffff35;border-radius:9px;font-size:23px;line-height:1}
+.nav button{min-height:42px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .18s ease,color .18s ease,transform .18s ease}
+.nav button:hover{transform:translateX(2px)}
+.nav button:focus-visible,.sidebar-toggle:focus-visible,.icon-btn:focus-visible,.profile-trigger:focus-visible{outline:3px solid #e7c15c;outline-offset:2px}
+.icon-btn svg{width:21px;height:21px;display:block}
+.profile-menu{right:72px;top:calc(100% - 8px);max-width:min(280px,calc(100vw - 24px))}
+.profile-foot{margin-top:12px;padding-top:10px;border-top:1px solid #eee0c9;color:#9b7b79;font-size:11px}
+.top{position:sticky;display:flex;align-items:center;justify-content:space-between;min-height:82px}
+.top-actions{flex:0 0 auto}
+.row{align-items:end}
+.row>button,.row>.button,.row>input,.row>select{min-width:0}
+.section{min-width:0;width:100%}
+.section .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.section .panel{min-width:0;overflow-wrap:anywhere}
+.item>div{min-width:0;overflow-wrap:anywhere}
+body.sidebar-collapsed #appPanel{padding-left:0}
+body.sidebar-collapsed .nav{width:76px;padding-left:12px;padding-right:12px}
+body.sidebar-collapsed .sidebar-head{justify-content:center}
+body.sidebar-collapsed .sidebar-brand{display:none}
+body.sidebar-collapsed .nav:before{display:none}
+body.sidebar-collapsed .nav button{width:50px;height:46px;padding:0;justify-content:center;font-size:0}
+body.sidebar-collapsed .nav button:before{width:auto;font-size:19px}
+body.sidebar-collapsed .sidebar-toggle{transform:rotate(180deg)}
+body.sidebar-collapsed .top{padding-left:100px}
+@media(min-width:761px){
+ #appPanel{padding-left:248px}
+ .nav{width:248px}
+ body.sidebar-collapsed #appPanel{padding-left:76px}
+ body.sidebar-collapsed .nav{width:76px}
+}
+@media(max-width:760px){
+ #appPanel{padding-left:0!important}
+ .nav{top:0;bottom:0;left:0;width:min(280px,82vw);height:100dvh;max-height:none;display:flex;flex-direction:column;flex-wrap:nowrap;overflow-y:auto;overflow-x:hidden;border-radius:0 18px 18px 0;transform:translateX(-105%);transition:transform .22s ease;padding:16px 12px;z-index:60}
+ body.mobile-nav-open .nav{transform:translateX(0)}
+ .nav:before{display:none}
+ .sidebar-head{display:flex}
+ .nav button{width:100%;min-width:0;flex:0 0 auto;justify-content:flex-start;padding:11px 13px;font-size:13px}
+ .nav button:before{width:22px;font-size:16px}
+ .sidebar-toggle{transform:rotate(180deg)}
+ body.mobile-nav-open .sidebar-toggle{transform:none}
+ .top{padding:12px 14px!important;margin:0 -14px 16px!important;min-height:68px}
+ .top:before{content:"☰";display:grid;place-items:center;position:absolute;left:12px;top:16px;width:34px;height:34px;border-radius:9px;background:#f5ead6;color:#850b3d;font-size:19px;cursor:pointer}
+ .top .brand{margin-left:38px;min-width:0}
+ .top .brand h1{font-size:15px;white-space:nowrap}
+ .top-actions{gap:7px}
+ .profile-menu{right:10px;top:62px}
+ .section{padding-bottom:20px}
+ .section .grid,.grid{grid-template-columns:minmax(0,1fr)!important}
+ .wide{grid-column:auto}
+ .row{align-items:stretch}
+ .row>*{flex:1 1 100%;min-width:0}
+ .row>button{min-height:42px}
+ .item{flex-direction:column;align-items:stretch}
+}
+@media(min-width:761px) and (max-width:1100px){
+ .section .grid,.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shell{padding-right:18px}
+}
+@media(max-width:760px) and (orientation:landscape){
+ .nav{width:min(300px,65vw)}
+ .top{min-height:60px}
+ .top .brand .muted{display:none}
+ .section .grid,.grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .row>*{flex:1 1 45%}
+}
+@media(min-width:761px) and (orientation:portrait) and (max-width:1100px){
+ .nav{width:218px}
+ #appPanel{padding-left:218px}
+ .top{padding-left:238px}
+}
+
+</style>
 </head>
 <body>
   <main class="shell">
@@ -125,15 +203,16 @@
         <div class="brand"><div class="mark">VKT</div><div><h1>VKT Silks & Sarees</h1><div class="muted">Administration workspace</div></div></div>
         <div class="top-actions">
           <button class="profile-trigger" id="profileTrigger" aria-expanded="false" aria-label="Open profile settings"><span class="avatar" id="userAvatar">VK</span><span class="profile-copy"><strong id="profileName">Administrator</strong><small id="profileRole">Admin</small></span><span aria-hidden="true">⌄</span></button>
-          <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out">↪</button>
+          <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9M6.2 5.8a9 9 0 1 0 11.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
         </div>
         <div id="profileMenu" class="profile-menu hidden">
           <strong id="profileFullName">Administrator</strong><div id="profileEmail" class="muted"></div>
           <div id="profileRoleDetail" class="muted"></div>
-          <button class="secondary" id="profileClose">Close profile</button>
+          <div class="profile-foot">Signed-in account</div>
         </div>
       </header>
-      <nav class="nav">
+      <nav class="nav" id="adminSidebar">
+        <div class="sidebar-head"><span class="sidebar-brand">VKT <small>• SINCE 1987</small></span><button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Collapse navigation" title="Collapse navigation">‹</button></div>
         <button class="active" data-tab="dashboard">Dashboard</button>
         <button data-tab="campaigns">Campaigns</button>
         <button data-tab="products">Products</button>
@@ -400,9 +479,13 @@
     } catch(e){message("loginMessage",e.message);}
   };
   $("profileTrigger").onclick=()=>{const open=$("profileMenu").classList.toggle("hidden")===false;$("profileTrigger").setAttribute("aria-expanded",String(open));};
-  $("profileClose").onclick=()=>{$("profileMenu").classList.add("hidden");$("profileTrigger").setAttribute("aria-expanded","false");};
-  document.addEventListener("click",e=>{if(!$("profileMenu").contains(e.target)&&!$("profileTrigger").contains(e.target)){$("profileMenu").classList.add("hidden");$("profileTrigger").setAttribute("aria-expanded","false");}});
-  $("logoutBtn").onclick=()=>{token="";user=null;$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";};
+  const closeProfile=()=>{$("profileMenu").classList.add("hidden");$("profileTrigger").setAttribute("aria-expanded","false");};
+  document.addEventListener("click",e=>{if(!$("profileMenu").contains(e.target)&&!$("profileTrigger").contains(e.target)){closeProfile();}});
+  $("sidebarToggle").onclick=()=>{if(window.matchMedia("(max-width:760px)").matches){document.body.classList.toggle("mobile-nav-open");}else{document.body.classList.toggle("sidebar-collapsed");$("sidebarToggle").setAttribute("aria-label",document.body.classList.contains("sidebar-collapsed")?"Expand navigation":"Collapse navigation");$("sidebarToggle").title=document.body.classList.contains("sidebar-collapsed")?"Expand navigation":"Collapse navigation";}};
+  const mobileMenu=document.createElement("button");mobileMenu.type="button";mobileMenu.className="mobile-menu-trigger";mobileMenu.setAttribute("aria-label","Open navigation");mobileMenu.textContent="☰";$("appPanel").querySelector(".top").prepend(mobileMenu);
+  mobileMenu.onclick=()=>document.body.classList.add("mobile-nav-open");
+  document.querySelectorAll(".nav [data-tab]").forEach(btn=>btn.addEventListener("click",()=>document.body.classList.remove("mobile-nav-open")));
+  $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";};
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
