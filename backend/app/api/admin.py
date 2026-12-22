@@ -1158,6 +1158,22 @@ def admin_dashboard_summary(
         Campaign.starts_at <= datetime.now(timezone.utc),
         Campaign.ends_at > datetime.now(timezone.utc),
     )) or 0
+    since = datetime.utcnow() - timedelta(days=29)
+    recent_orders = db.scalars(select(Order).where(Order.created_at >= since, Order.status != "cancelled").order_by(Order.created_at)).all()
+    daily_map = {}
+    for order in recent_orders:
+        key = order.created_at.date().isoformat()
+        point = daily_map.setdefault(key, {"date": key, "orders": 0, "revenue": Decimal("0")})
+        point["orders"] += 1
+        point["revenue"] += order.grand_total or Decimal("0")
+    stock_rows = db.scalars(select(Product)).all()
+    stock = {"in_stock": sum(1 for p in stock_rows if p.stock_quantity > 5),
+             "limited": sum(1 for p in stock_rows if 0 < p.stock_quantity <= 5),
+             "out_of_stock": sum(1 for p in stock_rows if p.stock_quantity <= 0),
+             "new_arrivals": sum(1 for p in stock_rows if p.is_new_arrival)}
+    discounts = db.scalar(select(func.coalesce(func.sum(Order.discount_total), 0)).where(Order.created_at >= since, Order.status != "cancelled")) or Decimal("0")
+    engagement = db.scalar(select(func.count(CustomerActivity.id)).where(CustomerActivity.occurred_at >= since)) or 0
+    category_rows = db.execute(select(Product.category, func.count(Product.id), func.coalesce(func.sum(Product.stock_quantity), 0)).group_by(Product.category).order_by(func.count(Product.id).desc()).limit(10)).all()
     return {
         "products": {"total": total_products, "active": active_products},
         "customers": {"total": total_customers},
@@ -1165,6 +1181,11 @@ def admin_dashboard_summary(
         "revenue": revenue,
         "crm": {"open_leads": open_leads, "pending_follow_ups": pending_follow_ups},
         "active_campaigns": active_campaigns,
+        "trends": {"daily_sales": sorted(daily_map.values(), key=lambda x: x["date"]),
+                   "discounts_given_30d": discounts, "customer_engagements_30d": engagement,
+                   "stock": stock,
+                   "category_inventory": [{"category": c or "Uncategorised", "products": int(n), "units_available": int(q or 0)} for c,n,q in category_rows],
+                   "gross_profit": None, "profit_note": "Product cost prices are not maintained; profit is not estimated."},
     }
 
 
