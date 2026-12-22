@@ -12,7 +12,7 @@
 .top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 4vw;background:#42172c;color:#fff4df;font-size:12px}
 header{position:sticky;top:0;z-index:20;background:#fffaf2ed;backdrop-filter:blur(12px);border-bottom:1px solid #e8d9c2}
 .head{max-width:1400px;margin:auto;padding:16px 4vw;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.brand{font:700 25px Georgia,serif;color:var(--wine);letter-spacing:.04em}.brand small{display:block;font:11px Arial;letter-spacing:.22em;color:var(--gold);margin-top:4px}
+.brand{display:flex;align-items:center;gap:16px;font:700 25px Georgia,serif;color:var(--wine);letter-spacing:.04em}.brand-logo{display:block;width:210px;height:88px;object-fit:contain}.brand small{display:block;font:11px Arial;letter-spacing:.22em;color:var(--gold);margin-top:4px}@media(max-width:600px){.brand-logo{width:145px;height:62px}.brand{gap:8px;font-size:18px}}
 nav{display:flex;gap:22px;flex-wrap:wrap}nav a{color:var(--wine);text-decoration:none;font-size:13px;font-weight:700}
 .hero{min-height:590px;display:grid;place-items:center;text-align:center;padding:70px 7vw;color:white;background:linear-gradient(115deg,#341326dd,#6a2945bb),radial-gradient(ellipse at 75% 25%,#d2a15b,#4b1c34 62%);position:relative;overflow:hidden}
 .hero:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 30px,#ffffff08 31px 32px);pointer-events:none}
@@ -30,7 +30,7 @@ footer{padding:36px 5vw;background:#351426;color:#f7e9d5;text-align:center;line-
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003</span><span>🚚 India &amp; International Delivery</span><span>☎ +91 82200 33325</span></div>
-<header><div class="head"><a class="brand" href="#">VKT SILKS &amp; SAREES<small>TRADITION IN EVERY THREAD</small></a><nav aria-label="Main navigation"><a href="#collections">Collections</a><a href="#heritage">Our Heritage</a><a href="#contact">Contact</a></nav></div></header>
+<header><div class="head"><a class="brand" href="/"><img class="brand-logo" src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><span>VKT SILKS &amp; SAREES<small>TRADITION IN EVERY THREAD</small></span></a><nav aria-label="Main navigation"><a href="#collections">Collections</a><a href="#heritage">Our Heritage</a><a href="#contact">Contact</a></nav></div></header>
 <main>
 <section class="hero"><div class="hero-copy"><div class="kicker">VKT SILKS &amp; SAREES</div><h1>Tradition in Every Thread</h1><h2>Beauty in Every Fold</h2><p>From Our Handloom Weavers<br><strong>Directly to You</strong></p><a class="btn" href="#collections">Explore Our Collections&nbsp; →</a></div></section>
 <section class="section" id="collections"><div class="section-head"><h2>Explore Our Collections</h2><p>Discover timeless textiles, thoughtful craftsmanship and everyday elegance.</p></div><div class="categories"><a class="category" href="#collections">Silk Sarees</a><a class="category" href="#collections">Cotton Sarees</a><a class="category" href="#collections">Designer Sarees</a><a class="category" href="#collections">Chudidhars &amp; Tops</a><a class="category" href="#collections">Dhotis</a><a class="category" href="#collections">Cotton Shirts</a><a class="category" href="#collections">Towels</a><a class="category" href="#collections">More Essentials</a></div></section>
