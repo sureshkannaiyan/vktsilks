@@ -48,10 +48,11 @@
     #products .product-field input[type=file]{font-size:12px;padding:8px}
     @media(max-width:760px){#products .product-field{flex:1 1 145px}#products .product-field>label{min-height:0}}
     #products #productImageGallery .product-image-card{width:164px;max-width:100%}
-    #products #productImageGallery .product-image-card .image-actions{display:flex;gap:6px;flex-wrap:nowrap}
-    #products #productImageGallery .product-image-card .image-actions button{flex:1 1 0;min-width:0;padding:9px 7px;white-space:nowrap;word-break:normal;overflow-wrap:normal;font-size:12px;line-height:1.2}
-    #products #productImageGallery .product-image-card .image-actions button.replace-image{background:#f4ead5;color:#7c1642}
-    #products #productImageGallery .product-image-card .image-actions button.remove-image{background:#a52a48;color:#fff}
+    #products #productImageGallery .product-image-card .product-image-actions{display:flex;gap:7px;flex-wrap:nowrap}
+    #products #productImageGallery .product-image-card .product-image-actions .image-action,
+    #products #productImageGallery .product-image-card .product-image-actions button{flex:1 1 0;min-width:0;min-height:40px;padding:9px 7px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;word-break:normal;overflow-wrap:normal;font-size:12px;line-height:1.2;border-radius:9px}
+    #products #productImageGallery .product-image-card .product-image-actions .image-action{background:#f4ead5;color:#7c1642;font-weight:700;cursor:pointer}
+    #products #productImageGallery .product-image-card .product-image-actions button{background:#a52a48;color:#fff}
     #products #productMessage{white-space:pre-wrap}
     /* Consistent tactile button system across admin, staff and retailer dashboards */
     button{
