@@ -18,7 +18,7 @@ from ..models_platform import (
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
 )
 from ..security import require_roles
-from ..services.email import send_order_email, send_order_status_email
+from ..services.email import send_email, send_order_email, send_order_status_email
 from .auth_otp import _issue as issue_email_otp, _consume as consume_email_otp
 from ..services.ai_credits import provider_credits_low, credits_message
 
@@ -920,7 +920,34 @@ def create_staff_user(
     db.flush()
     _audit(db, actor, "user.created", "user", str(user.id), {"role": user.role})
     db.commit()
-    return {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role}
+
+    # Deliver the initial login details only after the account has been committed.
+    email_status = "sent"
+    email_error = None
+    credential_message = (
+        f"Hello {user.full_name},\\n\\n"
+        "Your VKT Silks & Sarees staff account has been created.\\n\\n"
+        f"Login ID: {user.email}\\n"
+        f"Temporary password: {payload.password}\\n"
+        "Login page: https://vktsilksandsarees.in/login\\n\\n"
+        "Please sign in and change your password immediately. Do not share these credentials.\\n\\n"
+        "Regards,\\nVKT Silks & Sarees"
+    )
+    try:
+        send_email(
+            db, recipient=user.email,
+            subject="Your VKT Silks & Sarees account login details",
+            text_body=credential_message,
+            category="account_credentials", created_by=actor.id,
+        )
+    except Exception:
+        email_status = "failed"
+        email_error = "Account was created, but the login email could not be delivered. Verify SMTP settings and resend the credentials securely."
+
+    return {
+        "id": user.id, "full_name": user.full_name, "email": user.email,
+        "role": user.role, "email_status": email_status, "email_error": email_error,
+    }
 
 
 @router.patch("/users/{user_id}/active")
