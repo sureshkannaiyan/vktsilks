@@ -533,7 +533,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             variant.stock_quantity -= row.quantity
         else:
             product.stock_quantity -= row.quantity
-        db.delete(row)
+        # Keep the customer's cart intact until Razorpay confirms capture.
     db.add(Payment(
         order_id=order.id, gateway="razorpay", amount=grand_total,
         currency="INR", status="pending", signature_verified=False,
