@@ -28,6 +28,8 @@
     #products label{font-size:11px;margin:7px 0 4px}
     #products input:not([type=checkbox]):not([type=file]),#products select,#products textarea{min-width:0;padding:8px 10px;border-radius:8px;font-size:13px;min-height:36px}
     #products textarea{min-height:76px}
+    /* Keep standalone product fields visually separated when labels are shown as placeholders. */
+    #products .panel:first-child>input:not([type=hidden]):not([type=file]),#products .panel:first-child>textarea:not(.hidden){display:block;margin:0 0 9px}
     #products .row{gap:8px;margin-top:6px}
     #products .row>div{min-width:0;flex:1 1 125px}
     #products button{padding:9px 11px;font-size:12px}
