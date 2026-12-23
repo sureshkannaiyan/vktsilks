@@ -866,13 +866,42 @@ img,svg,video,canvas{max-width:100%}
  .head .menu-toggle{cursor:pointer;touch-action:manipulation;position:relative;z-index:42}
  .head #primaryNav a{display:flex;width:100%;box-sizing:border-box}
 }
+</style><style id="vkt-inline-header-navigation">
+/* Desktop: brand, primary navigation and customer actions share one aligned row. */
+.head .headmain{display:grid;grid-template-columns:minmax(175px,235px) minmax(0,1fr) auto;grid-template-areas:"brand nav tools";align-items:center;gap:clamp(12px,1.5vw,24px);width:calc(100% - 32px);max-width:1600px;min-height:104px;padding:7px 0}
+.head .headmain>.brandmark{grid-area:brand;display:flex;align-items:center}
+.head .headmain>.nav{grid-area:nav;display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;gap:clamp(4px,1vw,16px);min-width:0;min-height:0;padding:0;border:0;background:transparent;overflow:visible}
+.head .headmain>.nav>a{flex:0 1 auto;white-space:nowrap;padding:10px clamp(7px,.8vw,13px);font-size:clamp(12px,.95vw,15px)}
+.head .headmain>.tools{grid-area:tools;display:flex;align-items:center;justify-self:end;gap:clamp(8px,1vw,16px)}
+.head .menu-toggle{display:none}
+@media(max-width:1100px) and (min-width:701px){
+ .head .headmain{grid-template-columns:150px minmax(0,1fr) auto;gap:7px}
+ .head .headmain>.nav{gap:0}
+ .head .headmain>.nav>a{font-size:12px;padding:9px 6px}
+ .head .headmain>.tools{gap:6px}
+}
+@media(max-width:700px){
+ .head .headmain{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand tools" "nav nav";width:calc(100% - 24px);min-height:68px;gap:0 8px;padding:4px 0}
+ .head .headmain>.brandmark{grid-area:brand}
+ .head .headmain>.tools{grid-area:tools}
+ .head .headmain>.nav{grid-area:nav;display:none!important;flex-direction:column;align-items:stretch;gap:2px;width:100%;padding:8px 0 4px;overflow:visible;border:0;background:transparent}
+ .head .headmain>.nav.open{display:flex!important}
+ .head .headmain>.nav>a{display:flex;width:100%;box-sizing:border-box;padding:11px 14px;font-size:14px;white-space:normal}
+ .head .menu-toggle{display:flex}
+}
 </style></head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
 <header class="head">
 <div class="headmain">
 <a aria-label="VKT Silks &amp; Sarees home" class="brandmark" href="#"><img alt="VKT Silks &amp; Sarees" class="logo" src="/assets/images/vkt-brand-logo.webp"/></a>
-
+<nav aria-label="Main navigation" class="nav" id="primaryNav">
+<a class="nav-home active" href="#">Home</a>
+<a href="#silk-journey">About Us</a>
+<a href="#contact">Contact</a>
+<a href="#bulk">Bulk Orders</a>
+<a href="#shop">Shop All <span aria-hidden="true">→</span></a>
+</nav>
 <div aria-label="Customer shortcuts" class="tools">
 <button aria-label="Sign in to your account" class="tool signin-tool" onclick="showModal('account')" type="button"><i aria-hidden="true">♙</i><span>Sign In</span></button>
 <button aria-label="Open your wishlist" class="tool wishlist-tool" type="button"><i aria-hidden="true">♡</i><span>Wishlist</span></button>
@@ -880,15 +909,6 @@ img,svg,video,canvas{max-width:100%}
 <button aria-controls="primaryNav" aria-expanded="false" aria-label="Open navigation menu" class="menu-toggle" onclick="toggleVKTMenu()" type="button"><span></span><span></span><span></span></button>
 </div>
 </div>
-<nav aria-label="Main navigation" class="nav" id="primaryNav">
-<a class="nav-home active" href="#">Home</a>
-<a href="#silk-journey">About Us</a>
-<a href="#contact">Contact</a>
-<a href="#bulk">Bulk Orders</a>
-<a href="#virtual-tryon">Virtual Try-On</a>
-<a href="#shop">Shop All <span aria-hidden="true">→</span></a>
-
-</nav>
 </header>
 <main>
 <section class="hero vkt-hero" aria-label="VKT handloom weaving story">
