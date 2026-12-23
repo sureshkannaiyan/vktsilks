@@ -2413,7 +2413,7 @@ def campaign_performance_report(
             func.count(OrderItem.id),
             func.coalesce(func.sum(OrderItem.quantity), 0),
             func.coalesce(func.sum(OrderItem.line_total), 0),
-            func.coalesce(func.sum(OrderItem.discount_amount * OrderItem.quantity), 0),
+            func.coalesce(func.sum((OrderItem.discount_amount - OrderItem.bulk_discount_amount) * OrderItem.quantity), 0),
         )
         .join(Order, Order.id == OrderItem.order_id)
         .where(Order.status != "cancelled", OrderItem.campaign_id.is_not(None))
