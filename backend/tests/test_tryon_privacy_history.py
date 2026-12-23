@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 from app.config import settings
 from app.db import Base, get_db
 from app.main import app
-from app.models import Product, ProductImage, TryOnJob
+from app.models import Product, ProductImage, ProductVariant, TryOnJob
 from app.models_platform import Customer, User
 from app.security import create_access_token
 
@@ -299,3 +299,73 @@ def test_admin_cannot_delete_customer_tryon_images(tryon_context):
         headers=ctx["headers"]("admin@example.test"),
     )
     assert response.status_code == 403
+
+def test_tryon_submission_validates_and_records_selected_available_variant(tryon_context, monkeypatch):
+    from app.api import tryon as tryon_api
+    from app.models_platform import CustomerActivity
+
+    ctx = tryon_context
+    garment_path = ctx["public_root"] / "garment.jpg"
+    garment_path.parent.mkdir(parents=True, exist_ok=True)
+    garment_path.write_bytes(_jpeg_bytes())
+    with ctx["Session"]() as db:
+        product = db.get(Product, ctx["product_id"])
+        db.add(ProductImage(
+            product_id=product.id,
+            image_path="/media/garment.jpg",
+            alt_text="Garment",
+            is_primary=True,
+        ))
+        variant = ProductVariant(
+            product_id=product.id,
+            variant_type="size",
+            variant_value="Free Size",
+            stock_quantity=4,
+        )
+        unavailable = ProductVariant(
+            product_id=product.id,
+            variant_type="colour",
+            variant_value="Out of Stock",
+            stock_quantity=0,
+        )
+        db.add_all([variant, unavailable])
+        db.commit()
+        variant_id = variant.id
+        unavailable_id = unavailable.id
+
+    class FakeConnection:
+        def close(self):
+            return None
+
+    class FakeQueue:
+        def __init__(self, *args, **kwargs):
+            pass
+        def enqueue(self, *args, **kwargs):
+            return None
+
+    monkeypatch.setattr(tryon_api.Redis, "from_url", lambda *args, **kwargs: FakeConnection())
+    monkeypatch.setattr(tryon_api, "Queue", FakeQueue)
+    headers = ctx["headers"]("customer-one@example.test")
+    form = {"product_id": str(ctx["product_id"]), "variant_id": str(variant_id), "consent": "true"}
+    created = ctx["client"].post(
+        "/api/v1/virtual-tryon/jobs",
+        headers=headers,
+        data=form,
+        files={"person_image": ("customer.jpg", _jpeg_bytes(), "image/jpeg")},
+    )
+    assert created.status_code == 202, created.text
+    with ctx["Session"]() as db:
+        activity = db.scalar(select(CustomerActivity).where(
+            CustomerActivity.activity_type == "try_on_started"
+        ).order_by(CustomerActivity.id.desc()))
+        assert activity.details["variant_id"] == variant_id
+        assert activity.details["variant"] == "size: Free Size"
+
+    unavailable_form = {**form, "variant_id": str(unavailable_id)}
+    rejected = ctx["client"].post(
+        "/api/v1/virtual-tryon/jobs",
+        headers=headers,
+        data=unavailable_form,
+        files={"person_image": ("customer.jpg", _jpeg_bytes(), "image/jpeg")},
+    )
+    assert rejected.status_code == 422
