@@ -488,9 +488,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="chatHistory">AI Chat History</button>
         <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
-        <button data-tab="cms" id="cmsTab">CMS Design Studio</button>
-        <button data-tab="branding">Website Branding</button>
-        <button data-tab="homepage">Homepage Content</button>
+        <button data-tab="cms" id="cmsTab">Website Designer</button>
+        
+        
         <button data-tab="users" id="usersTab">Staff & Users</button>
       </nav>
 
@@ -796,9 +796,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 
 
       <section id="cms" class="section">
-        <div class="grid cms-layout">
+        <div class="grid cms-layout"><div class="panel wide cms-publishing-panel"><h2>Landing page publishing</h2><p class="muted">The permanent page stays live by default. A scheduled seasonal page temporarily replaces it and automatically falls back after its end date.</p><div class="grid"><div><label for="cmsPermanentPage">Permanent landing page</label><select id="cmsPermanentPage"><option value="">Select a published design</option></select></div><div><label for="cmsSeasonalPage">Seasonal campaign page</label><select id="cmsSeasonalPage"><option value="">No seasonal campaign</option></select></div><div><label for="cmsSeasonalStart">Campaign starts</label><input id="cmsSeasonalStart" type="datetime-local"></div><div><label for="cmsSeasonalEnd">Campaign ends</label><input id="cmsSeasonalEnd" type="datetime-local"></div></div><div class="row"><button type="button" id="cmsSavePublishing">Save publishing schedule</button><button type="button" class="secondary" id="cmsClearSeasonal">Remove seasonal schedule</button></div><p id="cmsPublishingMessage" class="muted"></p></div>
           <div class="panel wide">
-            <div class="row cms-heading"><div><h2>VKT CMS Design Studio</h2><p class="muted">Build pages with manual code or ask GPT-6.3 Astra to design them. Changes remain drafts until you publish.</p></div><span class="status">AI model: GPT-6.3 Astra</span></div>
+            <div class="row cms-heading"><div><h2>VKT CMS Design Studio</h2><p class="muted">Describe the website you want in one design chat. Keep a permanent landing page and schedule temporary seasonal campaigns.</p></div><span class="status">AI model: GPT-6.3 Astra</span></div>
             <div class="cms-toolbar">
               <div><label>Page / section key</label><input id="cmsSectionKey" maxlength="100" value="home_custom_design" placeholder="home_custom_design"></div>
               <div><label>Section title</label><input id="cmsSectionTitle" maxlength="220" placeholder="New VKT collection experience"></div>
@@ -814,7 +814,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <p id="cmsSaveMessage" class="muted" role="status"></p>
           </div>
           <div class="panel wide">
-            <div class="row"><div><h2>AI web design chat</h2><p class="muted">Continue the conversation with GPT-6.3 Astra. It can redesign or refine the current HTML, CSS and JavaScript.</p></div><span class="status">GPT-6.3 Astra</span></div>
+            <div class="row"><div><h2>AI web design chat</h2><p class="muted">Use this single chat to create pages, update branding, add sections, and prepare seasonal campaigns.</p></div><span class="status">GPT-6.3 Astra</span></div>
             <div id="cmsChatMessages" class="cms-chat-messages" aria-live="polite"><p class="muted">Tell Astra what you want to create or change.</p></div>
             <label for="cmsAIPrompt">Your design instruction</label>
             <textarea id="cmsAIPrompt" rows="3" maxlength="4000" placeholder="Design a premium silk saree collection hero with maroon and antique gold, responsive layout and elegant motion."></textarea>
@@ -1956,9 +1956,11 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
   }
   $("cmsSaveDraftBtn").onclick=async()=>{try{await cmsSave(false);}catch(e){message("cmsSaveMessage",e.message);}};
   $("cmsPublishBtn").onclick=async()=>{if(!confirm("Publish this custom HTML section to the VKT storefront?"))return;try{await cmsSave(true);}catch(e){message("cmsSaveMessage",e.message);}};
+  $("cmsSavePublishing").onclick=async()=>{try{const permanent=$("cmsPermanentPage").value,seasonal=$("cmsSeasonalPage").value;if(!permanent)throw new Error("Select a permanent landing page.");const payload={permanent_section_key:permanent,seasonal_section_key:seasonal||null,starts_at:seasonal?new Date($("cmsSeasonalStart").value).toISOString():null,ends_at:seasonal?new Date($("cmsSeasonalEnd").value).toISOString():null};await request("/admin/cms/publishing",{method:"PUT",body:JSON.stringify(payload)});message("cmsPublishingMessage","Schedule saved. The permanent page will return automatically after the campaign.",true);}catch(e){message("cmsPublishingMessage",e.message);}};
+  $("cmsClearSeasonal").onclick=async()=>{try{const permanent=$("cmsPermanentPage").value;if(!permanent)throw new Error("Select a permanent landing page.");await request("/admin/cms/publishing",{method:"PUT",body:JSON.stringify({permanent_section_key:permanent})});$("cmsSeasonalPage").value="";message("cmsPublishingMessage","Seasonal schedule removed; permanent page remains active.",true);}catch(e){message("cmsPublishingMessage",e.message);}};
   async function loadCMSSections(){
     try{
-      const rows=await request("/admin/cms/designs");const root=$("cmsSectionList");root.innerHTML="";
+      const rows=await request("/admin/cms/designs");const root=$("cmsSectionList");root.innerHTML=""; const psel=$("cmsPermanentPage"), ssel=$("cmsSeasonalPage"); if(psel&&ssel){const pv=psel.value,sv=ssel.value;psel.innerHTML="<option value=\"\">Select a published design</option>";ssel.innerHTML="<option value=\"\">No seasonal campaign</option>";rows.filter(x=>x.is_published&&x.is_visible).forEach(x=>{const label=(x.title||x.section_key)+" ("+x.section_key+")";psel.add(new Option(label,x.section_key));ssel.add(new Option(label,x.section_key));});if(pv)psel.value=pv;if(sv)ssel.value=sv;try{const state=await request("/admin/cms/publishing");if(state.permanent_section_key)psel.value=state.permanent_section_key;if(state.seasonal_schedule){ssel.value=state.seasonal_schedule.section_key;$("cmsSeasonalStart").value=state.seasonal_schedule.starts_at.slice(0,16);$("cmsSeasonalEnd").value=state.seasonal_schedule.ends_at.slice(0,16);}}catch(_){}}
       rows.forEach(item=>{
         const row=document.createElement("div");row.className="item";
         const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
