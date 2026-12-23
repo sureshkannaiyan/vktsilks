@@ -1987,14 +1987,15 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       cmsAIResult=await request("/admin/cms/ai-design",{method:"POST",body:JSON.stringify({prompt,html:cmsCode("html"),css:cmsCode("css"),javascript:cmsCode("javascript"),history:cmsAIHistory})});
       cmsAIHistory.push({role:"user",content:prompt},{role:"assistant",content:cmsAIResult.summary||"Design updated."});
       cmsAIHistory=cmsAIHistory.slice(-12);cmsChatLine("assistant",cmsAIResult.summary||"Design generated.");
-      $("cmsApplyAI").disabled=false;message("cmsAIMessage","Review the generated code and preview before saving or publishing.",true);
+      $("cmsHtml").value=cmsAIResult.html||"";$("cmsCss").value=cmsAIResult.css||"";$("cmsJavascript").value=cmsAIResult.javascript||"";
+      cmsBuildPreview();$("cmsApplyAI").disabled=false;message("cmsAIMessage","Design updated and preview refreshed. Save as a draft or publish when ready.",true);
       $("cmsAIPrompt").value="";
     }catch(e){message("cmsAIMessage",e.message);cmsChatLine("assistant","The design request failed: "+e.message);}finally{btn.disabled=false;}
   };
   $("cmsApplyAI").onclick=()=>{
     if(!cmsAIResult)return;
-    $("cmsHtml").value=cmsAIResult.html;$("cmsCss").value=cmsAIResult.css;$("cmsJavascript").value=cmsAIResult.javascript;
-    cmsLoadEditor("html");cmsBuildPreview();message("cmsAIMessage","Generated code applied to the editor. Save as draft or publish after review.",true);
+    $("cmsHtml").value=cmsAIResult.html||"";$("cmsCss").value=cmsAIResult.css||"";$("cmsJavascript").value=cmsAIResult.javascript||"";
+    cmsBuildPreview();message("cmsAIMessage","Design applied to the preview. Save as a draft or publish when ready.",true);
   };
   $("cmsClearChat").onclick=()=>{cmsAIHistory=[];cmsAIResult=null;$("cmsApplyAI").disabled=true;$("cmsChatMessages").innerHTML='<p class="muted">New design conversation started.</p>';};
   $("cmsUploadImageBtn").onclick=async()=>{
