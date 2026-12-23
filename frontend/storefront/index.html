@@ -806,6 +806,59 @@ img,svg,video,canvas{max-width:100%}
  .vkt-contact-section{grid-template-columns:1fr;padding:20px;gap:12px}
  .vkt-contact-section h2{font-size:24px}
 }
+</style><style id="vkt-header-whatsapp-catalogue-polish">
+/* One account entry point only; keep the brand row and navigation visually distinct. */
+.head .headmain{width:calc(100% - 32px);max-width:1600px;min-height:94px;grid-template-columns:minmax(150px,250px) minmax(0,1fr);gap:18px;padding:5px 0}
+.head .brandmark{display:flex;align-items:center;min-width:0}
+.head .logo{width:min(230px,100%);height:88px;object-fit:contain;object-position:left center}
+.head .tools{grid-column:2;justify-self:end;gap:clamp(10px,2vw,24px)}
+.head .nav{width:100%;min-height:54px;padding:6px 16px;border-top:1px solid #eee2d1;gap:clamp(12px,2.5vw,38px);background:#fffaf0}
+.head .nav a{padding:10px 15px}
+.head .nav .nav-signin{display:none}
+.vkt-catalog-toolbar{grid-template-columns:minmax(250px,2fr) repeat(4,minmax(115px,1fr));gap:12px 14px;align-items:end;padding:20px}
+.vkt-catalog-toolbar .vkt-catalog-search{grid-column:auto;width:100%;min-width:0}
+.vkt-catalog-toolbar>label{min-width:0}
+.vkt-catalog-toolbar #vkt-apply-filters{grid-column:4;grid-row:2;justify-self:end;min-width:110px}
+.vkt-catalog-toolbar #vkt-clear-filters{grid-column:5;grid-row:2;justify-self:end;min-width:110px}
+.vkt-catalog-meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 2px}
+.vkt-whatsapp-float{position:fixed;right:22px;bottom:92px;z-index:35;display:flex;align-items:center;gap:10px;padding:12px 17px;border-radius:999px;background:#168b52;color:#fff;box-shadow:0 7px 22px #173d2c38;font:700 14px Arial,sans-serif;text-decoration:none}
+.vkt-whatsapp-float svg{width:22px;height:22px;fill:currentColor;flex:none}
+.vkt-whatsapp-float:hover{background:#0f7543;transform:translateY(-2px)}
+@media(max-width:1050px){
+ .head .headmain{grid-template-columns:minmax(130px,210px) minmax(0,1fr);min-height:82px}
+ .head .logo{height:74px}
+ .head .nav{gap:6px;justify-content:center;flex-wrap:wrap}
+ .vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .vkt-catalog-toolbar .vkt-catalog-search{grid-column:1/-1}
+ .vkt-catalog-toolbar #vkt-apply-filters{grid-column:1;grid-row:auto}
+ .vkt-catalog-toolbar #vkt-clear-filters{grid-column:2;grid-row:auto}
+}
+@media(max-width:700px){
+ .top{height:auto;min-height:30px;padding:7px 12px;justify-content:center;font-size:10px}
+ .top span:not(:first-child){display:none}
+ .head .headmain{width:calc(100% - 24px);min-height:68px;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:4px 0}
+ .head .logo{width:150px;height:60px}
+ .head .tools{grid-column:2;gap:7px}
+ .head .tool{font-size:10px;padding:3px}
+ .head .tool i{font-size:20px}
+ .head .menu-toggle{display:flex}
+ .head .nav{display:none;flex-direction:column;align-items:stretch;gap:2px;padding:10px 14px}
+ .head .nav.open{display:flex}
+ .head .nav a{padding:11px 14px;border-radius:10px}
+ .vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;padding:13px;margin:16px 0}
+ .vkt-catalog-toolbar .vkt-catalog-search{grid-column:1/-1}
+ .vkt-catalog-toolbar .vkt-catalog-search input{font-size:13px;padding:0 10px}
+ .vkt-catalog-toolbar .vkt-catalog-search button{padding:0 13px}
+ .vkt-catalog-toolbar>label{font-size:11px}
+ .vkt-catalog-toolbar>label input,.vkt-catalog-toolbar>label select{height:42px;padding:0 9px;font-size:13px}
+ .vkt-catalog-toolbar #vkt-apply-filters,.vkt-catalog-toolbar #vkt-clear-filters{grid-row:auto;grid-column:auto;width:100%;min-width:0;height:42px}
+ .vkt-whatsapp-float{right:13px;bottom:82px;padding:11px;border-radius:50%;width:49px;height:49px;justify-content:center}
+ .vkt-whatsapp-float span{display:none}
+}
+@media(min-width:701px) and (max-width:900px){
+ .head .nav{gap:2px;font-size:12px}
+ .head .nav a{padding:9px 8px}
+}
 </style></head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
@@ -827,7 +880,7 @@ img,svg,video,canvas{max-width:100%}
 <a href="#bulk">Bulk Orders</a>
 <a href="#virtual-tryon">Virtual Try-On</a>
 <a href="#shop">Shop All <span aria-hidden="true">→</span></a>
-<button class="nav-signin" type="button" onclick="openAccount()">Sign In</button>
+
 </nav>
 </header>
 <main>
@@ -943,7 +996,7 @@ img,svg,video,canvas{max-width:100%}
   <div class="vkt-boutique-points"><span>Colour &amp; fabric matching</span><span>Neckline &amp; sleeve choices</span><span>Front &amp; back designs</span><span>Custom-fit stitching</span></div>
 </div></div><div class="vkt-blouse-grid"><article class="vkt-blouse-card"><img alt="Magenta bridal silk blouse with gold floral embroidery, front view" loading="lazy" src="/assets/images/vkt-image-35.webp"/><div><h3>Front-view blouse designs</h3><p>Explore neckline, sleeve and embroidery ideas, from classic round necks to richly embellished bridal styles.</p></div></article><article class="vkt-blouse-card"><img alt="Emerald green silk blouse with ornate open-back design" loading="lazy" src="/assets/images/vkt-image-36.webp"/><div><h3>Back-view blouse designs</h3><p>Keyhole backs, deep U-backs, tie-ups and statement details bring a personal touch to every blouse.</p></div></article><article class="vkt-blouse-card"><img alt="Royal blue designer blouse with intricate gold embroidery and sleeve detailing" loading="lazy" src="/assets/images/vkt-image-37.webp"/><div><h3>Boutique stitching &amp; finishing</h3><p>Measurements, pattern marking, cutting, fitting and careful finishing turn a design into a blouse made to fit.</p></div></article><article class="vkt-blouse-card"><img alt="Model showcasing a richly woven magenta silk saree inside a traditional saree boutique" loading="lazy" src="/assets/images/vkt-image-38.webp"/><div><h3>Boutique display &amp; styling</h3><p>Browse colour stories and coordinated blouse styles to complement silk sarees, borders and zari work.</p></div></article></div><p class="vkt-blouse-tip">Design inspiration shown here is illustrative. Choose your preferred neckline, sleeve length, back pattern, embroidery and fit with your boutique tailor.</p></section><section class="vkt-reviews vkt-live-reviews" id="customer-reviews" aria-labelledby="vkt-reviews-title"><div class="vkt-story-head"><span class="vkt-story-kicker">Kind words, shared with care</span><h2 id="vkt-reviews-title">What our customers say</h2><p>Recent feedback from customers who have purchased VKT products.</p></div><div class="vkt-review-marquee" aria-label="Recent verified product reviews"><div class="vkt-review-track" id="vkt-review-track"><div class="vkt-review-loading">Loading customer reviews…</div></div></div><p class="vkt-review-empty" id="vkt-review-empty" hidden>Customer reviews will appear here after approved product reviews are received.</p></section></main>
 <footer class="footer"><div class="address"><span class="pin">📍</span><div><b>VKT Silks &amp; Sarees</b><br/>2, Nawab Thottam Main Rd, Woraiyur, Tiruchirappalli, Tamil Nadu 620003</div></div><div class="contact"><a href="tel:+918220033325">☎ +91 82200 33325</a><a href="https://www.google.com/maps/search/?api=1&amp;query=2+Nawab+Thottam+Main+Road+Woraiyur+Tiruchirappalli+Tamil+Nadu+620003" rel="noopener" target="_blank">Get directions ↗</a></div><nav class="policy-links" aria-label="Policy links"><a href="/">Home</a><a href="/admin/">Staff &amp; Admin Login</a><a href="/terms_and_conditions.html">Terms &amp; Conditions</a><a href="/refund_policy.html">Refund &amp; Return Policy</a><a href="/privacy_policy.html">Privacy Policy</a></nav><div class="credit">Designed and developed by <span>Menmozhi Technologies</span></div></footer>
-<nav class="mobilebar"><button onclick="scrollTo({top:0,behavior:'smooth'})">⌂<br/>Home</button><button onclick="document.querySelector('#shop').scrollIntoView()">▦<br/>Shop</button><button onclick="document.getElementById('q').focus();scrollTo({top:0,behavior:'smooth'})">⌕<br/>Search</button><button onclick="showModal('cart')">🛒<br/>Cart</button><button onclick="showModal('account')">♙<br/>Account</button></nav>
+<nav class="mobilebar"><button onclick="scrollTo({top:0,behavior:'smooth'})">⌂<br/>Home</button><button onclick="document.querySelector('#shop').scrollIntoView()">▦<br/>Shop</button><button onclick="document.querySelector('#shop').scrollIntoView({behavior:'smooth'});setTimeout(()=>document.getElementById('q').focus(),350)">⌕<br/>Search</button><button onclick="showModal('cart')">🛒<br/>Cart</button><button onclick="showModal('account')">♙<br/>Account</button></nav>
 <div class="modalbg" id="account"><div class="modal"><button class="x" onclick="hideModal('account')">×</button><h2>My Account</h2><p>Customer sign-in will be connected to VKT's store account service.</p><input placeholder="Mobile number or email"/><button class="btn" onclick="notify('Account sign-in will be enabled with the store backend')">Continue</button></div></div>
 <div class="modalbg" id="cart"><div class="modal"><button class="x" onclick="hideModal('cart')">×</button><h2>Your Cart</h2><p id="carttext">Your cart is currently empty.</p><button class="btn" onclick="hideModal('cart');document.querySelector('#shop').scrollIntoView()">Continue shopping</button></div></div>
 <div aria-describedby="tryonPopDesc" aria-labelledby="tryonPopTitle" aria-modal="true" class="tryon-popover" id="tryonAnnouncement" role="dialog">
@@ -1362,4 +1415,5 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
   })
   .catch(()=>{track.innerHTML='';empty.hidden=false;});
 })();
-</script></body></html>
+</script><a class="vkt-whatsapp-float" href="https://wa.me/919515518080?text=Hello%20VKT%20Silks%20%26%20Sarees%2C%20I%20would%20like%20some%20assistance." target="_blank" rel="noopener noreferrer" aria-label="Chat with VKT Silks and Sarees on WhatsApp">
+<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16.02 3C8.86 3 3.04 8.77 3.04 15.88c0 2.27.6 4.49 1.74 6.45L3 29l6.87-1.79a13.1 13.1 0 0 0 6.15 1.53h.01c7.15 0 12.98-5.78 12.98-12.88 0-3.44-1.35-6.67-3.8-9.1A12.9 12.9 0 0 0 16.02 3zm0 23.55h-.01c-1.9 0-3.77-.51-5.4-1.48l-.39-.23-4.08 1.06 1.09-3.96-.25-.4a10.67 10.67 0 0 1-1.65-5.66c0-5.88 4.82-10.66 10.7-10.66 2.85 0 5.53 1.1 7.55 3.12a10.56 10.56 0 0 1 3.13 7.54c0 5.88-4.81 10.67-10.69 10.67zm5.87-7.99c-.32-.16-1.9-.93-2.2-1.04-.3-.11-.51-.16-.73.16-.21.32-.83 1.04-1.02 1.25-.19.21-.38.24-.7.08-.32-.16-1.36-.5-2.59-1.59-.96-.85-1.61-1.9-1.8-2.22-.19-.32-.02-.49.14-.65.14-.14.32-.38.48-.57.16-.19.21-.32.32-.54.11-.21.05-.4-.03-.56-.08-.16-.73-1.75-1-2.4-.26-.63-.53-.55-.73-.56l-.62-.01c-.21 0-.56.08-.86.4-.3.32-1.13 1.1-1.13 2.67s1.16 3.1 1.32 3.31c.16.21 2.28 3.47 5.52 4.87.77.33 1.37.53 1.84.68.77.24 1.47.21 2.02.13.62-.09 1.9-.78 2.17-1.53.27-.75.27-1.39.19-1.53-.08-.14-.3-.22-.62-.38z"/></svg><span>Chat on WhatsApp</span></a></body></html>
