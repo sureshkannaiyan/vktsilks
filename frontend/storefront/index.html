@@ -610,6 +610,43 @@ footer{background:linear-gradient(115deg,#2e1023,#541a36)!important;color:#f8ead
   .hero.vkt-hero .hero-copy p{font-size:10px!important;line-height:1.15!important;margin-bottom:3px!important;}
 }
 </style>
+<style>
+/* Responsive acceptance fix: prevent intrinsic image/header widths from expanding tablet layouts. */
+html,body{max-width:100%;overflow-x:clip}
+*,*::before,*::after{box-sizing:border-box}
+img,svg,video,canvas{max-width:100%}
+.headmain{width:var(--page);max-width:100%;min-width:0;grid-template-columns:minmax(0,260px) minmax(0,1fr) auto}
+.headmain>*{min-width:0}
+.search{min-width:0;max-width:100%}
+.tools{min-width:0;max-width:100%;display:flex;flex-wrap:wrap;justify-content:flex-end}
+.hero.vkt-hero{width:var(--page)!important;max-width:calc(100% - 28px)!important;min-width:0!important}
+.hero.vkt-hero .hero-photo,.hero.vkt-hero .hero-photo-mobile{max-width:100%!important}
+.loom-story-grid,.loom-visual,.loom-visual-top,.loom-live,.heritage-legacy,.vkt-story-section,.vkt-process-grid,.vkt-blouse-grid,.vkt-review-grid{min-width:0;max-width:100%}
+.loom-story-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr)}
+.loom-svg{display:block;width:100%!important;max-width:100%!important;height:auto!important;min-width:0!important}
+.loom-visual-top{gap:8px;flex-wrap:wrap}
+.loom-live{overflow-wrap:anywhere;letter-spacing:.08em}
+@media (min-width:601px) and (max-width:900px){
+  .headmain{grid-template-columns:minmax(130px,180px) minmax(0,1fr);grid-template-areas:"brand tools" "search search";gap:10px 14px;padding:10px 0}
+  .headmain>.brandmark{grid-area:brand}
+  .headmain>.tools{grid-area:tools}
+  .headmain>.search{grid-area:search;width:100%}
+  .headmain .logo{width:170px!important;max-width:100%!important}
+  .tools .tool{min-width:0;padding-inline:9px}
+  .hero.vkt-hero{width:calc(100% - 28px)!important;margin-inline:auto!important}
+  .loom-story-grid{grid-template-columns:minmax(0,1fr);gap:22px}
+  .loom-visual{width:100%;overflow:hidden}
+}
+@media (max-width:600px){
+  .headmain{grid-template-columns:minmax(0,1fr) auto;min-width:0}
+  .headmain>.brandmark,.headmain>.tools{min-width:0}
+  .headmain>.search{min-width:0;width:100%}
+  .tools{flex-wrap:nowrap}
+  .tools .tool{min-width:0;padding-inline:7px}
+  .loom-story-grid{grid-template-columns:minmax(0,1fr)}
+  .loom-visual{overflow:hidden}
+}
+</style>
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
