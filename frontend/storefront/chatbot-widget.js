@@ -84,4 +84,35 @@
     finally { send.disabled = false; send.textContent = "Send"; input.focus(); }
   });
   fetch(API + "/chatbot/status").then(r=>r.json()).then(status=>{ if(!status.enabled || !status.configured){launch.hidden=true;panel.remove();} }).catch(()=>{});
+
+  // Customer dashboard polish: hide public navigation only for signed-in customers.
+  const dashboardPolishStyle = document.createElement("style");
+  dashboardPolishStyle.textContent = `
+    body.vkt-customer-dashboard-active .head .nav,
+    body.vkt-customer-dashboard-active .head #primaryNav { display:none !important; }
+    #shop > h2, #shop .section-heading h2, #shop h2.vkt-section-title {
+      font-size:clamp(25px,2.5vw,34px) !important; line-height:1.2 !important;
+    }
+    @media(max-width:700px){
+      #shop > h2, #shop .section-heading h2, #shop h2.vkt-section-title { font-size:clamp(23px,6vw,29px) !important; }
+    }
+  `;
+  document.head.append(dashboardPolishStyle);
+  function polishCustomerDashboard() {
+    const account = document.querySelector("#account");
+    const signedIn = Boolean(localStorage.getItem("vkt_access_token")) &&
+      account && getComputedStyle(account).display !== "none" && account.getClientRects().length > 0;
+    document.body.classList.toggle("vkt-customer-dashboard-active", Boolean(signedIn));
+    if (signedIn && account) {
+      const walker = document.createTreeWalker(account, NodeFilter.SHOW_TEXT), nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(node => {
+        if (/^\\s*Namaste\\b/i.test(node.nodeValue || "")) node.nodeValue = node.nodeValue.replace(/Namaste/ig, "Vanakkam!");
+      });
+    }
+  }
+  polishCustomerDashboard();
+  const dashboardObserver = new MutationObserver(polishCustomerDashboard);
+  dashboardObserver.observe(document.documentElement, {subtree:true,childList:true,attributes:true,attributeFilter:["class","style","hidden"]});
+  window.addEventListener("storage", polishCustomerDashboard);
 })();
