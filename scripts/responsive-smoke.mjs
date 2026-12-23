@@ -1,0 +1,87 @@
+import { chromium } from "playwright";
+
+const baseURL = process.env.BASE_URL || "https://vktsilksandsarees.in";
+const viewports = [
+  { name: "mobile-360-portrait", width: 360, height: 800 },
+  { name: "mobile-390-portrait", width: 390, height: 844 },
+  { name: "mobile-430-portrait", width: 430, height: 932 },
+  { name: "mobile-844-landscape", width: 844, height: 390 },
+  { name: "tablet-768-portrait", width: 768, height: 1024 },
+  { name: "tablet-1024-landscape", width: 1024, height: 768 },
+  { name: "desktop-1366", width: 1366, height: 768 },
+];
+
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ deviceScaleFactor: 1 });
+const failures = [];
+try {
+  const response = await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 60000 });
+  if (!response || response.status() >= 400) {
+    throw new Error(`Storefront returned HTTP ${response?.status() ?? "no response"}`);
+  }
+  await page.locator(".logo").first().waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForFunction(() => document.querySelectorAll(".products .product").length > 0, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+
+  const logoOk = await page.locator(".logo").first().evaluate(img => img.complete && img.naturalWidth > 0);
+  if (!logoOk) failures.push("Brand logo did not load.");
+
+  const kioskStyleLoaded = await page.evaluate(() =>
+    [...document.querySelectorAll("style")].some(style => style.textContent.includes("#vkt-kiosk-mode"))
+  );
+  if (!kioskStyleLoaded) failures.push("Virtual Try-On Kiosk responsive styles were not initialized.");
+
+  for (const viewport of viewports) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.waitForTimeout(350);
+    const layout = await page.evaluate(() => {
+      const grid = document.querySelector(".products");
+      const columns = grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length : 0;
+      const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      const hero = document.querySelector(".hero");
+      const heroRect = hero?.getBoundingClientRect();
+      return {
+        width: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        overflow,
+        columns,
+        heroVisible: !!heroRect && heroRect.width > 0 && heroRect.right <= window.innerWidth + 2,
+      };
+    });
+    if (layout.overflow > 2) failures.push(`${viewport.name}: horizontal overflow of ${layout.overflow}px.`);
+    if (!layout.heroVisible) failures.push(`${viewport.name}: hero extends beyond the viewport.`);
+    if (viewport.width <= 600 && layout.columns !== 2) {
+      failures.push(`${viewport.name}: expected a two-column product grid, found ${layout.columns} columns.`);
+    }
+    await page.screenshot({ path: `artifacts/${viewport.name}.png`, fullPage: false });
+    console.log(`${viewport.name}: ${JSON.stringify(layout)}`);
+  }
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.locator(".signin-tool").click();
+  await page.locator("#account").waitFor({ state: "visible", timeout: 10000 });
+  const accountLayout = await page.locator("#account .modal").evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return {
+      left: rect.left,
+      right: rect.right,
+      width: rect.width,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    };
+  });
+  if (accountLayout.left < -1 || accountLayout.right > 361 || accountLayout.scrollWidth > accountLayout.clientWidth + 2) {
+    failures.push(`mobile-360 account modal overflow: ${JSON.stringify(accountLayout)}`);
+  }
+  await page.screenshot({ path: "artifacts/mobile-360-account-modal.png", fullPage: false });
+
+  if (failures.length) {
+    console.error("Responsive acceptance failures:");
+    failures.forEach(item => console.error(" - " + item));
+    process.exitCode = 1;
+  } else {
+    console.log("Responsive browser acceptance passed for all tested viewports.");
+  }
+} finally {
+  await browser.close();
+}
