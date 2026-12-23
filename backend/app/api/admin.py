@@ -23,6 +23,214 @@ from ..services.ai_credits import provider_credits_low, credits_message
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
+def _project_daily_values(values: list[float], horizon: int) -> list[float]:
+    """Project daily totals using a 7-day baseline and a damped 14-day linear trend."""
+    clean = [max(0.0, float(value or 0)) for value in values]
+    if not clean:
+        return [0.0] * horizon
+    recent = clean[-14:]
+    count = len(recent)
+    mean_x = (count - 1) / 2
+    mean_y = sum(recent) / count
+    denominator = sum((index - mean_x) ** 2 for index in range(count))
+    slope = (
+        sum((index - mean_x) * (value - mean_y) for index, value in enumerate(recent)) / denominator
+        if denominator else 0.0
+    )
+    baseline_values = clean[-7:]
+    baseline = sum(baseline_values) / len(baseline_values)
+    return [round(max(0.0, baseline + slope * 0.35 * step), 2) for step in range(1, horizon + 1)]
+
+
+@router.get("/reports/sales-forecast")
+def sales_forecast_report(
+    days: int = 7,
+    history_days: int = 30,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if not 1 <= days <= 30:
+        raise HTTPException(status_code=422, detail="Forecast horizon must be between 1 and 30 days.")
+    if not 7 <= history_days <= 90:
+        raise HTTPException(status_code=422, detail="Forecast history must be between 7 and 90 days.")
+
+    # Use completed online payments and COD order intake; exclude cancelled, expired and refunded orders.
+    end_date = datetime.utcnow().date() - timedelta(days=1)
+    start_date = end_date - timedelta(days=history_days - 1)
+    start_at = datetime.combine(start_date, datetime.min.time())
+    end_at = datetime.combine(end_date + timedelta(days=1), datetime.min.time())
+    eligible = [
+        Order.created_at >= start_at,
+        Order.created_at < end_at,
+        Order.status.notin_(["cancelled", "payment_expired", "payment_review"]),
+        or_(
+            Order.payment_status == "paid",
+            Order.payment_method == "cod",
+        ),
+        Order.payment_status.notin_([
+            "expired", "refund_required", "refund_pending", "partially_refunded", "refunded",
+        ]),
+    ]
+    rows = db.execute(
+        select(
+            func.date(Order.created_at),
+            func.count(Order.id),
+            func.coalesce(func.sum(Order.grand_total), 0),
+        ).where(*eligible).group_by(func.date(Order.created_at))
+    ).all()
+    daily = {
+        (row[0].isoformat() if hasattr(row[0], "isoformat") else str(row[0])):
+        {"orders": int(row[1] or 0), "revenue": float(row[2] or 0)}
+        for row in rows
+    }
+    history = []
+    cursor = start_date
+    while cursor <= end_date:
+        point = daily.get(cursor.isoformat(), {"orders": 0, "revenue": 0.0})
+        history.append({"date": cursor.isoformat(), **point})
+        cursor += timedelta(days=1)
+
+    revenue_values = [point["revenue"] for point in history]
+    order_values = [point["orders"] for point in history]
+    revenue_projection = _project_daily_values(revenue_values, days)
+    order_projection = _project_daily_values(order_values, days)
+    forecast = []
+    for offset, (revenue_value, order_value) in enumerate(zip(revenue_projection, order_projection), start=1):
+        forecast_date = end_date + timedelta(days=offset)
+        forecast.append({
+            "date": forecast_date.isoformat(),
+            "revenue": Decimal(str(revenue_value)).quantize(Decimal("0.01")),
+            "orders": max(0, int(round(order_value))),
+        })
+
+    active_days = sum(1 for point in history if point["orders"] > 0)
+    if active_days >= 14 and history_days >= 28:
+        confidence = "moderate"
+    elif active_days >= 5:
+        confidence = "low"
+    else:
+        confidence = "very_low"
+    historical_revenue = sum((Decimal(str(point["revenue"])) for point in history), Decimal("0.00"))
+    historical_orders = sum(point["orders"] for point in history)
+    return {
+        "period": {"start_date": start_date, "end_date": end_date, "history_days": history_days},
+        "horizon_days": days,
+        "method": "7-day moving baseline with a damped 14-day linear trend",
+        "confidence": confidence,
+        "historical": {
+            "orders": historical_orders,
+            "revenue": historical_revenue,
+            "active_days": active_days,
+            "average_daily_revenue": (historical_revenue / history_days).quantize(Decimal("0.01")),
+        },
+        "forecast": {
+            "orders": sum(point["orders"] for point in forecast),
+            "revenue": sum((point["revenue"] for point in forecast), Decimal("0.00")),
+            "daily": forecast,
+        },
+        "note": "Indicative order-value projection based on recent paid online orders and COD bookings. It is not a guarantee; sparse history lowers confidence.",
+    }
+
+
+@router.get("/reports/customer-engagement")
+def customer_engagement_report(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    period_end = end_date or datetime.utcnow().date()
+    period_start = start_date or (period_end - timedelta(days=29))
+    if period_end < period_start:
+        raise HTTPException(status_code=422, detail="End date must be on or after start date.")
+    start_at = datetime.combine(period_start, datetime.min.time())
+    end_at = datetime.combine(period_end + timedelta(days=1), datetime.min.time())
+    conditions = [CustomerActivity.occurred_at >= start_at, CustomerActivity.occurred_at < end_at]
+
+    grouped = db.execute(
+        select(
+            CustomerActivity.activity_type,
+            func.count(CustomerActivity.id),
+            func.count(func.distinct(CustomerActivity.session_hash)),
+            func.count(func.distinct(CustomerActivity.customer_id)),
+        ).where(*conditions).group_by(CustomerActivity.activity_type)
+    ).all()
+    event_counts = {
+        str(kind): {"events": int(events), "sessions": int(sessions), "customers": int(customers)}
+        for kind, events, sessions, customers in grouped
+    }
+    unique_sessions = db.scalar(
+        select(func.count(func.distinct(CustomerActivity.session_hash))).where(
+            *conditions, CustomerActivity.session_hash.is_not(None)
+        )
+    ) or 0
+    engaged_customers = db.scalar(
+        select(func.count(func.distinct(CustomerActivity.customer_id))).where(
+            *conditions, CustomerActivity.customer_id.is_not(None)
+        )
+    ) or 0
+    total_events = sum(item["events"] for item in event_counts.values())
+
+    product_rows = db.execute(
+        select(CustomerActivity.reference_id, func.count(CustomerActivity.id))
+        .where(
+            *conditions,
+            CustomerActivity.activity_type == "product_view",
+            CustomerActivity.reference_type == "product",
+            CustomerActivity.reference_id.is_not(None),
+        )
+        .group_by(CustomerActivity.reference_id)
+        .order_by(func.count(CustomerActivity.id).desc())
+        .limit(10)
+    ).all()
+    top_products = []
+    for product_id, views in product_rows:
+        product = db.get(Product, product_id)
+        if product is not None:
+            top_products.append({"product_id": product.id, "product": product.name, "views": int(views)})
+
+    search_rows = db.scalars(
+        select(CustomerActivity).where(*conditions, CustomerActivity.activity_type == "search")
+        .order_by(CustomerActivity.occurred_at.desc()).limit(5000)
+    ).all()
+    search_count = len(search_rows)
+    zero_result_searches = sum(1 for item in search_rows if int((item.details or {}).get("result_count", 0) or 0) == 0)
+    query_lengths = [
+        int((item.details or {}).get("query_length", 0) or 0)
+        for item in search_rows if (item.details or {}).get("query_length") is not None
+    ]
+
+    funnel_types = ["page_view", "product_view", "search", "cart_added", "order_placed", "try_on_started"]
+    funnel = [{
+        "stage": kind,
+        "events": event_counts.get(kind, {}).get("events", 0),
+        "sessions": event_counts.get(kind, {}).get("sessions", 0),
+        "customers": event_counts.get(kind, {}).get("customers", 0),
+    } for kind in funnel_types]
+    return {
+        "period": {"start_date": period_start, "end_date": period_end},
+        "summary": {
+            "total_events": total_events,
+            "unique_sessions": int(unique_sessions),
+            "engaged_customers": int(engaged_customers),
+            "product_views": event_counts.get("product_view", {}).get("events", 0),
+            "cart_additions": event_counts.get("cart_added", {}).get("events", 0),
+            "orders_placed": event_counts.get("order_placed", {}).get("events", 0),
+            "try_on_started": event_counts.get("try_on_started", {}).get("events", 0),
+        },
+        "event_counts": event_counts,
+        "funnel": funnel,
+        "top_products": top_products,
+        "search_insights": {
+            "searches": search_count,
+            "zero_result_searches": zero_result_searches,
+            "average_query_length": round(sum(query_lengths) / len(query_lengths), 1) if query_lengths else 0,
+            "privacy_note": "Raw search phrases are not stored or returned; only query length and result count are analysed.",
+        },
+    }
+
+
+
 
 class CampaignCreate(BaseModel):
     name: str = Field(min_length=2, max_length=180)

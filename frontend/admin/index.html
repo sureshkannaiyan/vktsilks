@@ -965,6 +965,72 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     const hole=document.createElement("div");hole.style.cssText="width:105px;height:105px;border-radius:50%;background:white;display:grid;place-items:center;font-weight:700;color:#5d1537";hole.textContent=String(Number(stock.in_stock||0)+Number(stock.limited||0)+Number(stock.out_of_stock||0));donut.append(hole);addPanel("Stock mix",donut);
     const best=t.top_products||[],bestList=document.createElement("div");bestList.className="list";best.forEach(x=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=x.product;v.textContent=x.units+" sold · "+money(x.revenue);row.append(l,v);bestList.append(row);});if(!best.length)bestList.textContent="No product sales in this period.";addPanel("Top products · selected period",bestList);
     const categories=t.category_inventory||[],cat=document.createElement("div");cat.className="list";categories.forEach(x=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=x.category;v.textContent=x.products+" products · "+x.units_available+" units";row.append(l,v);cat.append(row);});if(!categories.length)cat.textContent="No product inventory yet.";addPanel("Category inventory",cat);
+    try{
+      const forecast=await request("/admin/reports/sales-forecast?days=7&history_days=30");
+      const forecastWrap=document.createElement("div");
+      const forecastSummary=document.createElement("div");forecastSummary.className="list";
+      [[ "Projected 7-day order value",money(forecast.forecast?.revenue) ],
+       [ "Projected orders",Number(forecast.forecast?.orders||0).toLocaleString("en-IN") ],
+       [ "Historical active days",String(forecast.historical?.active_days||0)+"/"+String(forecast.period?.history_days||30) ],
+       [ "Confidence",String(forecast.confidence||"low").replaceAll("_"," ") ]].forEach(([label,value])=>{
+        const row=document.createElement("div");row.className="item";
+        const name=document.createElement("strong"),amount=document.createElement("span");
+        name.textContent=label;amount.textContent=value;row.append(name,amount);forecastSummary.append(row);
+      });
+      forecastWrap.append(forecastSummary);
+      const forecastChart=document.createElement("div");forecastChart.className="dashboard-chart";
+      const forecastRows=forecast.forecast?.daily||[];
+      const forecastMax=Math.max(1,...forecastRows.map(x=>Number(x.revenue||0)));
+      forecastRows.forEach(point=>{
+        const bar=document.createElement("div");bar.className="dashboard-bar";
+        bar.style.height=Math.max(3,Number(point.revenue||0)/forecastMax*120)+"px";
+        bar.title=point.date+" · "+money(point.revenue)+" · "+point.orders+" projected orders";
+        const label=document.createElement("span");label.textContent=point.date.slice(5);bar.append(label);forecastChart.append(bar);
+      });
+      forecastWrap.append(forecastChart);
+      const forecastNote=document.createElement("p");forecastNote.className="muted";
+      forecastNote.textContent=forecast.note||"Indicative estimate based on recent order history.";
+      forecastWrap.append(forecastNote);
+      addPanel("7-day sales outlook · indicative estimate",forecastWrap);
+    }catch(e){const messageBox=document.createElement("p");messageBox.className="muted";messageBox.textContent="Sales forecast unavailable: "+e.message;addPanel("7-day sales outlook",messageBox);}
+
+    try{
+      const engagement=await request("/admin/reports/customer-engagement"+query);
+      const engagementWrap=document.createElement("div");
+      const engagementSummary=document.createElement("div");engagementSummary.className="list";
+      [[ "Tracked events",engagement.summary?.total_events ],
+       [ "Unique storefront sessions",engagement.summary?.unique_sessions ],
+       [ "Engaged customer accounts",engagement.summary?.engaged_customers ],
+       [ "Searches with no results",engagement.search_insights?.zero_result_searches ]].forEach(([label,value])=>{
+        const row=document.createElement("div");row.className="item";
+        const name=document.createElement("strong"),amount=document.createElement("span");
+        name.textContent=label;amount.textContent=Number(value||0).toLocaleString("en-IN");row.append(name,amount);engagementSummary.append(row);
+      });
+      engagementWrap.append(engagementSummary);
+      const funnel=document.createElement("div");funnel.className="list";
+      (engagement.funnel||[]).forEach(stage=>{
+        const row=document.createElement("div");row.className="item";
+        const name=document.createElement("strong"),amount=document.createElement("span");
+        name.textContent=String(stage.stage||"").replaceAll("_"," ");
+        amount.textContent=Number(stage.events||0).toLocaleString("en-IN")+" events";
+        row.append(name,amount);funnel.append(row);
+      });
+      engagementWrap.append(funnel);
+      const popular=document.createElement("div");popular.className="list";
+      (engagement.top_products||[]).forEach(product=>{
+        const row=document.createElement("div");row.className="item";
+        const name=document.createElement("strong"),amount=document.createElement("span");
+        name.textContent=product.product;amount.textContent=Number(product.views||0).toLocaleString("en-IN")+" views";
+        row.append(name,amount);popular.append(row);
+      });
+      if(!(engagement.top_products||[]).length)popular.textContent="No product views recorded in this period.";
+      engagementWrap.append(popular);
+      const privacyNote=document.createElement("p");privacyNote.className="muted";
+      privacyNote.textContent=engagement.search_insights?.privacy_note||"Search insights use aggregate metrics only.";
+      engagementWrap.append(privacyNote);
+      addPanel("Customer engagement & shopping funnel",engagementWrap);
+    }catch(e){const messageBox=document.createElement("p");messageBox.className="muted";messageBox.textContent="Customer engagement report unavailable: "+e.message;addPanel("Customer engagement",messageBox);}
+
     try{const p=await request("/admin/reports/profitability"+query);const rows=[["Gross profit",p.gross_profit===null?"Incomplete cost data":money(p.gross_profit)],["Operating expenses",money(p.operating_expenses)],["Net operating profit",p.net_operating_profit===null?"Incomplete cost data":money(p.net_operating_profit)]];stats.innerHTML="";rows.forEach(([a,b])=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=a;v.textContent=b;row.append(l,v);stats.append(row);});}catch(e){console.warn("Profitability unavailable",e.message);}
   }
   $("refreshDashboard").onclick=()=>loadDashboard().catch(e=>alert(e.message));
