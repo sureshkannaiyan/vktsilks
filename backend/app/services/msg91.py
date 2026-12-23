@@ -20,6 +20,13 @@ STATUS_LABELS = {
     "payment_failed": "Payment failed",
     "payment_review": "Payment under review",
     "paid": "Payment received",
+    "shipment_packed": "Shipment packed",
+    "shipment_dispatched": "Shipment dispatched",
+    "shipment_in_transit": "Shipment in transit",
+    "shipment_out_for_delivery": "Out for delivery",
+    "shipment_delivered": "Shipment delivered",
+    "shipment_failed_delivery": "Delivery attempt unsuccessful",
+    "shipment_returned": "Shipment returned",
 }
 
 
