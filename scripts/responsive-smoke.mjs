@@ -33,17 +33,24 @@ try {
     logos: document.querySelectorAll(".logo").length,
   }));
   console.log("INITIAL_PAGE_DIAGNOSTICS:", JSON.stringify(initial));
+  let catalogueCount = null;
   try {
     const apiURL = new URL("/api/v1/products?limit=24&skip=0&sort=newest", baseURL).toString();
     const apiResponse = await page.request.get(apiURL, { timeout: 20000 });
     const apiText = await apiResponse.text();
-    let apiSummary = apiText.slice(0, 1200);
-    try { const parsed = JSON.parse(apiText); apiSummary = Array.isArray(parsed) ? { count: parsed.length, sample: parsed.slice(0, 2) } : parsed; } catch {}
-    console.log("CATALOGUE_API_DIAGNOSTICS:", JSON.stringify({ status: apiResponse.status(), body: apiSummary }));
+    let parsed;
+    try { parsed = JSON.parse(apiText); } catch { throw new Error("Catalogue API returned invalid JSON (HTTP " + apiResponse.status() + ")."); }
+    const validArray = Array.isArray(parsed);
+    const validEnvelope = parsed && typeof parsed === "object" && Number.isInteger(parsed.count) && parsed.count >= 0 && Array.isArray(parsed.sample);
+    if (!apiResponse.ok() || (!validArray && !validEnvelope)) throw new Error("Catalogue API response is invalid (HTTP " + apiResponse.status() + "): " + apiText.slice(0, 500));
+    catalogueCount = validArray ? parsed.length : parsed.count;
+    console.log("CATALOGUE_API_DIAGNOSTICS:", JSON.stringify({ status: apiResponse.status(), count: catalogueCount, sample: validArray ? parsed.slice(0, 2) : parsed.sample.slice(0, 2) }));
   } catch (error) {
     console.log("CATALOGUE_API_DIAGNOSTICS_ERROR:", error.message);
+    failures.push("Catalogue API validation failed: " + error.message);
   }
-  if (!initial.productCards) failures.push("No product cards rendered; inspect initial page diagnostics above.");
+  // Empty catalogue is valid until the retailer uploads products.
+  if (catalogueCount > 0 && !initial.productCards) failures.push("Catalogue API reports " + catalogueCount + " products, but no product cards rendered.");
 
   const logoOk = await page.locator(".logo").first().evaluate(img => img.complete && img.naturalWidth > 0);
   if (!logoOk) failures.push("Brand logo did not load.");
