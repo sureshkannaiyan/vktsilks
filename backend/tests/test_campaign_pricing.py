@@ -184,3 +184,52 @@ def test_hourly_campaign_respects_selected_weekdays():
         assert quote.campaign_id is None
         assert quote.final_price == Decimal("1500.00")
     engine.dispose()
+
+
+def test_retail_and_wholesale_prices_and_minimum_quantities_are_selected():
+    engine = make_db()
+    now = datetime.now(timezone.utc)
+    with Session(engine) as db:
+        product = Product(
+            sku="VKT-RW-001", slug="retail-wholesale-001", name="Silk Saree",
+            category="Silk Sarees", description="", price=Decimal("1200.00"),
+            retail_price=Decimal("1100.00"), wholesale_price=Decimal("850.00"),
+            retail_min_order_qty=2, wholesale_min_order_qty=10,
+            stock_quantity=100, is_active=True,
+        )
+        db.add(product)
+        db.commit()
+        retail = quote_product_prices(db, [product], now, quantities={product.id: 2}, pricing_modes={product.id: "retail"})[product.id]
+        wholesale = quote_product_prices(db, [product], now, quantities={product.id: 10}, pricing_modes={product.id: "wholesale"})[product.id]
+        assert retail.base_price == Decimal("1100.00")
+        assert retail.minimum_order_quantity == 2
+        assert wholesale.base_price == Decimal("850.00")
+        assert wholesale.minimum_order_quantity == 10
+    engine.dispose()
+
+
+def test_bulk_percentage_and_flat_discount_apply_only_at_quantity_threshold():
+    engine = make_db()
+    now = datetime.now(timezone.utc)
+    with Session(engine) as db:
+        product = Product(
+            sku="VKT-BULK-001", slug="bulk-pricing-001", name="Cotton Saree",
+            category="Cotton Sarees", description="", price=Decimal("1000.00"),
+            retail_price=Decimal("1000.00"), bulk_min_quantity=5,
+            bulk_discount_type="percentage", bulk_discount_value=Decimal("10"),
+            stock_quantity=50, is_active=True,
+        )
+        db.add(product)
+        db.commit()
+        below = quote_product_prices(db, [product], now, quantities={product.id: 4})[product.id]
+        at_threshold = quote_product_prices(db, [product], now, quantities={product.id: 5})[product.id]
+        assert below.final_price == Decimal("1000.00")
+        assert at_threshold.bulk_discount_amount == Decimal("100.00")
+        assert at_threshold.final_price == Decimal("900.00")
+        product.bulk_discount_type = "fixed"
+        product.bulk_discount_value = Decimal("75.00")
+        db.commit()
+        flat = quote_product_prices(db, [product], now, quantities={product.id: 5})[product.id]
+        assert flat.bulk_discount_amount == Decimal("75.00")
+        assert flat.final_price == Decimal("925.00")
+    engine.dispose()

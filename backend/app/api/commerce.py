@@ -2,6 +2,7 @@ from datetime import datetime
 from email import policy
 from email.parser import BytesParser
 from decimal import Decimal
+from typing import Literal
 import secrets
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
@@ -61,11 +62,12 @@ class AddressIn(BaseModel):
 class CartItemIn(BaseModel):
     product_id: int
     variant_id: int | None = None
-    quantity: int = Field(default=1, ge=1, le=50)
+    quantity: int = Field(default=1, ge=1, le=100000)
+    pricing_mode: Literal["retail", "wholesale"] = "retail"
 
 
 class QuantityIn(BaseModel):
-    quantity: int = Field(ge=1, le=50)
+    quantity: int = Field(ge=1, le=100000)
 
 
 class CheckoutIn(BaseModel):
@@ -211,7 +213,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
     products = [db.get(Product, row.product_id) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="Your cart contains a product that is no longer available.")
-    quotes = quote_product_prices(db, products)
+    quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     items = []
     subtotal = Decimal("0.00")
     discounts = Decimal("0.00")
@@ -225,18 +227,19 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
         base_unit = quote.base_price + extra
         final_unit = quote.final_price + extra
         line_base = base_unit * row.quantity
-        line_discount = quote.discount_amount * row.quantity
+        line_discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = final_unit * row.quantity
         subtotal += line_base
-        discounts += line_discount
+        discounts += (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         total += line_total
         items.append({
             "id": row.id, "product_id": product.id, "name": product.name,
             "sku": product.sku, "image": next((i.image_path for i in product.images if i.is_primary), None) if hasattr(product, "images") else None,
             "variant_id": variant.id if variant else None,
             "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
-            "quantity": row.quantity, "unit_price": base_unit,
-            "campaign_discount": quote.discount_amount, "final_unit_price": final_unit,
+            "quantity": row.quantity, "pricing_mode": row.pricing_mode, "unit_price": base_unit,
+            "campaign_discount": quote.discount_amount, "bulk_discount_amount": quote.bulk_discount_amount,
+            "final_unit_price": final_unit,
             "line_total": line_total, "campaign_name": quote.campaign_name,
         })
     return {"items": items, "subtotal": subtotal, "discount_total": discounts, "grand_total": total}
@@ -252,6 +255,9 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
     if payload.variant_id and (variant is None or variant.product_id != product.id):
         raise HTTPException(status_code=422, detail="Selected variant does not belong to this product.")
     available = variant.stock_quantity if variant else product.stock_quantity
+    minimum = product.wholesale_min_order_qty if payload.pricing_mode == "wholesale" else product.retail_min_order_qty
+    if payload.quantity < minimum:
+        raise HTTPException(status_code=422, detail=f"Minimum {payload.pricing_mode} order quantity for this product is {minimum}.")
     if available < payload.quantity:
         raise HTTPException(status_code=409, detail="Requested quantity is not available in stock.")
     cart = _cart(db, customer)
@@ -259,11 +265,13 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
     stmt = stmt.where(CartItem.variant_id == variant.id) if variant else stmt.where(CartItem.variant_id.is_(None))
     item = db.scalar(stmt)
     if item:
+        if item.pricing_mode != payload.pricing_mode:
+            raise HTTPException(status_code=409, detail="Remove this cart line and add it again to change between retail and wholesale pricing.")
         if available < item.quantity + payload.quantity:
             raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
         item.quantity += payload.quantity
     else:
-        item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, quantity=payload.quantity)
+        item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, quantity=payload.quantity, pricing_mode=payload.pricing_mode)
         db.add(item)
     db.add(CustomerActivity(customer_id=customer.id, activity_type="cart_added", reference_type="product", reference_id=product.id, details={"product_name": product.name, "quantity": payload.quantity}))
     db.commit()
@@ -282,6 +290,9 @@ def update_cart_item(item_id: int, payload: QuantityIn, db: Session = Depends(ge
     if product is None or (item.variant_id and variant is None):
         raise HTTPException(status_code=409, detail="This cart item is no longer available.")
     stock = variant.stock_quantity if variant else product.stock_quantity
+    minimum = product.wholesale_min_order_qty if item.pricing_mode == "wholesale" else product.retail_min_order_qty
+    if payload.quantity < minimum:
+        raise HTTPException(status_code=422, detail=f"Minimum {item.pricing_mode} order quantity for this product is {minimum}.")
     if payload.quantity > stock:
         raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
     item.quantity = payload.quantity
@@ -314,7 +325,7 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
     products = [db.get(Product, row.product_id) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="Your cart contains an unavailable product.")
-    quotes = quote_product_prices(db, products)
+    quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     subtotal = Decimal("0.00")
     eligible_total = Decimal("0.00")
     for row, product in zip(rows, products):
@@ -351,7 +362,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     products = [db.scalar(select(Product).where(Product.id == row.product_id).with_for_update()) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="One or more cart products are unavailable.")
-    quotes = quote_product_prices(db, products)
+    quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     order_items = []
     subtotal = Decimal("0.00")
     discount_total = Decimal("0.00")
@@ -361,20 +372,23 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         if row.variant_id and (variant is None or variant.product_id != product.id):
             raise HTTPException(status_code=409, detail="A selected variant is no longer available.")
         available = variant.stock_quantity if variant else product.stock_quantity
+        minimum = product.wholesale_min_order_qty if row.pricing_mode == "wholesale" else product.retail_min_order_qty
+        if row.quantity < minimum:
+            raise HTTPException(status_code=422, detail=f"Minimum {row.pricing_mode} order quantity for {product.name} is {minimum}.")
         if available < row.quantity:
             raise HTTPException(status_code=409, detail=f"Insufficient stock for {product.name}.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
         quote = quotes[product.id]
         unit_base = quote.base_price + extra
         unit_final = quote.final_price + extra
-        discount = quote.discount_amount * row.quantity
+        discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = unit_final * row.quantity
         subtotal += unit_base * row.quantity
         discount_total += discount
         grand_total += line_total
         order_items.append({
-            "row": row, "product": product, "variant": variant,
-            "unit_base": unit_base, "discount": quote.discount_amount,
+            "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
+            "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
             "line_total": line_total, "campaign_id": quote.campaign_id,
         })
 
@@ -405,7 +419,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             variant_id=variant.id if variant else None,
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
-            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"],
+            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
             discount_amount=data["discount"], line_total=data["line_total"],
         ))
         if variant:
@@ -455,7 +469,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
     products = [db.scalar(select(Product).where(Product.id == row.product_id).with_for_update()) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="One or more cart products are unavailable.")
-    quotes = quote_product_prices(db, products)
+    quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     order_items = []
     subtotal = Decimal("0.00")
     discount_total = Decimal("0.00")
@@ -465,20 +479,23 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         if row.variant_id and (variant is None or variant.product_id != product.id):
             raise HTTPException(status_code=409, detail="A selected variant is no longer available.")
         available = variant.stock_quantity if variant else product.stock_quantity
+        minimum = product.wholesale_min_order_qty if row.pricing_mode == "wholesale" else product.retail_min_order_qty
+        if row.quantity < minimum:
+            raise HTTPException(status_code=422, detail=f"Minimum {row.pricing_mode} order quantity for {product.name} is {minimum}.")
         if available < row.quantity:
             raise HTTPException(status_code=409, detail=f"Insufficient stock for {product.name}.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
         quote = quotes[product.id]
         unit_base = quote.base_price + extra
         unit_final = quote.final_price + extra
-        discount = quote.discount_amount * row.quantity
+        discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = unit_final * row.quantity
         subtotal += unit_base * row.quantity
         discount_total += discount
         grand_total += line_total
         order_items.append({
-            "row": row, "product": product, "variant": variant,
-            "unit_base": unit_base, "discount": quote.discount_amount,
+            "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
+            "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
             "line_total": line_total, "campaign_id": quote.campaign_id,
         })
 
@@ -509,7 +526,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             variant_id=variant.id if variant else None,
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
-            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"],
+            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
             discount_amount=data["discount"], line_total=data["line_total"],
         ))
         if variant:

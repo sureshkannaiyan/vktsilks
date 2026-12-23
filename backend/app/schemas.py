@@ -27,6 +27,13 @@ class ProductOut(BaseModel):
     description: str
     price: Decimal
     sale_price: Decimal | None
+    retail_price: Decimal | None = None
+    wholesale_price: Decimal | None = None
+    retail_min_order_qty: int = 1
+    wholesale_min_order_qty: int = 1
+    bulk_min_quantity: int = 0
+    bulk_discount_type: str | None = None
+    bulk_discount_value: Decimal | None = None
     stock_quantity: int
     is_new_arrival: bool = False
     stock_status: str = "out_of_stock"
