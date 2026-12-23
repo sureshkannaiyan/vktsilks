@@ -96,7 +96,7 @@ def quote_product_prices(db: Session, products: list[Product], now: datetime | N
         )), None)
         if chosen is None or base <= 0:
             final = max(Decimal("0.00"), base - bulk_discount).quantize(CENT, rounding=ROUND_HALF_UP)
-            quotes[product.id] = PriceQuote(product.id, base, final, bulk_discount, None, None, bulk_discount, mode, minimum)
+            quotes[product.id] = PriceQuote(product.id, base, final, Decimal("0.00"), None, None, bulk_discount, mode, minimum)
             continue
 
         value = Decimal(str(chosen.discount_value))
