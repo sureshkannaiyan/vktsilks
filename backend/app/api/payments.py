@@ -241,6 +241,9 @@ def convert_unpaid_order_to_cod(
     ).order_by(Payment.id.desc()).with_for_update())
     if payment is None or payment.gateway != "razorpay" or payment.status in {"captured", "refunded", "expired"}:
         raise HTTPException(status_code=409, detail="No active unpaid online payment exists for this order.")
+    failure_data = (payment.gateway_response or {}).get("last_failed_attempt")
+    if not failure_data:
+        raise HTTPException(status_code=409, detail="Razorpay has not confirmed a failed payment attempt yet. Please retry online payment or wait a moment and try COD again.")
     reservations = db.scalars(select(InventoryReservation).where(
         InventoryReservation.order_id == order.id
     ).with_for_update()).all()
