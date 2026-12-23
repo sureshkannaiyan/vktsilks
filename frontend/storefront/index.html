@@ -980,6 +980,14 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
  #shop .product .vkt-product-actions .vkt-wish{min-height:35px}
  #vkt-product-viewer .vkt-detail-actions{grid-template-columns:1fr 1fr}
 }
+</style><style id="vkt-single-catalogue-search">
+/* One clean search control: icon is decorative within the input, not a second field. */
+#shop .vkt-catalog-search{display:flex!important;align-items:center!important;gap:0!important;min-width:0!important;overflow:hidden!important;border:1px solid #d9c7aa!important;border-radius:13px!important;background:#fff!important}
+#shop .vkt-catalog-search .search-icon{display:none!important}
+#shop .vkt-catalog-search input#q{display:block!important;flex:1 1 auto!important;width:1%!important;min-width:0!important;height:46px!important;padding:0 14px!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:#fff!important;font-size:14px!important}
+#shop .vkt-catalog-search button{flex:0 0 auto!important;height:46px!important;margin:0!important;border:0!important;border-radius:0!important;padding:0 22px!important;white-space:nowrap!important}
+#shop .vkt-catalog-search:focus-within{border-color:#94134d!important;box-shadow:0 0 0 3px #94134d18!important}
+@media(max-width:600px){#shop .vkt-catalog-search input#q{height:42px!important;font-size:12px!important;padding:0 10px!important}#shop .vkt-catalog-search button{height:42px!important;padding:0 13px!important;font-size:12px!important}}
 </style></head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
@@ -1091,7 +1099,6 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 <section class="lower" id="shop"><h2>Shop by Category</h2><p>Explore traditional clothing and everyday textile essentials for the whole family.</p>
 <div class="vkt-catalog-toolbar" aria-label="Product catalogue filters">
  <form class="search vkt-catalog-search" onsubmit="event.preventDefault();searchSite()" role="search">
-  <span aria-hidden="true" class="search-icon">⌕</span>
   <input aria-label="Search products" id="q" placeholder="Search products, categories and brands…" type="search"/>
   <button type="submit">Search</button>
  </form>
