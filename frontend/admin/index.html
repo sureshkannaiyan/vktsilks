@@ -1924,7 +1924,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     const safeCss=css.split("<" + "/style").join("<" + "\\/style");
     const safeJs=js.split("<" + "/script").join("<" + "\\/script");
     const closeScript="<" + "/script>";
-    const doc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}'+safeCss+'</style></head><body>'+html+'<script>'+safeJs+closeScript+'</body></html>';
+    const doc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}'+safeCss+'\n\n/* Sidebar edge control: anchor the collapse affordance to the panel boundary,\n   not inside the navigation header. Keep it reachable in expanded/collapsed modes. */\n@media (min-width:761px){\n  .sidebar-head{padding-right:0}\n  .sidebar-toggle{\n    position:fixed;z-index:80;top:58px;left:232px;\n    width:34px;height:38px;min-width:34px;min-height:38px;\n    border:1px solid #e8c6a0;border-left:0;border-radius:0 12px 12px 0;\n    background:#fff8ed;color:#81113d;\n    box-shadow:3px 3px 10px rgba(54,7,26,.18);\n  }\n  .sidebar-toggle:hover{background:#fff;color:#a20d4d;transform:translateX(2px)}\n  body.sidebar-collapsed .sidebar-toggle{left:60px}\n  body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}\n  body.sidebar-collapsed .sidebar-toggle:hover{transform:translateX(2px)}\n}\n@media (max-width:760px){\n  .sidebar-head{position:relative;padding-right:0}\n  .sidebar-toggle{position:relative;flex:0 0 36px;width:36px;height:36px;\n    border:1px solid rgba(255,255,255,.35);border-radius:10px;\n    background:rgba(255,255,255,.16);color:#fff}\n  .sidebar-toggle svg{width:19px;height:19px}\n  body.mobile-nav-open .sidebar-toggle{transform:rotate(180deg)}\n}\n</style></head><body>'+html+'<script>'+safeJs+closeScript+'</body></html>';
     $("cmsPreviewFrame").srcdoc=doc;
   }
   function cmsLoadEditor(kind){
@@ -2029,29 +2029,3 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 </script>
 </body>
 </html>
-
-
-/* Sidebar edge control: anchor the collapse affordance to the panel boundary,
-   not inside the navigation header. Keep it reachable in expanded/collapsed modes. */
-@media (min-width:761px){
-  .sidebar-head{padding-right:0}
-  .sidebar-toggle{
-    position:fixed;z-index:80;top:58px;left:232px;
-    width:34px;height:38px;min-width:34px;min-height:38px;
-    border:1px solid #e8c6a0;border-left:0;border-radius:0 12px 12px 0;
-    background:#fff8ed;color:#81113d;
-    box-shadow:3px 3px 10px rgba(54,7,26,.18);
-  }
-  .sidebar-toggle:hover{background:#fff;color:#a20d4d;transform:translateX(2px)}
-  body.sidebar-collapsed .sidebar-toggle{left:60px}
-  body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
-  body.sidebar-collapsed .sidebar-toggle:hover{transform:translateX(2px)}
-}
-@media (max-width:760px){
-  .sidebar-head{position:relative;padding-right:0}
-  .sidebar-toggle{position:relative;flex:0 0 36px;width:36px;height:36px;
-    border:1px solid rgba(255,255,255,.35);border-radius:10px;
-    background:rgba(255,255,255,.16);color:#fff}
-  .sidebar-toggle svg{width:19px;height:19px}
-  body.mobile-nav-open .sidebar-toggle{transform:rotate(180deg)}
-}
