@@ -524,7 +524,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           </div>
         </div>
         <div class="panel" style="margin-top:14px">
-          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>Delivery performance report</h2><p class="muted">Shipment status, courier workload and average dispatch-to-delivery time.</p></div><div class="row"><button id="refreshDeliveryReport" class="secondary" type="button">Refresh report</button><button id="exportDeliveryReport" class="secondary" type="button">Export CSV</button></div></div>
+          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>Delivery performance report</h2><p class="muted">Shipment status, courier workload and average dispatch-to-delivery time.</p></div><div class="row"><label>From <input id="deliveryReportStart" type="date"></label><label>To <input id="deliveryReportEnd" type="date"></label><button id="refreshDeliveryReport" class="secondary" type="button">Refresh report</button><button id="exportDeliveryReport" class="secondary" type="button">Export CSV</button></div></div>
           <div id="deliveryReportSummary" class="grid"></div>
           <div class="grid" style="margin-top:12px"><div><h3>By shipment status</h3><div id="deliveryStatusReport" class="list"></div></div><div><h3>By courier</h3><div id="deliveryCourierReport" class="list"></div></div></div>
           <div><h3>Recent shipments</h3><div id="deliveryRecentReport" class="list"></div></div>
@@ -1432,7 +1432,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     if(!(shipment.events||[]).length)timeline.textContent="No tracking events yet.";
   }
   async function loadDeliveryReport(){
-    const data=await request("/admin/shipping/reports");
+    const params=new URLSearchParams();if($("deliveryReportStart").value)params.set("start_date",$("deliveryReportStart").value);if($("deliveryReportEnd").value)params.set("end_date",$("deliveryReportEnd").value);
+    const data=await request("/admin/shipping/reports"+(params.size?"?"+params.toString():""));
     window.currentDeliveryReport=data;
     const summary=data.summary||{},root=$("deliveryReportSummary");root.innerHTML="";
     [["Shipments",summary.total_shipments||0],["Delivered",summary.delivered||0],["In progress",summary.pending||0],["Exceptions",summary.delivery_exceptions||0],["Delivery rate",Number(summary.delivery_rate_pct||0).toFixed(1)+"%"],["Avg. delivery time",summary.average_delivery_hours==null?"—":Number(summary.average_delivery_hours).toFixed(1)+" hrs"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const title=document.createElement("strong"),metric=document.createElement("div");title.textContent=label;metric.style.fontSize="22px";metric.style.fontWeight="800";metric.textContent=value;card.append(title,metric);root.append(card);});
