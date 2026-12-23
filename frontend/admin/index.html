@@ -446,7 +446,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
               <select id="productBulkAction"><option value="">Bulk action</option><option value="publish">Publish selected</option><option value="unpublish">Move selected to drafts</option></select>
               <button id="applyProductBulk" class="secondary" type="button">Apply</button>
             </div>
-            <p id="productCatalogueMessage" class="muted" aria-live="polite"></p>
+            <p id="productCatalogueStatus" class="muted" role="status" aria-live="polite"></p><p id="productCatalogueMessage" class="muted" aria-live="polite"></p>
             <div id="productList" class="list"></div>
             <div class="row" style="align-items:center;margin-top:14px">
               <button id="productPrevPage" class="secondary" type="button">Previous</button><span id="productPageInfo" class="muted" style="text-align:center">Page 1</span><button id="productNextPage" class="secondary" type="button">Next</button>
@@ -1270,6 +1270,20 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     (result.categories||[]).forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;categorySelect.append(option);});
     categorySelect.value=selectedCategory;
     productTotal=result.total||0;
+    const catalogueStatus=$("productCatalogueStatus");
+    if(catalogueStatus){
+      const published=Number(result.published_total||0),drafts=Number(result.draft_total||0);
+      if(published===0&&drafts>0){
+        catalogueStatus.textContent="Your catalogue has "+drafts+" draft product(s), but none are published. Review product details, images, stock and prices, then use the Drafts filter and Publish selected. Nothing has been published automatically.";
+        catalogueStatus.style.cssText="padding:12px;border:1px solid #d69e36;border-radius:10px;background:#fff8e7;color:#754c08";
+      }else if(published===0){
+        catalogueStatus.textContent="No products are published yet. Add products with images, prices and stock, then select Publish. The public storefront will remain empty until products are published.";
+        catalogueStatus.style.cssText="padding:12px;border:1px solid #d69e36;border-radius:10px;background:#fff8e7;color:#754c08";
+      }else{
+        catalogueStatus.textContent=published+" published · "+drafts+" draft product(s).";
+        catalogueStatus.style.cssText="padding:8px 0;color:var(--muted)";
+      }
+    }
     const root=$("productList");root.innerHTML="";
     result.items.forEach(p=>{
       const el=document.createElement("div");el.className="item";
