@@ -432,7 +432,7 @@ function tryOn(product, preferredVariantId=null){
   if(!video.videoWidth||!video.videoHeight){setStatus('Camera is not ready yet.',true);return;}
   const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
   const context=canvas.getContext('2d');context.drawImage(video,0,0,canvas.width,canvas.height);
-  canvas.toBlob(blob=>{if(blob)setPhoto(new File([blob],'vkt-customer-photo.jpg',{type:'image/jpeg'}));else setStatus('Unable to capture the photograph. Please try again.',true);},'image/jpeg',0.92);
+  canvas.toBlob(blob=>{if(blob){stopCamera();setPhoto(new File([blob],'vkt-customer-photo.jpg',{type:'image/jpeg'}));}else setStatus('Unable to capture the photograph. Please try again.',true);},'image/jpeg',0.92);
  };
  overlay.querySelector('#vkt-kiosk-file').onchange=event=>{const file=event.target.files?.[0];if(file){stopCamera();setPhoto(file);}};
  consent.onchange=()=>{submit.disabled=!selectedFile||!consent.checked||busy;};
@@ -471,7 +471,7 @@ function tryOn(product, preferredVariantId=null){
    submit.textContent='Try-On Completed';
    overlay.querySelector('#vkt-kiosk-history').textContent='View Try-On History';
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);submit.disabled=false;submit.textContent='Retry Try-On';}
-  finally{busy=false;if(selectedFile&&consent.checked&&submit.textContent!=='Try-On Completed')submit.disabled=false;}
+  finally{busy=false;if(submit.textContent==='Processing in background'||submit.textContent==='Try-On Completed')submit.disabled=true;else if(selectedFile&&consent.checked)submit.disabled=false;}
  };
  startCamera();
 }
