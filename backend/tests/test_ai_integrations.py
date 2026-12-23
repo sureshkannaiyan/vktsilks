@@ -21,7 +21,7 @@ def test_chatbot_enforces_fifteen_word_message_limit():
     from pydantic import ValidationError
     from app.api.chatbot import ChatRequest
 
-    assert len(ChatRequest(message="Show me red silk sarees under five thousand rupees please").message.split()) == 11
+    assert len(ChatRequest(message="Show me red silk sarees under five thousand rupees please").message.split()) == 10
     with pytest.raises(ValidationError):
         ChatRequest(message="one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen")
 
