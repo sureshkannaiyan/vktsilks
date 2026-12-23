@@ -285,6 +285,8 @@ def get_tryon_input(job_id: int, db: Session = Depends(get_db), user: User = Dep
     if job is None:
         raise HTTPException(status_code=404, detail="Try-On job not found.")
     _authorise_tryon_job(db, job, user)
+    if job.status == "deleted" or not job.input_image_path:
+        raise HTTPException(status_code=404, detail="Uploaded customer photograph is no longer available.")
     path = _private_path(job.input_image_path)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Uploaded customer photograph is no longer available.")
