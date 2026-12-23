@@ -14,14 +14,26 @@ const viewports = [
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ deviceScaleFactor: 1 });
 const failures = [];
+page.on("console", message => { if (message.type() === "error") console.log("BROWSER_CONSOLE_ERROR:", message.text()); });
+page.on("pageerror", error => console.log("BROWSER_PAGE_ERROR:", error.message));
+page.on("requestfailed", request => console.log("BROWSER_REQUEST_FAILED:", request.url(), request.failure()?.errorText));
 try {
   const response = await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 60000 });
   if (!response || response.status() >= 400) {
     throw new Error(`Storefront returned HTTP ${response?.status() ?? "no response"}`);
   }
   await page.locator(".logo").first().waitFor({ state: "visible", timeout: 20000 });
-  await page.waitForFunction(() => document.querySelectorAll(".products .product").length > 0, null, { timeout: 30000 });
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(4000);
+  const initial = await page.evaluate(() => ({
+    title: document.title,
+    url: location.href,
+    body: (document.body?.innerText || "").slice(0, 1200),
+    productCards: document.querySelectorAll(".products .product").length,
+    productGrids: document.querySelectorAll(".products").length,
+    logos: document.querySelectorAll(".logo").length,
+  }));
+  console.log("INITIAL_PAGE_DIAGNOSTICS:", JSON.stringify(initial));
+  if (!initial.productCards) failures.push("No product cards rendered; inspect initial page diagnostics above.");
 
   const logoOk = await page.locator(".logo").first().evaluate(img => img.complete && img.naturalWidth > 0);
   if (!logoOk) failures.push("Brand logo did not load.");
@@ -58,22 +70,27 @@ try {
   }
 
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.locator(".signin-tool").click();
-  await page.locator("#account").waitFor({ state: "visible", timeout: 10000 });
-  const accountLayout = await page.locator("#account .modal").evaluate(el => {
-    const rect = el.getBoundingClientRect();
-    return {
-      left: rect.left,
-      right: rect.right,
-      width: rect.width,
-      scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
-    };
-  });
-  if (accountLayout.left < -1 || accountLayout.right > 361 || accountLayout.scrollWidth > accountLayout.clientWidth + 2) {
-    failures.push(`mobile-360 account modal overflow: ${JSON.stringify(accountLayout)}`);
+  const signInButton = page.locator(".signin-tool").first();
+  if (await signInButton.count()) {
+    await signInButton.click();
+    await page.locator("#account").waitFor({ state: "visible", timeout: 10000 });
+    const accountLayout = await page.locator("#account .modal").evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        width: rect.width,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      };
+    });
+    if (accountLayout.left < -1 || accountLayout.right > 361 || accountLayout.scrollWidth > accountLayout.clientWidth + 2) {
+      failures.push(`mobile-360 account modal overflow: ${JSON.stringify(accountLayout)}`);
+    }
+    await page.screenshot({ path: "artifacts/mobile-360-account-modal.png", fullPage: false });
+  } else {
+    failures.push("Customer sign-in control is missing from the storefront.");
   }
-  await page.screenshot({ path: "artifacts/mobile-360-account-modal.png", fullPage: false });
 
   if (failures.length) {
     console.error("Responsive acceptance failures:");
