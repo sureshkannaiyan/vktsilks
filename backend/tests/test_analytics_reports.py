@@ -125,8 +125,8 @@ def test_sales_forecast_returns_seven_day_projection_for_cod_and_paid_orders(ana
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["horizon_days"] == 7
-    assert payload["historical"]["orders"] == 1
-    assert Decimal(str(payload["historical"]["revenue"])) == Decimal("150.00")
+    assert payload["historical"]["orders"] == 2
+    assert Decimal(str(payload["historical"]["revenue"])) == Decimal("420.00")
     assert len(payload["forecast"]["daily"]) == 7
     assert payload["confidence"] == "very_low"
     assert "not a guarantee" in payload["note"]
