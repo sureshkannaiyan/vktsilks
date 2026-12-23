@@ -152,6 +152,8 @@ def _recommend_products(db: Session, args: dict) -> dict:
     stmt = select(Product).options(selectinload(Product.variants)).where(
         Product.is_active.is_(True), Product.stock_quantity > 0
     )
+    if mode == "wholesale":
+        stmt = stmt.where(Product.wholesale_price.is_not(None))
     terms = [value for value in (query, occasion, colour) if value]
     if terms:
         text_filters = []
