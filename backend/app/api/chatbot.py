@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..config import settings
 from ..db import get_db
 from ..models import Product
-from ..models_platform import AuditEvent, Campaign
+from ..models_platform import Campaign
 from ..services.pricing import quote_product_prices
 from ..services.ai_credits import provider_credits_low, credits_message
 
@@ -209,6 +209,9 @@ def _active_offers(db: Session) -> dict:
 
 
 def _execute_tool(name: str, args: dict, db: Session) -> dict:
+    # Enforce a database-level read-only transaction for all GPT catalogue reads.
+    if db.get_bind().dialect.name == "postgresql":
+        db.connection().exec_driver_sql("SET TRANSACTION READ ONLY")
     if name == "search_products": return _search_products(db, args)
     if name == "get_product_details": return _product_details(db, args)
     if name == "recommend_products": return _recommend_products(db, args)
@@ -221,9 +224,6 @@ def _extract_text(payload: dict) -> str:
         for part in item.get("content", []) if part.get("type") == "output_text").strip()
 
 
-def _persist_audit_event(db: Session, event: AuditEvent) -> None:
-    db.add(event)
-    db.commit()
 
 
 @router.get("/status")
@@ -316,18 +316,6 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
             output_check.raise_for_status()
             if output_check.json().get("results", [{}])[0].get("flagged"):
                 answer = "I can help with VKT Silks & Sarees products, offers and order enquiries. Please rephrase your question."
-        await run_in_threadpool(_persist_audit_event, db, AuditEvent(
-            actor_user_id=None,
-            action="chatbot.message",
-            entity_type="chatbot",
-            details={
-                "model": settings.chatbot_model,
-                "user_role": "public_catalogue_assistant",
-                "tools_called": tool_names,
-                "duration_ms": int((time.monotonic() - started_at) * 1000),
-                "success": True,
-            },
-        ))
         return {"answer": answer}
     except HTTPException:
         raise
