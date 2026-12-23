@@ -961,6 +961,16 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       const summary=data.summary;const cards=[["Orders",summary.orders],["Revenue","₹"+Number(summary.revenue).toLocaleString("en-IN",{minimumFractionDigits:2})],["Paid revenue","₹"+Number(summary.paid_revenue).toLocaleString("en-IN",{minimumFractionDigits:2})],["Average order value","₹"+Number(summary.average_order_value).toLocaleString("en-IN",{minimumFractionDigits:2})],["Payment pending",summary.pending_payment_orders]];
       $("reportSummary").innerHTML="";cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const l=document.createElement("div"),v=document.createElement("h2");l.className="muted";l.textContent=label;v.textContent=value;card.append(l,v);$("reportSummary").append(card);});
       reportRows("dailySales",data.daily_sales,x=>x.date);reportRows("topProducts",data.top_products,x=>x.product);reportRows("categorySales",data.category_sales,x=>x.category);reportRows("paymentMethods",data.payment_methods,x=>x.method.toUpperCase());
+      const mix=$("pricingMixReport");mix.innerHTML="";
+      (data.sales_by_pricing_mode||[]).forEach(x=>{const row=document.createElement("div");row.className="item";const title=document.createElement("strong"),meta=document.createElement("span");title.textContent=x.pricing_mode.toUpperCase();meta.textContent=Number(x.orders||0)+" orders · "+Number(x.units||0)+" units · "+money(x.revenue);row.append(title,meta);mix.append(row);});
+      if(!mix.children.length)mix.textContent="No retail or wholesale orders in this period.";
+      const bulk=$("bulkOfferReport");bulk.innerHTML="";const saved=document.createElement("div");saved.className="item";saved.innerHTML="<strong>Total bulk savings</strong><span>"+money(data.bulk_offers?.discount_saved||0)+"</span>";bulk.append(saved);
+      (data.bulk_offers?.products||[]).forEach(x=>{const row=document.createElement("div");row.className="item";const name=document.createElement("strong"),meta=document.createElement("span");name.textContent=x.product;meta.textContent=x.units+" units · "+x.orders+" orders · saved "+money(x.discount_saved);row.append(name,meta);bulk.append(row);});
+      if(!(data.bulk_offers?.products||[]).length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No bulk-discounted orders in this period. Historical orders before bulk discount snapshots were introduced are not included.";bulk.append(empty);}
+      const retention=data.customer_retention||{};$("repeatCustomerReport").innerHTML="";
+      [["Repeat customers",retention.repeat_customers||0],["Orders from repeat customers",retention.orders_from_repeat_customers||0],["Repeat customer rate",Number(retention.repeat_customer_rate_pct||0).toFixed(1)+"%"]].forEach(([label,value])=>{const row=document.createElement("div");row.className="item";const a=document.createElement("strong"),b=document.createElement("span");a.textContent=label;b.textContent=value;row.append(a,b);$("repeatCustomerReport").append(row);});
+      const periods=data.period_comparison||{},periodRoot=$("periodComparisonReport");periodRoot.innerHTML="";
+      [["Weekly",periods.weekly||[]],["Monthly",periods.monthly||[]],["Yearly",periods.yearly||[]]].forEach(([label,items])=>{const heading=document.createElement("strong");heading.textContent=label;periodRoot.append(heading);if(!items.length){const p=document.createElement("p");p.className="muted";p.textContent="No data";periodRoot.append(p);}items.slice(-8).forEach(x=>{const row=document.createElement("div");row.className="item";const a=document.createElement("span"),b=document.createElement("strong");a.textContent=x.period+" · "+x.orders+" orders";b.textContent=money(x.revenue);row.append(a,b);periodRoot.append(row);});});
       $("reportMessage").textContent="Report generated for "+(data.period.start_date||"all available dates")+" to "+(data.period.end_date||"today")+".";
       await loadProfitFinance();
       await loadCampaignPerformance();
@@ -994,6 +1004,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     currentSalesReport.top_products.forEach(x=>rows.push(["Product",x.product,"",x.units,x.revenue]));
     currentSalesReport.category_sales.forEach(x=>rows.push(["Category",x.category,"",x.units,x.revenue]));
     currentSalesReport.payment_methods.forEach(x=>rows.push(["Payment",x.method,x.orders,"",x.revenue]));
+    (currentSalesReport.sales_by_pricing_mode||[]).forEach(x=>rows.push(["Pricing mode",x.pricing_mode,x.orders,x.units,x.revenue]));
+    (currentSalesReport.bulk_offers?.products||[]).forEach(x=>rows.push(["Bulk offer",x.product,x.orders,x.units,x.discount_saved]));
+    const retention=currentSalesReport.customer_retention||{};rows.push(["Repeat customers","Repeat customers",retention.repeat_customers||0,"",""]);rows.push(["Repeat customers","Repeat customer rate",retention.repeat_customer_rate_pct||0,"%",""]);
+    ["weekly","monthly","yearly"].forEach(period=>(currentSalesReport.period_comparison?.[period]||[]).forEach(x=>rows.push([period,x.period,x.orders,"",x.revenue])));
     const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="vkt-sales-report.csv";link.click();URL.revokeObjectURL(url);
   };
