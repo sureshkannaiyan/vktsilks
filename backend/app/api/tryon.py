@@ -18,7 +18,7 @@ from rq import Queue, Retry
 
 from ..config import settings
 from ..db import get_db
-from ..models import Product, TryOnJob
+from ..models import Product, ProductVariant, TryOnJob
 from ..models_platform import Customer, CustomerActivity, User
 from ..security import get_current_user
 from ..services.ai_credits import AICreditsLow
@@ -142,7 +142,7 @@ def provider_status():
 
 
 @router.post("/jobs", status_code=202)
-def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
+def create_tryon_job(product_id: int = Form(...), variant_id: int | None = Form(None), consent: bool = Form(False),
     person_image: UploadFile = File(...), db: Session = Depends(get_db),
     user: User = Depends(get_current_user)):
     if not consent:
@@ -154,6 +154,15 @@ def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
         Product.id == product_id, Product.is_active.is_(True)))
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found.")
+    selected_variant = None
+    if variant_id is not None:
+        selected_variant = db.scalar(select(ProductVariant).where(
+            ProductVariant.id == variant_id,
+            ProductVariant.product_id == product.id,
+            ProductVariant.stock_quantity > 0,
+        ))
+        if selected_variant is None:
+            raise HTTPException(status_code=422, detail="Select an available size or colour for this product.")
     garment, _ = _product_image(product)
     raw = person_image.file.read(settings.max_upload_mb * 1024 * 1024 + 1)
     person_image.file.close()
@@ -169,7 +178,13 @@ def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
         input_image_path=relative_input, consent_recorded_at=datetime.utcnow())
     db.add(job)
     db.flush()
-    db.add(CustomerActivity(customer_id=customer.id, activity_type="try_on_started", reference_type="tryon_job", reference_id=job.id, details={"product_id": product.id, "product_name": product.name}))
+    activity_details = {"product_id": product.id, "product_name": product.name}
+    if selected_variant is not None:
+        activity_details.update({
+            "variant_id": selected_variant.id,
+            "variant": f"{selected_variant.variant_type}: {selected_variant.variant_value}",
+        })
+    db.add(CustomerActivity(customer_id=customer.id, activity_type="try_on_started", reference_type="tryon_job", reference_id=job.id, details=activity_details))
     db.commit()
     db.refresh(job)
 
