@@ -72,7 +72,8 @@
       const response = await fetch(API + "/chatbot/chat", {method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({message,history:history.slice(-8),conversation_id:conversationId})});
       const data = await response.json().catch(()=>({}));
       if (!response.ok) throw new Error(data.detail || "Chat is temporarily unavailable.");
-      const answer = String(data.answer || "I could not find an answer. Please try again.");\n      if (data.conversation_id) conversationId = data.conversation_id;
+      const answer = String(data.answer || "I could not find an answer. Please try again.");
+      if (data.conversation_id) conversationId = data.conversation_id;
       add("assistant", answer); history.push({role:"user",content:message},{role:"assistant",content:answer});
       if (history.length > 8) history.splice(0, history.length - 8);
     } catch (error) { add("assistant", error.message || "Please try again in a moment."); }
