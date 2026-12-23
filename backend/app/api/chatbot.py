@@ -233,8 +233,7 @@ def chatbot_status():
 
 
 @router.post("/chat")
-async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db),
-               token: str | None = Depends(oauth2_scheme)):
+async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db)):
     if not settings.chatbot_enabled:
         raise HTTPException(status_code=503, detail="The VKT chat assistant is currently unavailable.")
     if not settings.openai_api_key:
