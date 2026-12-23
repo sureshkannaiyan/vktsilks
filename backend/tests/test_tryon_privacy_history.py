@@ -1,0 +1,260 @@
+from datetime import datetime
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.config import settings
+from app.db import Base, get_db
+from app.main import app
+from app.models import Product, ProductImage, TryOnJob
+from app.models_platform import Customer, User
+from app.security import create_access_token
+
+
+def _jpeg_bytes():
+    output = BytesIO()
+    Image.new("RGB", (24, 24), (180, 40, 90)).save(output, format="JPEG")
+    return output.getvalue()
+
+
+@pytest.fixture
+def tryon_context(tmp_path, monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+    media_root = tmp_path / "private"
+    public_root = tmp_path / "public"
+    monkeypatch.setattr(settings, "media_root", str(media_root))
+    monkeypatch.setattr(settings, "public_media_root", str(public_root))
+
+    with TestingSession() as db:
+        users = {}
+        for role, email in [
+            ("super_admin", "super@example.test"),
+            ("admin", "admin@example.test"),
+            ("staff", "staff@example.test"),
+            ("customer", "customer-one@example.test"),
+            ("customer", "customer-two@example.test"),
+        ]:
+            user = User(
+                full_name=role.replace("_", " ").title(),
+                email=email,
+                password_hash="not-used",
+                role=role,
+                is_active=True,
+            )
+            db.add(user)
+            db.flush()
+            users[email] = user.id
+
+        customers = []
+        for index, email in enumerate(["customer-one@example.test", "customer-two@example.test"], start=1):
+            customer = Customer(
+                user_id=users[email],
+                full_name=f"Customer {index}",
+                email=email,
+                source="website",
+            )
+            db.add(customer)
+            db.flush()
+            customers.append(customer)
+
+        product = Product(
+            sku="TRYON-PRIVACY-001",
+            slug="tryon-privacy-test",
+            name="Privacy Test Saree",
+            category="Silk Sarees",
+            description="Test garment",
+            price=100,
+            stock_quantity=10,
+            is_active=True,
+        )
+        db.add(product)
+        db.flush()
+
+        jobs = []
+        for index, customer in enumerate(customers, start=1):
+            input_relative = f"tryon/{index}/person.jpg"
+            result_relative = f"tryon/{index}/result.jpg" if index == 1 else None
+            input_path = media_root / input_relative
+            input_path.parent.mkdir(parents=True, exist_ok=True)
+            input_path.write_bytes(_jpeg_bytes())
+            if result_relative:
+                result_path = media_root / result_relative
+                result_path.parent.mkdir(parents=True, exist_ok=True)
+                result_path.write_bytes(_jpeg_bytes())
+            job = TryOnJob(
+                customer_id=customer.id,
+                product_id=product.id,
+                status="completed" if index == 1 else "queued",
+                input_image_path=input_relative,
+                result_image_path=result_relative,
+                consent_recorded_at=datetime.utcnow(),
+            )
+            db.add(job)
+            db.flush()
+            jobs.append(job.id)
+        db.commit()
+        user_ids = dict(users)
+        customer_ids = [customer.id for customer in customers]
+        product_id = product.id
+
+    def override_get_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(app)
+
+    def headers(email):
+        with TestingSession() as db:
+            user_id = user_ids[email]
+            user = db.get(User, user_id)
+            token = create_access_token(user)
+        return {"Authorization": f"Bearer {token}"}
+
+    yield {
+        "client": client,
+        "headers": headers,
+        "Session": TestingSession,
+        "jobs": jobs,
+        "customers": customer_ids,
+        "product_id": product_id,
+        "media_root": media_root,
+        "public_root": public_root,
+    }
+
+    app.dependency_overrides.clear()
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+def test_customer_history_is_scoped_to_own_jobs_and_contains_private_image_urls(tryon_context):
+    ctx = tryon_context
+    response = ctx["client"].get(
+        "/api/v1/virtual-tryon/history",
+        headers=ctx["headers"]("customer-one@example.test"),
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["job_id"] == ctx["jobs"][0]
+    assert payload["items"][0]["input_available"] is True
+    assert payload["items"][0]["result_available"] is True
+    assert "customer_email" not in payload["items"][0]
+
+    other = ctx["client"].get(
+        f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][0]}/input",
+        headers=ctx["headers"]("customer-two@example.test"),
+    )
+    assert other.status_code == 404
+
+
+def test_super_admin_can_view_all_history_and_both_private_images(tryon_context):
+    ctx = tryon_context
+    headers = ctx["headers"]("super@example.test")
+    history = ctx["client"].get("/api/v1/virtual-tryon/history?limit=50", headers=headers)
+    assert history.status_code == 200
+    assert history.json()["total"] == 2
+    assert history.json()["items"][0]["customer_email"]
+
+    job_id = ctx["jobs"][0]
+    uploaded = ctx["client"].get(f"/api/v1/virtual-tryon/jobs/{job_id}/input", headers=headers)
+    generated = ctx["client"].get(f"/api/v1/virtual-tryon/jobs/{job_id}/result", headers=headers)
+    assert uploaded.status_code == 200
+    assert generated.status_code == 200
+    assert uploaded.headers["cache-control"].startswith("private, no-store")
+    assert generated.headers["cache-control"].startswith("private, no-store")
+
+
+@pytest.mark.parametrize("email", ["admin@example.test", "staff@example.test"])
+def test_admin_and_staff_cannot_view_customer_tryon_history_or_images(tryon_context, email):
+    ctx = tryon_context
+    headers = ctx["headers"](email)
+    history = ctx["client"].get("/api/v1/virtual-tryon/history", headers=headers)
+    uploaded = ctx["client"].get(
+        f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][0]}/input", headers=headers
+    )
+    generated = ctx["client"].get(
+        f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][0]}/result", headers=headers
+    )
+    assert history.status_code == 403
+    assert uploaded.status_code == 403
+    assert generated.status_code == 403
+
+
+def test_worker_keeps_customer_photo_for_history_until_retention_cleanup(tryon_context, monkeypatch):
+    from app import jobs
+
+    ctx = tryon_context
+    public_image = ctx["public_root"] / "garment.jpg"
+    public_image.parent.mkdir(parents=True, exist_ok=True)
+    public_image.write_bytes(_jpeg_bytes())
+    with ctx["Session"]() as db:
+        product = db.get(Product, ctx["product_id"])
+        db.add(ProductImage(
+            product_id=product.id,
+            image_path="/media/garment.jpg",
+            alt_text="Garment",
+            is_primary=True,
+        ))
+        job = db.get(TryOnJob, ctx["jobs"][0])
+        job.status = "queued"
+        db.commit()
+        job_id = job.id
+        input_path = ctx["media_root"] / job.input_image_path
+
+    monkeypatch.setattr(jobs, "SessionLocal", ctx["Session"])
+    monkeypatch.setattr(jobs, "_run_tryon_with_fallback", lambda *args: (_jpeg_bytes(), "primary"))
+    result = jobs.process_tryon_job(job_id)
+    assert result["status"] == "completed"
+    assert input_path.is_file()
+    with ctx["Session"]() as db:
+        completed = db.get(TryOnJob, job_id)
+        assert completed.status == "completed"
+        assert completed.result_image_path
+        assert (ctx["media_root"] / completed.result_image_path).is_file()
+
+
+def test_worker_marks_transient_provider_failure_as_retrying(tryon_context, monkeypatch):
+    from app import jobs
+
+    ctx = tryon_context
+    public_image = ctx["public_root"] / "garment.jpg"
+    public_image.parent.mkdir(parents=True, exist_ok=True)
+    public_image.write_bytes(_jpeg_bytes())
+    with ctx["Session"]() as db:
+        product = db.get(Product, ctx["product_id"])
+        db.add(ProductImage(
+            product_id=product.id,
+            image_path="/media/garment.jpg",
+            alt_text="Garment",
+            is_primary=True,
+        ))
+        job = db.get(TryOnJob, ctx["jobs"][1])
+        job.status = "queued"
+        db.commit()
+        job_id = job.id
+
+    monkeypatch.setattr(jobs, "SessionLocal", ctx["Session"])
+    def fail_provider(*args):
+        raise RuntimeError("temporary provider timeout")
+    monkeypatch.setattr(jobs, "_run_tryon_with_fallback", fail_provider)
+
+    with pytest.raises(RuntimeError):
+        jobs.process_tryon_job(job_id)
+    with ctx["Session"]() as db:
+        assert db.get(TryOnJob, job_id).status == "retrying"
