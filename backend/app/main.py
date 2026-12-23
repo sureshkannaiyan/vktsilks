@@ -15,8 +15,6 @@ if settings.app_env == "production":
         raise RuntimeError("Set a strong, non-placeholder JWT_SECRET before starting in production.")
     if not settings.cors_origins.strip():
         raise RuntimeError("Set exact CORS_ORIGINS before starting in production.")
-    if not settings.chatbot_database_url.startswith("postgresql"):
-        raise RuntimeError("Set CHATBOT_DATABASE_URL to the dedicated PostgreSQL read-only chatbot role before starting in production.")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
