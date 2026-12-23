@@ -483,7 +483,32 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       .dashboard-panel-heading{align-items:flex-start}
     }
   </style>
-</head>
+<style id="vkt-dashboard-chart-containment">
+/* Keep analytics cards and visualisations inside their own grid cells. */
+.shell,.section,.section[data-tab="dashboard"],#dashboardSummary,#dashboardAnalytics,
+#dashboardAnalytics>.panel,.dashboard-analytics,.dashboard-analytics>.panel{min-width:0;max-width:100%;box-sizing:border-box}
+.section[data-tab="dashboard"]{width:100%;overflow-x:hidden}
+#dashboardAnalytics{width:100%;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch}
+#dashboardAnalytics>.panel{width:100%;min-width:0;max-width:100%;overflow:hidden;box-sizing:border-box}
+#dashboardAnalytics .dashboard-chart{display:flex;align-items:flex-end;justify-content:space-around;gap:clamp(2px,.6vw,8px);width:100%;max-width:100%;min-width:0;height:156px!important;min-height:156px;padding:10px 8px 28px!important;box-sizing:border-box;overflow:hidden}
+#dashboardAnalytics .dashboard-bar{flex:1 1 0;min-width:0;max-width:32px;min-height:3px;position:relative;border-radius:5px 5px 0 0}
+#dashboardAnalytics .dashboard-bar span{font-size:9px;white-space:nowrap;max-width:44px;overflow:hidden;text-overflow:ellipsis}
+#dashboardAnalytics svg{display:block;width:100%!important;max-width:100%;height:auto!important;max-height:none!important;overflow:visible}
+#dashboardAnalytics [style*="width:170px"],#dashboardAnalytics [style*="height:170px"]{width:min(100%,150px)!important;height:auto!important;aspect-ratio:1/1;margin:8px auto!important}
+#dashboardAnalytics .panel>div{min-width:0;max-width:100%;box-sizing:border-box}
+#dashboardAnalytics .list{width:100%;min-width:0;overflow-wrap:anywhere}
+.dashboard-period-controls{display:flex;align-items:flex-end;justify-content:flex-end;flex-wrap:wrap;gap:9px;max-width:100%;min-width:0}
+.dashboard-period-controls>*{min-width:0;max-width:100%}
+@media(max-width:1250px){#dashboardAnalytics{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:680px){
+ #dashboardAnalytics{grid-template-columns:minmax(0,1fr)!important}
+ #dashboardAnalytics>.panel{width:100%;padding:12px!important}
+ #dashboardAnalytics .dashboard-chart{height:140px!important;min-height:140px!important}
+ .dashboard-period-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .dashboard-period-controls label,.dashboard-period-controls input,.dashboard-period-controls button{width:100%;min-width:0}
+ .dashboard-period-controls select{grid-column:1/-1;width:100%}
+}
+</style></head>
 <body>
   <main class="shell">
     <section id="loginPanel" class="panel login">
