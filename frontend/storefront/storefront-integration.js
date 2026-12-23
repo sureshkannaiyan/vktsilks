@@ -671,8 +671,9 @@ async function showCheckout(){
    try{
     const order=await api(method==='cod'?'/checkout/cod':'/checkout/razorpay',{method:'POST',body:JSON.stringify(payload)});
     if(method==='cod'){
-     box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Cash on Delivery · '+money(order.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
-     // Keep cart badge until payment capture is confirmed by the webhook.return;
+     box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Cash on Delivery · '+money(order.grand_total)+'</p><p>Your order is confirmed. You can track it from My Account → My Orders.</p><button class="btn" id="vkt-cod-done">Continue shopping</button>';
+     $('#vkt-cod-done')?.addEventListener('click',()=>hideModal('cart'));
+     await refreshCartBadge();note('Your Cash on Delivery order has been placed.');return;
     }
     box.innerHTML='<h2>Order created</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Total: '+money(order.grand_total)+'</p><p id="vkt-payment-help" role="status">Preparing secure payment…</p><button class="btn" id="vkt-pay-now">Pay Securely with Razorpay</button><button class="btn" id="vkt-cancel-pay" type="button">Close</button>';
     const pay=$('#vkt-pay-now');pay.onclick=()=>launchRazorpay({...order,shipping_address:deliveryAddress},box,pay);
