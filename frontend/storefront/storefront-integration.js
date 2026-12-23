@@ -569,7 +569,7 @@ function showCart(){
   box.innerHTML='<button class="x" data-cart-close="true">×</button><h2>Your Cart</h2>'+(rows.length?'<div class="vkt-cart-list">'+rows.map(i=>'<article class="vkt-cart-item">'+(i.image?'<img class="vkt-cart-image" src="'+esc(cartImageUrl(i.image))+'" alt="'+esc(i.name)+'" loading="lazy">':'<div class="vkt-cart-image vkt-cart-no-image">VKT</div>')+'<div class="vkt-cart-info"><strong>'+esc(i.name)+'</strong>'+(i.variant?'<small>'+esc(i.variant)+'</small>':'')+'<small>'+esc(i.pricing_mode||'retail').toUpperCase()+' · Qty '+Number(i.quantity)+'</small><b>'+money(i.line_total)+'</b></div><button class="vkt-remove" data-id="'+i.id+'">Remove</button></article>').join('')+'</div>':'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to Checkout</button>':'')+'<button class="btn" data-cart-close="true">Continue shopping</button>';
 
    $$('[data-cart-close]',box).forEach(b=>b.addEventListener('click',()=>hideModal('cart')));
-  $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
+  $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{if(!confirmStoreAction('Remove this product from your cart?'))return;try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
   $('#vkt-checkout')?.addEventListener('click',()=>{if(confirmStoreAction('Continue to checkout with the items in your cart?'))showCheckout();});showModal('cart');
  }).catch(e=>note(e.message)).finally(()=>setBusy(cartButton,false));
 }
@@ -589,8 +589,9 @@ async function launchRazorpay(order,box,button){
  const showPaymentRecovery=(reason)=>{
   box.innerHTML='<h2>Payment was not completed</h2><p>'+esc(reason||'Your payment could not be completed.')+'</p><p>Your products are still saved in your cart. You can retry online payment or switch this order to Cash on Delivery.</p><button class="btn" id="vkt-retry-online">Retry Online Payment</button><button class="btn" id="vkt-switch-cod" type="button">Continue with Cash on Delivery</button><button class="btn" id="vkt-return-cart" type="button">Return to Cart</button>';
   const retry=$('#vkt-retry-online'),cod=$('#vkt-switch-cod');
-  retry?.addEventListener('click',()=>launchRazorpay(order,box,retry));
+  retry?.addEventListener('click',()=>{if(confirmStoreAction('Retry the online payment for this order?'))launchRazorpay(order,box,retry);});
   cod?.addEventListener('click',async()=>{
+   if(!confirmStoreAction('Switch this order to Cash on Delivery?'))return;
    cod.disabled=true;cod.textContent='Updating order…';
    try{
     const result=await api('/payments/orders/'+order.order_id+'/cod',{method:'POST'});
@@ -736,7 +737,7 @@ function bind(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sendVktActivity('heartbeat');});
  let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load(true);});
  $('#vkt-apply-filters')?.addEventListener('click',()=>{if(!confirmStoreAction('Apply the selected product filters?'))return;window.vktCategory='';load(true);note('Product filters applied.');});
- $('#vkt-clear-filters')?.addEventListener('click',()=>{if(!confirmStoreAction('Clear all product filters and show the full catalogue?'))return;['#vkt-filter-category,'#vkt-min-price','#vkt-max-price'].forEach(s=>{const x=$(s);if(x)x.value='';});$('#vkt-sort').value='newest';window.vktCategory='';if($('#q'))$('#q').value='';load(true);});
+ $('#vkt-clear-filters')?.addEventListener('click',()=>{if(!confirmStoreAction('Clear all product filters and show the full catalogue?'))return;['#vkt-filter-category','#vkt-min-price','#vkt-max-price'].forEach(s=>{const x=$(s);if(x)x.value='';});$('#vkt-sort').value='newest';window.vktCategory='';if($('#q'))$('#q').value='';load(true);});
  ['#vkt-filter-category','#vkt-sort'].forEach(s=>$(s)?.addEventListener('change',()=>{window.vktCategory='';load(true);}));
  ['#vkt-min-price','#vkt-max-price'].forEach(s=>$(s)?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();load(true);}}));
  // Capture account/cart actions before legacy inline handlers so all entry points
