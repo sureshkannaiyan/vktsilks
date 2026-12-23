@@ -317,7 +317,8 @@ async function showCustomerOrder(orderId,box){
 }
 function userFromAccountBox(box){return {full_name:box.querySelector('.vkt-account-head h2')?.textContent||'VKT Customer',email:box.querySelector('.vkt-account-head p')?.textContent||''};}
 async function showCustomerDashboard(user){
- const box=$('#account .modal');if(!box)return;
+ const overlay=$('#account'),box=$('#account .modal');if(!box)return;
+ overlay?.classList.add('vkt-page-overlay');
  showModal('account');box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>My VKT Account</h2><p>Loading your account…</p>';
  try{
   const [profile,orders,addresses,wishlist,payments,accountActivity,tryonHistory]=await Promise.all([api('/account/profile'),api('/orders'),api('/account/addresses'),api('/wishlist'),api('/account/payments'),api('/account/notifications'),api('/virtual-tryon/history?limit=20')]);
@@ -382,10 +383,31 @@ async function openWishlist(){
  try{
   const user=await api('/auth/me');
   if(user.role!=='customer'){await openAccount();return;}
-  await showCustomerDashboard(user);
-  $('#account [data-tab="wishlist"]')?.click();
- }catch(_){
-  token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();
+  const overlay=$('#account'),box=$('#account .modal');
+  if(!box)throw new Error('Wishlist is unavailable.');
+  overlay?.classList.add('vkt-page-overlay');
+  showModal('account');
+  box.innerHTML='<button type="button" class="x" id="vkt-wishlist-close" aria-label="Close wishlist">×</button><div class="vkt-modal-brand"><img src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><strong>VKT Silks &amp; Sarees</strong></div><header class="vkt-fullpage-heading"><span>YOUR PERSONAL COLLECTION</span><h1>My Wishlist</h1><p>Products you have saved for later.</p></header><div id="vkt-wishlist-content" class="vkt-wishlist-grid"><p class="vkt-account-empty">Loading your wishlist…</p></div><footer class="vkt-fullpage-footer"><button type="button" class="btn" id="vkt-wishlist-profile">My Profile</button><button type="button" class="btn" id="vkt-wishlist-shop">Continue Shopping</button></footer>';
+  $('#vkt-wishlist-close')?.addEventListener('click',()=>hideModal('account'));
+  $('#vkt-wishlist-profile')?.addEventListener('click',()=>showCustomerDashboard(user));
+  $('#vkt-wishlist-shop')?.addEventListener('click',()=>hideModal('account'));
+  const items=await api('/wishlist'),rows=Array.isArray(items)?items:[];
+  const content=$('#vkt-wishlist-content');
+  const renderWishlist=()=>{
+   content.innerHTML=rows.length?rows.map(item=>{
+    const image=item.image_url||item.image_path||item.image||item.primary_image||'';
+    return '<article class="vkt-wishlist-product">'+(image?'<img src="'+esc(image)+'" alt="'+esc(item.name||'Saved product')+'" loading="lazy">':'<div class="vkt-wishlist-placeholder">VKT Collection</div>')+'<div class="vkt-wishlist-product-copy"><span>VKT COLLECTION</span><h3>'+esc(item.name||'Saved product')+'</h3><strong>'+money(item.price||0)+'</strong><button type="button" class="vkt-wishlist-remove" data-product-id="'+Number(item.product_id||0)+'">Remove from wishlist</button></div></article>';
+   }).join(''):'<div class="vkt-wishlist-empty"><span>♡</span><h2>Your wishlist is waiting</h2><p>Save products you love and they will appear here.</p><button type="button" class="btn" id="vkt-wishlist-empty-shop">Explore Collection</button></div>';
+   content.querySelectorAll('.vkt-wishlist-remove').forEach(button=>button.addEventListener('click',async()=>{
+    const id=Number(button.dataset.productId);button.disabled=true;
+    try{await api('/wishlist/'+id,{method:'DELETE'});const index=rows.findIndex(item=>Number(item.product_id)===id);if(index>=0)rows.splice(index,1);renderWishlist();}
+    catch(error){note(error.message||'Unable to remove this product.');button.disabled=false;}
+   }));
+   $('#vkt-wishlist-empty-shop')?.addEventListener('click',()=>hideModal('account'));
+  };
+  renderWishlist();
+ }catch(error){
+  const content=$('#vkt-wishlist-content');if(content)content.innerHTML='<p class="vkt-account-empty">'+esc(error.message||'Unable to load your wishlist.')+'</p>';
  }
 }
 function ensureLogin(){if(token)return true;login();return false;}

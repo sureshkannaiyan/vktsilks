@@ -623,6 +623,7 @@ def get_wishlist(db: Session = Depends(get_db), user: User = Depends(get_current
         result.append({
             "product_id": product.id, "name": product.name, "slug": product.slug,
             "price": product.sale_price if product.sale_price is not None else product.price,
+            "image_path": next((image.image_path for image in sorted(product.images, key=lambda image: (not image.is_primary, image.sort_order, image.id))), None),
             "created_at": row.created_at,
         })
     return result
