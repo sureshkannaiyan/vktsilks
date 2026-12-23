@@ -15,11 +15,11 @@ from pydantic import BaseModel, Field
 from redis import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, selectinload, load_only
 
 from ..config import settings
-from ..db import get_db
-from ..models import Product
+from ..db import get_db, get_chatbot_db
+from ..models import Product, ProductVariant
 from ..models_platform import Campaign
 from ..services.pricing import quote_product_prices
 from ..services.ai_credits import provider_credits_low, credits_message
@@ -123,11 +123,19 @@ def _tool_definitions() -> list[dict[str, Any]]:
 def _search_products(db: Session, args: dict) -> dict:
     query, category = str(args.get("query", "")).strip()[:100], str(args.get("category", "")).strip()[:100]
     limit = max(1, min(int(args.get("limit", 5)), 8))
-    stmt = select(Product).options(selectinload(Product.variants)).where(Product.is_active.is_(True))
+    stmt = select(Product).options(
+        load_only(Product.id, Product.slug, Product.name, Product.category, Product.description,
+                  Product.price, Product.sale_price, Product.retail_price, Product.wholesale_price,
+                  Product.retail_min_order_qty, Product.wholesale_min_order_qty, Product.bulk_min_quantity,
+                  Product.bulk_discount_type, Product.bulk_discount_value, Product.stock_quantity,
+                  Product.is_active, Product.is_new_arrival, Product.created_at),
+        selectinload(Product.variants).load_only(ProductVariant.id, ProductVariant.product_id,
+            ProductVariant.variant_type, ProductVariant.variant_value, ProductVariant.stock_quantity,
+            ProductVariant.additional_price)
+    ).where(Product.is_active.is_(True))
     if query:
         pattern = f"%{query}%"
-        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.sku.ilike(pattern),
-                              Product.description.ilike(pattern), Product.category.ilike(pattern)))
+        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.description.ilike(pattern), Product.category.ilike(pattern)))
     if category:
         stmt = stmt.where(Product.category.ilike(category))
     rows = db.scalars(stmt.order_by(Product.created_at.desc()).limit(limit)).all()
@@ -151,9 +159,16 @@ def _recommend_products(db: Session, args: dict) -> dict:
     mode = args.get("pricing_mode") if args.get("pricing_mode") in {"retail", "wholesale"} else "retail"
     max_price = Decimal(str(args["max_price_inr"])) if args.get("max_price_inr") is not None else None
     price_column = Product.wholesale_price if mode == "wholesale" else Product.retail_price
-    stmt = select(Product).options(selectinload(Product.variants)).where(
-        Product.is_active.is_(True), Product.stock_quantity > 0
-    )
+    stmt = select(Product).options(
+        load_only(Product.id, Product.slug, Product.name, Product.category, Product.description,
+                  Product.price, Product.sale_price, Product.retail_price, Product.wholesale_price,
+                  Product.retail_min_order_qty, Product.wholesale_min_order_qty, Product.bulk_min_quantity,
+                  Product.bulk_discount_type, Product.bulk_discount_value, Product.stock_quantity,
+                  Product.is_active, Product.is_new_arrival, Product.created_at),
+        selectinload(Product.variants).load_only(ProductVariant.id, ProductVariant.product_id,
+            ProductVariant.variant_type, ProductVariant.variant_value, ProductVariant.stock_quantity,
+            ProductVariant.additional_price)
+    ).where(Product.is_active.is_(True), Product.stock_quantity > 0)
     if mode == "wholesale":
         stmt = stmt.where(Product.wholesale_price.is_not(None))
     terms = [value for value in (query, occasion, colour) if value]
@@ -162,7 +177,7 @@ def _recommend_products(db: Session, args: dict) -> dict:
         for term in terms:
             pattern = f"%{term}%"
             text_filters.extend((Product.name.ilike(pattern), Product.category.ilike(pattern),
-                                 Product.description.ilike(pattern), Product.sku.ilike(pattern)))
+                                 Product.description.ilike(pattern)))
         stmt = stmt.where(or_(*text_filters))
     if category:
         stmt = stmt.where(Product.category.ilike(f"%{category}%"))
@@ -185,8 +200,15 @@ def _recommend_products(db: Session, args: dict) -> dict:
 
 def _product_details(db: Session, args: dict) -> dict:
     slug = str(args.get("slug", "")).strip()[:180]
-    product = db.scalar(select(Product).options(selectinload(Product.variants)).where(
-        Product.slug == slug, Product.is_active.is_(True)))
+    product = db.scalar(select(Product).options(
+        load_only(Product.id, Product.slug, Product.name, Product.category, Product.description,
+                  Product.price, Product.sale_price, Product.retail_price, Product.wholesale_price,
+                  Product.retail_min_order_qty, Product.wholesale_min_order_qty, Product.bulk_min_quantity,
+                  Product.stock_quantity, Product.is_active),
+        selectinload(Product.variants).load_only(ProductVariant.id, ProductVariant.product_id,
+            ProductVariant.variant_type, ProductVariant.variant_value, ProductVariant.stock_quantity,
+            ProductVariant.additional_price)
+    ).where(Product.slug == slug, Product.is_active.is_(True)))
     if product is None:
         return {"found":False}
     quote = quote_product_prices(db, [product])[product.id]
@@ -202,7 +224,11 @@ def _product_details(db: Session, args: dict) -> dict:
 
 def _active_offers(db: Session) -> dict:
     now = datetime.utcnow()
-    rows = db.scalars(select(Campaign).where(Campaign.status == "active", Campaign.starts_at <= now,
+    rows = db.scalars(select(Campaign).options(load_only(Campaign.id, Campaign.name, Campaign.description,
+        Campaign.discount_type, Campaign.discount_value, Campaign.starts_at, Campaign.ends_at,
+        Campaign.priority, Campaign.status, Campaign.apply_to_all, Campaign.campaign_type,
+        Campaign.daily_start_time, Campaign.daily_end_time, Campaign.weekdays)).where(
+        Campaign.status == "active", Campaign.starts_at <= now,
         Campaign.ends_at >= now).order_by(Campaign.priority.asc()).limit(20)).all()
     return {"offers":[{"name":c.name,"description":c.description[:500],"discount_type":c.discount_type,
         "discount_value":str(c.discount_value),"ends_at":c.ends_at.isoformat()} for c in rows]}
@@ -232,7 +258,7 @@ def chatbot_status():
 
 
 @router.post("/chat")
-async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db)):
+async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_chatbot_db)):
     if not settings.chatbot_enabled:
         raise HTTPException(status_code=503, detail="The VKT chat assistant is currently unavailable.")
     if not settings.openai_api_key:
@@ -265,7 +291,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
             moderation = await client.post(
                 "https://api.openai.com/v1/moderations",
                 headers=headers,
-                json={"model": "omni-moderation-latest", "input": payload.message.strip()},
+                json={"model": "omni-moderation-latest", "input": _redact_personal_data(payload.message.strip())},
             )
             moderation.raise_for_status()
             if moderation.json().get("results", [{}])[0].get("flagged"):
