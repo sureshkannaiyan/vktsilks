@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from redis import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select
@@ -50,6 +50,13 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=500)
     history: list[ChatMessage] = Field(default_factory=list, max_length=6)
     conversation_id: str | None = Field(default=None, max_length=64)
+
+    @field_validator("message")
+    @classmethod
+    def enforce_fifteen_words(cls, value: str) -> str:
+        if len(value.split()) > 15:
+            raise ValueError("Please keep each message to a maximum of 15 words.")
+        return value
 
 
 _VKT_TOPIC_TERMS = (
