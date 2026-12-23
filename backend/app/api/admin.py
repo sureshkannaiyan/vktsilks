@@ -1564,9 +1564,12 @@ def admin_product_catalogue(
     ).where(*conditions).order_by(orderings[sort], Product.id.desc())
     products = db.scalars(stmt.offset(max(skip, 0)).limit(min(max(limit, 1), 100))).all()
     categories = db.scalars(select(Product.category).distinct().order_by(Product.category.asc())).all()
+    published_total = db.scalar(select(func.count(Product.id)).where(Product.is_active.is_(True))) or 0
+    draft_total = db.scalar(select(func.count(Product.id)).where(Product.is_active.is_(False))) or 0
     return {
         "items": [_admin_product_payload(p) for p in products],
         "total": int(total), "skip": max(skip, 0), "limit": min(max(limit, 1), 100),
+        "published_total": int(published_total), "draft_total": int(draft_total),
         "categories": categories,
     }
 
