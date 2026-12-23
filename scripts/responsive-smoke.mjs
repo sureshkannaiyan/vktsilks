@@ -33,6 +33,16 @@ try {
     logos: document.querySelectorAll(".logo").length,
   }));
   console.log("INITIAL_PAGE_DIAGNOSTICS:", JSON.stringify(initial));
+  try {
+    const apiURL = new URL("/api/v1/products?limit=24&skip=0&sort=newest", baseURL).toString();
+    const apiResponse = await page.request.get(apiURL, { timeout: 20000 });
+    const apiText = await apiResponse.text();
+    let apiSummary = apiText.slice(0, 1200);
+    try { const parsed = JSON.parse(apiText); apiSummary = Array.isArray(parsed) ? { count: parsed.length, sample: parsed.slice(0, 2) } : parsed; } catch {}
+    console.log("CATALOGUE_API_DIAGNOSTICS:", JSON.stringify({ status: apiResponse.status(), body: apiSummary }));
+  } catch (error) {
+    console.log("CATALOGUE_API_DIAGNOSTICS_ERROR:", error.message);
+  }
   if (!initial.productCards) failures.push("No product cards rendered; inspect initial page diagnostics above.");
 
   const logoOk = await page.locator(".logo").first().evaluate(img => img.complete && img.naturalWidth > 0);
@@ -52,11 +62,16 @@ try {
       const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
       const hero = document.querySelector(".hero");
       const heroRect = hero?.getBoundingClientRect();
+      const offenders = overflow > 2 ? [...document.querySelectorAll("body *")].map(el => {
+        const rect = el.getBoundingClientRect();
+        return { tag: el.tagName, id: el.id, className: typeof el.className === "string" ? el.className.slice(0, 100) : "", left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width), scrollWidth: el.scrollWidth };
+      }).filter(el => el.width > 0 && (el.right > window.innerWidth + 2 || el.left < -2)).sort((a,b) => (b.right-window.innerWidth)-(a.right-window.innerWidth)).slice(0, 12) : [];
       return {
         width: window.innerWidth,
         scrollWidth: document.documentElement.scrollWidth,
         overflow,
         columns,
+        offenders,
         heroVisible: !!heroRect && heroRect.width > 0 && heroRect.right <= window.innerWidth + 2,
       };
     });
