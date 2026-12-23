@@ -252,7 +252,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 .dashboard-period-controls input,.dashboard-period-controls select{min-width:130px;padding:8px;border:1px solid #e6d5c5;border-radius:8px;background:#fffdf9;color:#5c1836}
 @media(max-width:760px){.dashboard-period-controls{width:100%;margin:8px 0 0}.dashboard-period-controls label,.dashboard-period-controls input,.dashboard-period-controls select{width:100%;min-width:0}.dashboard-panel-heading{flex-wrap:wrap}}
 .dashboard-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}.dashboard-panel-heading h2{margin:0}.dashboard-refresh-icon{width:40px;height:40px;flex:0 0 40px;padding:0;display:grid;place-items:center;border:1px solid #ead9bd;border-radius:12px;background:#f5ead6;color:#861044;cursor:pointer;transition:background .18s ease,transform .18s ease}.dashboard-refresh-icon:hover{background:#eedbb9;transform:rotate(25deg)}.dashboard-refresh-icon:focus-visible{outline:3px solid #c58a35;outline-offset:2px}.dashboard-refresh-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-      .dashboard-analytics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.dashboard-analytics .panel{min-width:0}.dashboard-chart{display:flex;align-items:flex-end;gap:5px;height:170px;padding:12px 4px 24px;border-bottom:1px solid #eadfcf}.dashboard-bar{flex:1;min-width:4px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#c02a67,#790b3b);position:relative}.dashboard-bar span{position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-size:9px;color:#776b70;white-space:nowrap}.email-audience-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.email-audience-grid .wide{grid-column:1/-1}@media(max-width:760px){.dashboard-analytics,.email-audience-grid{grid-template-columns:1fr}.email-audience-grid .wide{grid-column:auto}}
+      .vkt-super-tryon-history-list{display:grid;gap:14px;max-height:72vh;overflow-y:auto;overscroll-behavior:contain;padding:4px 8px 8px 0}.vkt-super-tryon-card{padding:14px;border:1px solid #ead9bd;border-radius:14px;background:#fffdf8}.vkt-super-tryon-heading{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}.vkt-super-tryon-heading strong,.vkt-super-tryon-heading small{display:block}.vkt-super-tryon-heading small{margin-top:4px;color:#776b70}.vkt-super-tryon-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.vkt-super-tryon-images figure{margin:0;padding:9px;border:1px solid #ead9bd;border-radius:10px;background:#fffaf4;min-width:0}.vkt-super-tryon-images img{display:block;width:100%;height:220px;object-fit:contain;background:#f4eadc;border-radius:7px}.vkt-super-tryon-images figcaption{margin-bottom:7px;color:#702342;font-weight:700;font-size:12px}.vkt-super-tryon-empty{display:grid;place-items:center;min-height:160px;color:#776b70;text-align:center;font-size:12px}@media(max-width:640px){.vkt-super-tryon-images{grid-template-columns:1fr}.vkt-super-tryon-images img{height:190px}}
+    .dashboard-analytics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.dashboard-analytics .panel{min-width:0}.dashboard-chart{display:flex;align-items:flex-end;gap:5px;height:170px;padding:12px 4px 24px;border-bottom:1px solid #eadfcf}.dashboard-bar{flex:1;min-width:4px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#c02a67,#790b3b);position:relative}.dashboard-bar span{position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-size:9px;color:#776b70;white-space:nowrap}.email-audience-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.email-audience-grid .wide{grid-column:1/-1}@media(max-width:760px){.dashboard-analytics,.email-audience-grid{grid-template-columns:1fr}.email-audience-grid .wide{grid-column:auto}}
 
 .email-recipient-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:250px;overflow:auto;padding:10px;border:1px solid #ead9bd;border-radius:12px;background:#fff}
 .email-recipient-option{display:flex;gap:9px;align-items:flex-start;padding:7px;border-radius:8px;background:#fffaf4;min-width:0}
@@ -320,6 +321,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="products">Products</button>
         <button data-tab="inventory">Inventory</button>
         <button data-tab="orders">Orders</button>
+        <button data-tab="tryonHistory" id="tryonHistoryTab">Virtual Try-On History</button>
         <button data-tab="reviews">Product Reviews</button>
         <button data-tab="shipping">Delivery & Shipping</button>
         <button data-tab="reports">Reports & Analytics</button>
@@ -338,6 +340,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       <section id="dashboard" class="section active">
         <div class="panel"><div class="dashboard-panel-heading"><h2>Business overview</h2><div class="dashboard-period-controls"><label>From <input id="dashboardStartDate" type="date"></label><label>To <input id="dashboardEndDate" type="date"></label><button id="dashboardApplyPeriod" class="secondary" type="button">Apply</button><select id="dashboardQuickPeriod" aria-label="Quick date range"><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select></div><button id="refreshDashboard" class="dashboard-refresh-icon" type="button" title="Refresh dashboard" aria-label="Refresh dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg></button></div><div id="dashboardSummary" class="grid" style="margin-top:16px"></div></div>
         <div id="dashboardAnalytics" class="dashboard-analytics"></div>
+      </section>
+      <section id="tryonHistory" class="section">
+        <div class="panel"><div class="dashboard-panel-heading"><h2>Virtual Try-On History</h2><button id="refreshTryonHistory" class="secondary" type="button">Refresh history</button></div><p class="muted">Super Admin only. Uploaded customer photographs and generated results are private and are not visible to Admin or Staff accounts.</p><p id="tryonHistoryMessage" class="muted" role="status"></p><div id="superAdminTryonHistoryList" class="vkt-super-tryon-history-list"></div></div>
       </section>
       <section id="campaigns" class="section">
         <div class="grid">
@@ -746,6 +751,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
     $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
     document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="cms"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+    document.querySelector('[data-tab="tryonHistory"]').classList.toggle("hidden",user.role!=="super_admin");
     document.querySelector('[data-tab="reviews"]').classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
@@ -793,8 +799,39 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
     if(btn.dataset.tab==="crmReports")loadCrmReports().catch(e=>message("crmReportMessage",e.message));
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
+    if(btn.dataset.tab==="tryonHistory"&&user?.role==="super_admin")loadSuperAdminTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
+  async function loadSuperAdminTryonHistory(){
+    if(user?.role!=="super_admin")throw new Error("Only Super Admin can view private Virtual Try-On history.");
+    const payload=await request("/virtual-tryon/history?limit=50");
+    const root=$("superAdminTryonHistoryList");root.innerHTML="";
+    if(!payload.items?.length){root.textContent="No Virtual Try-On jobs have been created yet.";return;}
+    payload.items.forEach(job=>{
+      const card=document.createElement("article");card.className="vkt-super-tryon-card";
+      const heading=document.createElement("div");heading.className="vkt-super-tryon-heading";
+      const identity=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("small");
+      name.textContent=(job.customer_name||"Customer")+" · "+(job.product_name||"VKT product");
+      meta.textContent=[job.customer_email,job.status,job.created_at?new Date(job.created_at).toLocaleString():""].filter(Boolean).join(" · ");
+      identity.append(name,meta);heading.append(identity);card.append(heading);
+      const images=document.createElement("div");images.className="vkt-super-tryon-images";
+      [["Customer uploaded photo",job.input_url,job.input_available],["AI generated result",job.result_url,job.result_available]].forEach(([label,url,available])=>{
+        const figure=document.createElement("figure"),caption=document.createElement("figcaption");caption.textContent=label;figure.append(caption);
+        if(available){
+          const img=document.createElement("img");img.loading="lazy";img.alt=label;img.dataset.privateImageUrl=url;figure.append(img);
+          fetch(url,{headers:{Authorization:"Bearer "+token}}).then(response=>{if(!response.ok)throw new Error("Image unavailable");return response.blob();}).then(blob=>{
+            const objectUrl=URL.createObjectURL(blob);img.src=objectUrl;img.addEventListener("load",()=>URL.revokeObjectURL(objectUrl),{once:true});
+          }).catch(()=>{img.replaceWith(Object.assign(document.createElement("span"),{textContent:"Image unavailable"}));});
+        }else{
+          const empty=document.createElement("span");empty.className="vkt-super-tryon-empty";empty.textContent=label==="Customer uploaded photo"?"Uploaded photo unavailable":(job.status==="completed"?"Generated result unavailable":"Result not generated");figure.append(empty);
+        }
+        images.append(figure);
+      });
+      card.append(images);root.append(card);
+    });
+    message("tryonHistoryMessage","Showing "+payload.items.length+" of "+payload.total+" jobs.",true);
+  }
+  $("refreshTryonHistory").onclick=()=>loadSuperAdminTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
   async function loadReviews(){
     const status=$("reviewStatusFilter").value;
     const rows=await request("/admin/reviews?status="+encodeURIComponent(status)+"&limit=200");
