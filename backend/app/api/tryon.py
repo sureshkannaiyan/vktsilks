@@ -115,9 +115,12 @@ async def _run_pruna(person: bytes, garment: bytes, garment_name: str) -> bytes:
 async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str) -> bytes:
     if not settings.openai_api_key:
         raise RuntimeError("OpenAI fallback API key is not configured.")
-    prompt = ("Create a photorealistic virtual garment try-on edit. First image is the person; second is the exact garment reference. "
-        "Dress the person in that garment while preserving identity, face, body proportions, pose, hands, background and lighting. "
-        "Preserve original textile pattern, colour, border, zari, embroidery, weave and details; do not invent logos or redesign it. "
+    prompt = ("Create a photorealistic virtual garment try-on edit. The first image is the live-camera person and is the ONLY wearer. "
+        "The second image is a product photograph and may show only the garment, a mannequin, or a person/model wearing the garment. "
+        "Identify and extract ONLY the exact target garment from the second image. Ignore and do not copy any person, face, skin, body, pose, mannequin, accessories, background, text or watermark in that product photograph. "
+        "Use the extracted garment as the clothing reference and dress the first-image person with it. Never transfer the product-photo model/person into the result. "
+        "Preserve the first person's identity, face, body proportions, pose, hands, camera framing, background and lighting. "
+        "Preserve the garment's original textile pattern, colour, border, zari, embroidery, weave, drape and details; do not invent logos, accessories or redesign it. "
         f"Product: {product_name[:180]}. Return only the edited photograph.")
     async with httpx.AsyncClient(timeout=httpx.Timeout(settings.tryon_timeout_seconds, connect=10)) as client:
         response = await client.post("https://api.openai.com/v1/images/edits",
