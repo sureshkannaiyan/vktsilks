@@ -345,12 +345,34 @@ body.sidebar-collapsed #appPanel>.section{padding-left:104px}
 body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 .sidebar-toggle{font-size:0;cursor:pointer;transition:background .18s ease,transform .18s ease}
 .sidebar-toggle:hover{background:#ffffff30}
+/* High-contrast, consistently visible sidebar arrow in expanded and collapsed states. */
+.sidebar-toggle{
+  position:relative;z-index:80;flex:0 0 26px!important;
+  width:26px!important;min-width:26px!important;max-width:26px!important;
+  height:32px!important;min-height:32px!important;padding:0!important;
+  display:grid!important;place-items:center!important;
+  background:#fff7ec!important;color:#81113d!important;
+  border:1px solid #e8c6a0!important;border-radius:8px!important;
+  box-shadow:0 2px 7px rgba(35,5,20,.22)!important;
+  opacity:1!important;visibility:visible!important;
+}
+.sidebar-toggle svg{
+  display:block!important;width:18px!important;height:18px!important;
+  opacity:1!important;visibility:visible!important;
+}
+.sidebar-toggle svg path{stroke:#81113d!important}
+body.sidebar-collapsed .sidebar-toggle{transform:none!important}
+body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 .nav button[data-tab="segments"]{margin-top:2px}
 .segment-view-btn{min-width:132px;position:relative;z-index:1;pointer-events:auto}
 .segment-view-btn:disabled{opacity:.65;cursor:wait}
 #segmentMessage{min-height:18px;margin:10px 0 0}
 #segmentMembers{scroll-margin-top:100px}
-@media(max-width:760px){.sidebar-head{width:100%;flex:0 0 auto}.sidebar-toggle{margin-left:auto}}
+@media(max-width:760px){
+  .sidebar-head{width:100%;flex:0 0 auto}
+  .sidebar-toggle{margin-left:auto;transform:none!important}
+  body.mobile-nav-open .sidebar-toggle svg{transform:rotate(180deg)!important}
+}
 
 
 .product-image-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:10px;margin:12px 0}.product-image-card{min-width:0;border:1px solid #eadcc8;border-radius:12px;padding:8px;background:#fffaf2;display:grid;gap:7px}.product-image-card img{width:100%;height:112px;object-fit:cover;border-radius:8px}.product-image-card span{font-size:12px;color:#79515d}.product-image-actions{display:flex;gap:6px;align-items:center}.product-image-actions button,.image-action{font-size:11px;padding:7px 8px;min-width:0;flex:1;text-align:center;border-radius:7px}.image-action{background:#f5ead6;color:#74143a;font-weight:650;cursor:pointer}.product-image-actions .danger{background:#a73545;color:#fff}.checkline{display:flex;align-items:center;gap:9px}.checkline input{width:auto}
