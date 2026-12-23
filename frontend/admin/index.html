@@ -132,6 +132,61 @@
     .nav button{display:flex;align-items:center;gap:12px;padding:12px 13px;color:#f8e8dc;border-radius:10px;font-size:13px;letter-spacing:.1px}
     .nav button:before{display:inline-grid;place-items:center;width:22px;height:22px;font-size:16px;opacity:.95}
     .nav button[data-tab="dashboard"]:before{content:"⌂"}
+    /* Complete, consistent icon set for every sidebar destination */
+    .nav button[data-tab="tryonHistory"]:before{content:"◉"}
+    .nav button[data-tab="liveUsers"]:before{content:"◌"}
+    .nav button[data-tab="chatHistory"]:before{content:"▤"}
+    /* Refined navigation: compact rows, clear hierarchy and consistent icon alignment */
+    .nav{
+      box-sizing:border-box;gap:4px;padding:16px 12px 20px;
+      background:linear-gradient(165deg,#70072f 0%,#8b0b40 52%,#650629 100%);
+      border-right:1px solid rgba(255,255,255,.12);
+      box-shadow:5px 0 22px rgba(54,7,26,.12);
+      scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent
+    }
+    .nav button{
+      box-sizing:border-box;width:100%;min-height:42px;height:auto;
+      display:flex;align-items:center;justify-content:flex-start;gap:11px;
+      padding:9px 12px;margin:0;border:1px solid transparent;border-radius:10px;
+      color:#f9eaf0;background:transparent;font-size:12.5px;font-weight:650;
+      line-height:1.25;letter-spacing:.05px;text-align:left;white-space:normal;
+      box-shadow:none;transform:none
+    }
+    .nav button:before{
+      flex:0 0 22px;width:22px;height:22px;display:inline-grid;place-items:center;
+      border-radius:7px;background:rgba(255,255,255,.10);color:#ffe6b5;
+      font-size:15px;line-height:1
+    }
+    .nav button:hover{
+      background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.12);
+      color:#fff;box-shadow:none;transform:translateX(2px)
+    }
+    .nav button.active{
+      background:#fff7ec;border-color:#f1dfc7;color:#7d123c;
+      box-shadow:0 3px 10px rgba(40,4,20,.16);font-weight:800
+    }
+    .nav button.active:before{background:#f3e4d0;color:#83103e}
+    .sidebar-head{
+      padding:7px 2px 14px;margin:0 1px 8px;
+      border-bottom:1px solid rgba(255,255,255,.20)
+    }
+    .sidebar-brand{font-size:12px;letter-spacing:1.1px}
+    .sidebar-toggle{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
+    .sidebar-toggle:hover{background:rgba(255,255,255,.22)}
+    body.sidebar-collapsed .nav{gap:7px;padding:14px 10px}
+    body.sidebar-collapsed .nav button{
+      width:48px;height:44px;min-height:44px;padding:0;margin:0 auto;
+      justify-content:center;border-radius:11px
+    }
+    body.sidebar-collapsed .nav button:before{
+      flex:0 0 24px;width:24px;height:24px;font-size:17px
+    }
+    @media(max-width:760px){
+      .nav{gap:5px;padding:14px 12px 22px}
+      .nav button{min-height:43px;padding:10px 12px;font-size:13px}
+      .nav button:before{flex-basis:24px;width:24px;height:24px}
+    }
+
     .nav button[data-tab="campaigns"]:before{content:"✦"}
     .nav button[data-tab="products"]:before{content:"▤"}
     .nav button[data-tab="inventory"]:before{content:"▦"}
