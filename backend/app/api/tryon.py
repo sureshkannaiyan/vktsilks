@@ -224,12 +224,12 @@ def get_tryon_history(
     limit = min(max(limit, 1), 100)
     offset = max(offset, 0)
     if user.role == "super_admin":
-        conditions = []
+        conditions = [TryOnJob.status != "deleted"]
     elif user.role == "customer":
         customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
         if customer is None:
             raise HTTPException(status_code=403, detail="A customer account is required.")
-        conditions = [TryOnJob.customer_id == customer.id]
+        conditions = [TryOnJob.customer_id == customer.id, TryOnJob.status != "deleted"]
     else:
         raise HTTPException(status_code=403, detail="Virtual Try-On history is restricted to customers and Super Admin.")
 
@@ -292,6 +292,29 @@ def get_tryon_input(job_id: int, db: Session = Depends(get_db), user: User = Dep
         path, media_type="image/jpeg", filename=f"vkt-tryon-input-{job.id}.jpg",
         headers={"Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.delete("/jobs/{job_id}")
+def delete_tryon_history_item(job_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    job = db.get(TryOnJob, job_id)
+    if job is None or job.status == "deleted":
+        raise HTTPException(status_code=404, detail="Try-On job not found.")
+    _authorise_tryon_job(db, job, user)
+    if job.status in {"queued", "processing", "retrying"}:
+        raise HTTPException(status_code=409, detail="This Try-On is still processing. Delete it after processing finishes.")
+    for relative in (job.input_image_path, job.result_image_path):
+        if not relative:
+            continue
+        try:
+            _private_path(relative).unlink(missing_ok=True)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail="Unable to securely delete the Try-On image files.") from exc
+    job.status = "deleted"
+    job.input_image_path = ""
+    job.result_image_path = None
+    job.error_message = None
+    db.commit()
+    return {"job_id": job.id, "deleted": True}
 
 
 @router.get("/jobs/{job_id}/result")
