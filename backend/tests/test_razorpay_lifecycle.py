@@ -15,7 +15,7 @@ from app.db import Base, get_db
 from app.main import app
 from app.models import Product, ProductVariant
 from app.models_platform import (
-    Cart, CartItem, Customer, InventoryReservation, Order, OrderItem, Payment, Shipment, User,
+    Cart, CartItem, Customer, CustomerAddress, InventoryReservation, Order, OrderItem, Payment, Shipment, User,
 )
 from app.security import create_access_token
 from app.api import payments as payments_api
@@ -597,3 +597,106 @@ def test_product_review_moderation_is_admin_only(lifecycle):
     assert created.status_code == 201
     denied = ctx["client"].get("/api/v1/admin/reviews?status=pending", headers=_headers(ctx))
     assert denied.status_code == 403
+
+def test_cod_checkout_with_one_time_address_completes_customer_order_and_payment_history(lifecycle):
+    ctx = lifecycle
+    response = ctx["client"].post(
+        "/api/v1/checkout/cod",
+        headers=_headers(ctx),
+        json={"shipping_address": {
+            "full_name": "Lifecycle Test",
+            "phone": "9000000000",
+            "address_line1": "1 Test Street",
+            "address_line2": "Near Market",
+            "city": "Tiruchirappalli",
+            "state": "Tamil Nadu",
+            "postal_code": "620001",
+            "country": "India",
+        }},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["payment_method"] == "cod"
+    assert body["payment_status"] == "pending"
+    assert body["grand_total"] == 200
+
+    with ctx["Session"]() as db:
+        order = db.get(Order, body["order_id"])
+        payment = db.scalar(select(Payment).where(Payment.order_id == order.id))
+        assert order.shipping_address_snapshot["address_line1"] == "1 Test Street"
+        assert db.scalar(select(CustomerAddress)) is None
+        assert payment.gateway == "cod"
+        assert payment.status == "pending"
+        assert db.get(Product, ctx["product_id"]).stock_quantity == 3
+        assert db.scalar(select(CartItem)) is None
+
+    orders = ctx["client"].get("/api/v1/orders", headers=_headers(ctx))
+    assert orders.status_code == 200
+    assert len(orders.json()) == 1
+    assert orders.json()[0]["order_number"] == body["order_number"]
+
+    detail = ctx["client"].get(f"/api/v1/orders/{body['order_id']}", headers=_headers(ctx))
+    assert detail.status_code == 200
+    assert detail.json()["shipping_address"]["city"] == "Tiruchirappalli"
+    assert len(detail.json()["items"]) == 1
+
+    history = ctx["client"].get("/api/v1/account/payments", headers=_headers(ctx))
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["gateway"] == "cod"
+    assert history.json()[0]["amount"] == 200
+
+
+def test_cod_checkout_with_saved_address_uses_customer_address_book(lifecycle):
+    ctx = lifecycle
+    with ctx["Session"]() as db:
+        address = CustomerAddress(
+            customer_id=ctx["customer_id"],
+            full_name="Lifecycle Test",
+            phone="9000000000",
+            address_line1="2 Saved Street",
+            address_line2="",
+            city="Trichy",
+            state="Tamil Nadu",
+            postal_code="620002",
+            country="India",
+            is_default=True,
+        )
+        db.add(address)
+        db.commit()
+        address_id = address.id
+
+    response = ctx["client"].post(
+        "/api/v1/checkout/cod",
+        headers=_headers(ctx),
+        json={"address_id": address_id},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    with ctx["Session"]() as db:
+        order = db.get(Order, body["order_id"])
+        assert order.shipping_address_snapshot["address_line1"] == "2 Saved Street"
+        assert order.shipping_address_snapshot["postal_code"] == "620002"
+        assert db.get(Product, ctx["product_id"]).stock_quantity == 3
+
+
+def test_checkout_rejects_missing_or_conflicting_address_sources(lifecycle):
+    ctx = lifecycle
+    missing = ctx["client"].post(
+        "/api/v1/checkout/cod", headers=_headers(ctx), json={}
+    )
+    assert missing.status_code == 422
+
+    conflicting = ctx["client"].post(
+        "/api/v1/checkout/cod",
+        headers=_headers(ctx),
+        json={
+            "address_id": 1,
+            "shipping_address": {
+                "full_name": "Lifecycle Test", "phone": "9000000000",
+                "address_line1": "1 Test Street", "city": "Trichy",
+                "state": "Tamil Nadu", "postal_code": "620001", "country": "India",
+            },
+        },
+    )
+    assert conflicting.status_code == 422
