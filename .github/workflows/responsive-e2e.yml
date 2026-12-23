@@ -1,0 +1,49 @@
+name: VKT responsive browser acceptance
+
+on:
+  workflow_run:
+    workflows: ["Deploy VKT to AIC VPS"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  responsive-smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout deployed source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: npm install --no-save --package-lock=false playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run storefront responsive acceptance
+        env:
+          BASE_URL: https://vktsilksandsarees.in
+        run: |
+          mkdir -p artifacts
+          node scripts/responsive-smoke.mjs
+
+      - name: Upload viewport screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vkt-responsive-acceptance
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
