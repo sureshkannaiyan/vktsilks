@@ -16,6 +16,16 @@ def test_chatbot_and_tryon_routes_are_registered():
     assert "/api/v1/admin/chat-interactions" in paths
 
 
+
+def test_chatbot_enforces_fifteen_word_message_limit():
+    import pytest
+    from pydantic import ValidationError
+    from app.api.chatbot import ChatRequest
+
+    assert len(ChatRequest(message="Show me red silk sarees under five thousand rupees please").message.split()) == 11
+    with pytest.raises(ValidationError):
+        ChatRequest(message="one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen")
+
 def test_chatbot_tools_are_explicitly_allowlisted():
     names = {tool["name"] for tool in _tool_definitions()}
     assert names == {
