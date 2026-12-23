@@ -220,6 +220,7 @@ class OrderItem(Base):
     unit_cost_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     campaign_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    bulk_discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
 
 

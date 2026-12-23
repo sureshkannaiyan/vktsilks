@@ -2321,6 +2321,70 @@ def sales_analytics_report(
         item = payment_methods.setdefault(key, {"method": key, "orders": 0, "revenue": Decimal("0")})
         item["orders"] += 1
         item["revenue"] += order.grand_total or Decimal("0")
+
+    # Revenue and units by the price tier actually selected at checkout.
+    pricing_mix = {"retail": {"orders": set(), "units": 0, "revenue": Decimal("0")},
+                   "wholesale": {"orders": set(), "units": 0, "revenue": Decimal("0")}}
+    bulk_discount_total = Decimal("0.00")
+    bulk_lines = []
+    if order_ids:
+        line_rows = db.execute(
+            select(OrderItem, Order.created_at).join(Order, Order.id == OrderItem.order_id)
+            .where(OrderItem.order_id.in_(order_ids))
+        ).all()
+        for line, ordered_at in line_rows:
+            mode = line.pricing_mode if line.pricing_mode in pricing_mix else "retail"
+            bucket = pricing_mix[mode]
+            bucket["orders"].add(line.order_id)
+            bucket["units"] += int(line.quantity or 0)
+            bucket["revenue"] += line.line_total or Decimal("0.00")
+            saved = (line.bulk_discount_amount or Decimal("0.00")) * int(line.quantity or 0)
+            if saved > 0:
+                bulk_discount_total += saved
+                bulk_lines.append((line, ordered_at, saved))
+    pricing_mix_payload = [{
+        "pricing_mode": mode, "orders": len(values["orders"]),
+        "units": values["units"], "revenue": values["revenue"],
+    } for mode, values in pricing_mix.items()]
+
+    # Repeat-purchase metrics count customers with 2+ non-cancelled orders in the selected window.
+    repeat_customers = 0
+    repeat_order_count = 0
+    if order_ids:
+        customer_order_counts = db.execute(
+            select(Order.customer_id, func.count(Order.id))
+            .where(Order.id.in_(order_ids), Order.customer_id.is_not(None))
+            .group_by(Order.customer_id)
+        ).all()
+        repeat_customers = sum(1 for _, count in customer_order_counts if int(count) >= 2)
+        repeat_order_count = sum(int(count) for _, count in customer_order_counts if int(count) >= 2)
+
+    bulk_product_map = {}
+    for line, ordered_at, saved in bulk_lines:
+        key = line.product_name_snapshot
+        entry = bulk_product_map.setdefault(key, {"product": key, "units": 0, "orders": set(), "discount_saved": Decimal("0.00"), "revenue": Decimal("0.00")})
+        entry["units"] += int(line.quantity or 0)
+        entry["orders"].add(line.order_id)
+        entry["discount_saved"] += saved
+        entry["revenue"] += line.line_total or Decimal("0.00")
+    bulk_products = [{
+        "product": item["product"], "units": item["units"], "orders": len(item["orders"]),
+        "discount_saved": item["discount_saved"], "revenue": item["revenue"],
+    } for item in sorted(bulk_product_map.values(), key=lambda x: x["discount_saved"], reverse=True)[:10]]
+
+    def grouped_sales(group_key):
+        grouped = {}
+        for order in orders:
+            key = group_key(order.created_at)
+            point = grouped.setdefault(key, {"period": key, "orders": 0, "revenue": Decimal("0.00")})
+            point["orders"] += 1
+            point["revenue"] += order.grand_total or Decimal("0.00")
+        return sorted(grouped.values(), key=lambda item: item["period"])
+
+    weekly_sales = grouped_sales(lambda value: f"{value.isocalendar().year}-W{value.isocalendar().week:02d}")
+    monthly_sales = grouped_sales(lambda value: value.strftime("%Y-%m"))
+    yearly_sales = grouped_sales(lambda value: value.strftime("%Y"))
+
     return {
         "period": {"start_date": start_date, "end_date": end_date},
         "summary": {"orders": len(orders), "revenue": revenue, "paid_revenue": paid_revenue,
@@ -2330,6 +2394,11 @@ def sales_analytics_report(
         "top_products": [{"product": name, "units": int(units or 0), "revenue": amount or Decimal("0")} for name, units, amount in product_rows],
         "category_sales": [{"category": category or "Uncategorised", "units": int(units or 0), "revenue": amount or Decimal("0")} for category, units, amount in category_rows],
         "payment_methods": list(payment_methods.values()),
+        "sales_by_pricing_mode": pricing_mix_payload,
+        "bulk_offers": {"discount_saved": bulk_discount_total, "products": bulk_products},
+        "customer_retention": {"repeat_customers": repeat_customers, "orders_from_repeat_customers": repeat_order_count,
+            "repeat_customer_rate_pct": (Decimal(repeat_customers) / Decimal(len(customer_order_counts)) * 100) if order_ids and customer_order_counts else Decimal("0.00")},
+        "period_comparison": {"weekly": weekly_sales, "monthly": monthly_sales, "yearly": yearly_sales},
     }
 
 
@@ -2344,7 +2413,7 @@ def campaign_performance_report(
             func.count(OrderItem.id),
             func.coalesce(func.sum(OrderItem.quantity), 0),
             func.coalesce(func.sum(OrderItem.line_total), 0),
-            func.coalesce(func.sum(OrderItem.discount_amount * OrderItem.quantity), 0),
+            func.coalesce(func.sum((OrderItem.discount_amount - OrderItem.bulk_discount_amount) * OrderItem.quantity), 0),
         )
         .join(Order, Order.id == OrderItem.order_id)
         .where(Order.status != "cancelled", OrderItem.campaign_id.is_not(None))
