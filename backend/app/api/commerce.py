@@ -227,10 +227,10 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
         base_unit = quote.base_price + extra
         final_unit = quote.final_price + extra
         line_base = base_unit * row.quantity
-        line_discount = quote.discount_amount * row.quantity
+        line_discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = final_unit * row.quantity
         subtotal += line_base
-        discounts += line_discount
+        discounts += (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         total += line_total
         items.append({
             "id": row.id, "product_id": product.id, "name": product.name,
@@ -523,7 +523,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             variant_id=variant.id if variant else None,
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
-            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"],
+            unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
             discount_amount=data["discount"], line_total=data["line_total"],
         ))
         if variant:
