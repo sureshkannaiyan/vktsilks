@@ -163,9 +163,18 @@ def create_razorpay_order(
         or payment.gateway != "razorpay"
         or order.payment_method != "razorpay"
         or payment.currency != "INR"
-        or payment.status in {"captured", "failed", "refunded", "expired"}
+        or payment.status in {"captured", "refunded", "expired"}
     ):
         raise HTTPException(status_code=409, detail="No active Razorpay payment attempt exists for this order.")
+    if payment.status == "failed":
+        # Older failed attempts may still be retried while their stock reservation is active.
+        payment.status = "created"
+        payment.gateway_payment_id = None
+        payment.signature_verified = False
+        payment.gateway_response = {
+            **(payment.gateway_response or {}),
+            "retry_available": True,
+        }
     reservations = db.scalars(select(InventoryReservation).where(
         InventoryReservation.order_id == order.id
     ).with_for_update()).all()
@@ -176,7 +185,7 @@ def create_razorpay_order(
         raise HTTPException(status_code=409, detail="The inventory reservation has expired. Please place the order again.")
     amount = _paise(Decimal(order.grand_total))
     if payment.gateway_order_id and payment.gateway == "razorpay":
-        db.rollback()
+        db.commit()
         return {
             "key_id": settings.razorpay_key_id,
             "razorpay_order_id": payment.gateway_order_id,
@@ -412,16 +421,29 @@ async def razorpay_webhook(
     if payment.status == "captured":
         return {"received": True, "processed": True}
     if event_type == "payment.failed":
-        if payment.status == "failed":
-            return {"received": True, "processed": True}
-        payment.gateway_payment_id = gateway_payment_id or payment.gateway_payment_id
-        payment.status = "failed"
-        payment.gateway_response = {"failed": True, "event": event_type}
+        # A failed attempt does not mean the customer's order is abandoned. Razorpay
+        # permits another payment attempt against the same gateway order while the
+        # inventory reservation is active. Keep the order pending and the payment
+        # record retryable; the expiry worker remains responsible for releasing stock.
+        if payment.status == "captured":
+            return {"received": True, "processed": True, "payment_status": "paid"}
+        previous_status = order.payment_status if order else "pending"
+        response_data = dict(payment.gateway_response or {})
+        response_data["last_failed_attempt"] = {
+            "payment_id": gateway_payment_id,
+            "method": entity.get("method"),
+            "error_code": entity.get("error_code"),
+            "error_description": entity.get("error_description"),
+            "error_reason": entity.get("error_reason"),
+            "occurred_at": entity.get("created_at"),
+        }
+        response_data["retry_available"] = True
+        payment.gateway_response = response_data
+        payment.gateway_payment_id = None
+        payment.signature_verified = False
+        payment.status = "created"
         if order and order.payment_status != "paid":
-            previous_status = order.payment_status
-            order.payment_status = "failed"
-        else:
-            previous_status = None
+            order.payment_status = "pending"
         db.commit()
         if order and previous_status != "failed":
             try:
@@ -430,7 +452,8 @@ async def razorpay_webhook(
                     new_status="payment_failed")
             except Exception:
                 pass
-        return {"received": True, "processed": True, "payment_status": order.payment_status if order else "failed"}
+        return {"received": True, "processed": True, "payment_status": order.payment_status if order else "pending",
+                "retry_available": True}
     if entity.get("currency") != "INR" or payment.currency != "INR":
         raise HTTPException(status_code=400, detail="Captured currency does not match the order.")
     if int(entity.get("amount", -1)) != _paise(Decimal(payment.amount)):

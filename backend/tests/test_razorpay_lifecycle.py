@@ -203,6 +203,68 @@ def test_checkout_to_capture_commits_stock_and_is_idempotent(lifecycle, razorpay
         assert db.get(Product, ctx["product_id"]).stock_quantity == 3
 
 
+def test_failed_payment_attempt_can_be_retried_without_releasing_inventory(
+    lifecycle, razorpay_config, monkeypatch
+):
+    ctx = lifecycle
+    order_id = _start_checkout(ctx, monkeypatch)
+
+    event = {
+        "event": "payment.failed",
+        "payload": {"payment": {"entity": {
+            "id": "pay_failed_123",
+            "order_id": "order_gateway_123",
+            "amount": 20000,
+            "currency": "INR",
+            "status": "failed",
+            "method": "upi",
+            "error_code": "BAD_REQUEST_ERROR",
+            "error_description": "The payment was declined.",
+        }}},
+    }
+    raw = json.dumps(event, separators=(",", ":")).encode()
+    signature = hmac.new(b"webhook-secret", raw, hashlib.sha256).hexdigest()
+    failed = ctx["client"].post(
+        "/api/v1/payments/razorpay/webhook",
+        content=raw,
+        headers={"X-Razorpay-Signature": signature, "Content-Type": "application/json"},
+    )
+    assert failed.status_code == 200, failed.text
+    assert failed.json()["retry_available"] is True
+    assert failed.json()["payment_status"] == "pending"
+
+    with ctx["Session"]() as db:
+        order = db.get(Order, order_id)
+        payment = db.scalar(select(Payment).where(Payment.order_id == order_id))
+        reservation = db.scalar(select(InventoryReservation).where(
+            InventoryReservation.order_id == order_id
+        ))
+        assert order.status == "pending_payment"
+        assert order.payment_status == "pending"
+        assert payment.status == "created"
+        assert payment.gateway_payment_id is None
+        assert payment.gateway_response["last_failed_attempt"]["payment_id"] == "pay_failed_123"
+        assert reservation.status == "reserved"
+        assert db.get(Product, ctx["product_id"]).stock_quantity == 3
+
+    retry = ctx["client"].post(
+        f"/api/v1/payments/orders/{order_id}/razorpay",
+        headers=_headers(ctx),
+    )
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["razorpay_order_id"] == "order_gateway_123"
+
+    captured = _capture_webhook(ctx["client"], payment_id="pay_retry_success_123")
+    assert captured.status_code == 200, captured.text
+    assert captured.json()["payment_status"] == "paid"
+    with ctx["Session"]() as db:
+        assert db.get(Order, order_id).payment_status == "paid"
+        payment = db.scalar(select(Payment).where(Payment.order_id == order_id))
+        assert payment.status == "captured"
+        assert payment.gateway_payment_id == "pay_retry_success_123"
+        assert db.get(Product, ctx["product_id"]).stock_quantity == 3
+
+
 def test_expiry_releases_stock_once_and_late_capture_requires_refund(
     lifecycle, razorpay_config, monkeypatch
 ):
