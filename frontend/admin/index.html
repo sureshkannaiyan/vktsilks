@@ -431,7 +431,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <div class="row" style="margin-top:14px"><button id="saveProductBtn">Save product</button><button id="resetProductBtn" class="secondary">New product</button></div><p id="productMessage" class="muted"></p>
           </div>
           <div class="panel"><h2>Product catalogue</h2>
-            <div class="row"><input id="productSearch" placeholder="Search product name, SKU or description"><button id="searchProducts" class="secondary" type="button">Search</button></div>
+            <div class="row"><input id="productSearch" placeholder="Search product name, SKU or description"><button id="searchProducts" class="secondary" type="button">Search</button><button id="createDemoProducts" class="secondary" type="button">Create demo products</button></div>
             <div class="row">
               <select id="productCategoryFilter"><option value="">All categories</option></select>
               <select id="productPublishFilter"><option value="">All publish states</option><option value="true">Published</option><option value="false">Drafts</option></select>
@@ -1251,6 +1251,16 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       const id=$("productId").value;const data=await request(id?"/admin/products/"+id:"/admin/products",{method:id?"PUT":"POST",body:JSON.stringify(payload)});
       message("productMessage","Product saved #"+data.id,true);resetProductForm();await loadProducts();
     }catch(e){message("productMessage",e.message);}
+  };
+  $("createDemoProducts").onclick=async()=>{
+    if(!confirm("Create six clearly labelled demo products as unpublished drafts with zero stock? They will not appear in the public storefront or be purchasable."))return;
+    const button=$("createDemoProducts");button.disabled=true;
+    try{
+      const result=await request("/admin/products/demo-seed",{method:"POST"});
+      message("productCatalogueMessage",result.created+" demo draft(s) created; "+result.existing+" already existed. Review images, verified details and prices before publishing.",true);
+      await loadProducts("[DEMO]",0);
+    }catch(e){message("productCatalogueMessage",e.message);}
+    finally{button.disabled=false;}
   };
   let productPage=0,productTotal=0;
   const selectedProductIds=new Set();

@@ -1507,6 +1507,43 @@ def _admin_product_payload(p: Product):
     }
 
 
+@router.post("/products/demo-seed", status_code=201)
+def seed_demo_products(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    """Create a small, idempotent set of unpublished demo products."""
+    samples = [
+        ("VKT-DEMO-001", "demo-kanchipuram-bridal-silk", "[DEMO] Kanchipuram Bridal Silk Saree", "Silk Sarees", "Illustrative demo listing only. Silk zari bridal-style saree; replace description, images, fabric details and price with verified VKT inventory before publishing.", Decimal("12999.00"), Decimal("9999.00"), Decimal("8999.00"), 2, 10, 10, "percentage", Decimal("5.00")),
+        ("VKT-DEMO-002", "demo-soft-silk-wedding", "[DEMO] Soft Silk Wedding Saree", "Silk Sarees", "Illustrative demo listing only. Soft silk wedding saree; verify fabric, measurements, images and pricing before publishing.", Decimal("5999.00"), Decimal("5499.00"), Decimal("4999.00"), 2, 6, 6, "fixed", Decimal("200.00")),
+        ("VKT-DEMO-003", "demo-banarasi-silk", "[DEMO] Banarasi Silk Saree", "Silk Sarees", "Illustrative demo listing only. Banarasi-style silk saree; verify origin, weave, zari, images and pricing before publishing.", Decimal("8499.00"), Decimal("7999.00"), Decimal("7299.00"), 2, 8, 8, "percentage", Decimal("5.00")),
+        ("VKT-DEMO-004", "demo-cotton-handloom", "[DEMO] Cotton Handloom Saree", "Cotton Sarees", "Illustrative demo listing only. Cotton handloom saree; verify yarn, weave, dimensions, images and pricing before publishing.", Decimal("1899.00"), Decimal("1699.00"), Decimal("1499.00"), 3, 12, 12, "fixed", Decimal("50.00")),
+        ("VKT-DEMO-005", "demo-designer-kurti", "[DEMO] Designer Readymade Kurti", "Readymade", "Illustrative demo listing only. Designer kurti; add verified fabric, size chart, colour options, images and pricing before publishing.", Decimal("1499.00"), Decimal("1299.00"), Decimal("1199.00"), 2, 10, 10, "percentage", Decimal("5.00")),
+        ("VKT-DEMO-006", "demo-silk-dhoti-set", "[DEMO] Traditional Silk Dhoti Set", "Traditional Wear", "Illustrative demo listing only. Traditional silk dhoti set; verify included pieces, dimensions, images and pricing before publishing.", Decimal("2499.00"), Decimal("2299.00"), Decimal("2099.00"), 2, 10, 10, "fixed", Decimal("75.00")),
+    ]
+    created, existing = [], []
+    for sku, slug, name, category, description, price, retail, wholesale, retail_min, wholesale_min, bulk_min, discount_type, discount_value in samples:
+        product = db.scalar(select(Product).where(Product.sku == sku))
+        if product:
+            existing.append(product.id)
+            continue
+        product = Product(
+            sku=sku, slug=slug, name=name, category=category, description=description,
+            price=price, retail_price=retail, wholesale_price=wholesale,
+            retail_min_order_qty=retail_min, wholesale_min_order_qty=wholesale_min,
+            bulk_min_quantity=bulk_min, bulk_discount_type=discount_type,
+            bulk_discount_value=discount_value, stock_quantity=0,
+            is_active=False, is_new_arrival=False,
+        )
+        db.add(product)
+        db.flush()
+        created.append(product.id)
+        _audit(db, actor, "product.demo_created", "product", str(product.id), {"sku": sku, "published": False})
+    db.commit()
+    return {"created": len(created), "existing": len(existing), "product_ids": created + existing,
+            "message": "Demo drafts created. They are unpublished, have zero stock and cannot appear in the public storefront until reviewed and deliberately published."}
+
+
 @router.get("/products/catalogue")
 def admin_product_catalogue(
     q: str | None = None,
