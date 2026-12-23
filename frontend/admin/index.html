@@ -796,32 +796,32 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 
 
       <section id="cms" class="section">
-        <div class="grid cms-layout"><div class="panel wide cms-publishing-panel"><h2>Landing page publishing</h2><p class="muted">The permanent page stays live by default. A scheduled seasonal page temporarily replaces it and automatically falls back after its end date.</p><div class="grid"><div><label for="cmsPermanentPage">Permanent landing page</label><select id="cmsPermanentPage"><option value="">Select a published design</option></select></div><div><label for="cmsSeasonalPage">Seasonal campaign page</label><select id="cmsSeasonalPage"><option value="">No seasonal campaign</option></select></div><div><label for="cmsSeasonalStart">Campaign starts</label><input id="cmsSeasonalStart" type="datetime-local"></div><div><label for="cmsSeasonalEnd">Campaign ends</label><input id="cmsSeasonalEnd" type="datetime-local"></div></div><div class="row"><button type="button" id="cmsSavePublishing">Save publishing schedule</button><button type="button" class="secondary" id="cmsClearSeasonal">Remove seasonal schedule</button></div><p id="cmsPublishingMessage" class="muted"></p></div>
-          <div class="panel wide">
-            <div class="row cms-heading"><div><h2>VKT CMS Design Studio</h2><p class="muted">Describe the website you want in one design chat. Keep a permanent landing page and schedule temporary seasonal campaigns.</p></div><span class="status">AI model: GPT-6.3 Astra</span></div>
-            <div class="cms-toolbar">
+        <div class="grid cms-layout">          <div class="panel wide" style="order:1">
+            <div class="row cms-heading"><div><h2>Website Designer</h2><p class="muted">Tell us what you want in plain language. The designer creates or updates your VKT webpage, then you can preview, save, and publish it.</p></div><span class="status">AI website designer</span></div>
+            <div class="cms-toolbar" hidden>
               <div><label>Page / section key</label><input id="cmsSectionKey" maxlength="100" value="home_custom_design" placeholder="home_custom_design"></div>
               <div><label>Section title</label><input id="cmsSectionTitle" maxlength="220" placeholder="New VKT collection experience"></div>
               <div><label>Display order</label><input id="cmsSortOrder" type="number" value="10"></div>
               <div><label>Visibility</label><select id="cmsVisible"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
             </div>
-            <div class="cms-editor-tabs"><button type="button" class="secondary active" data-cms-editor="html">HTML</button><button type="button" class="secondary" data-cms-editor="css">CSS</button><button type="button" class="secondary" data-cms-editor="javascript">JavaScript</button></div>
-            <label id="cmsCodeLabel" for="cmsHtml">HTML source</label>
-            <textarea id="cmsHtml" class="cms-code" spellcheck="false" placeholder="<section class='vkt-hero'>...</section>"></textarea>
-            <textarea id="cmsCss" class="cms-code hidden" spellcheck="false" placeholder="/* Responsive VKT styles */"></textarea>
-            <textarea id="cmsJavascript" class="cms-code hidden" spellcheck="false" placeholder="// Optional page interactions"></textarea>
-            <div class="row cms-actions"><button type="button" class="secondary" id="cmsPreviewBtn">Refresh live preview</button><button type="button" class="secondary" id="cmsSaveDraftBtn">Save as new draft version</button><button type="button" id="cmsPublishBtn">Publish and activate new version</button></div><p class="hint">Every save creates a separate immutable design version. The original homepage HTML and earlier versions are preserved.</p>
+            <div class="cms-editor-tabs" hidden><button type="button" class="secondary active" data-cms-editor="html">HTML</button><button type="button" class="secondary" data-cms-editor="css">CSS</button><button type="button" class="secondary" data-cms-editor="javascript">JavaScript</button></div>
+            <label id="cmsCodeLabel" for="cmsHtml" hidden>HTML source</label>
+            <textarea hidden id="cmsHtml" class="cms-code" spellcheck="false" placeholder="<section class='vkt-hero'>...</section>"></textarea>
+            <textarea hidden id="cmsCss" class="cms-code hidden" spellcheck="false" placeholder="/* Responsive VKT styles */"></textarea>
+            <textarea hidden id="cmsJavascript" class="cms-code hidden" spellcheck="false" placeholder="// Optional page interactions"></textarea>
+            <div class="row cms-actions"><button type="button" class="secondary" id="cmsPreviewBtn">Preview webpage</button><button type="button" class="secondary" id="cmsSaveDraftBtn">Save draft</button><button type="button" id="cmsPublishBtn">Publish webpage</button></div><p class="hint">Your permanent homepage and previous published versions are preserved. You can restore an earlier version at any time.</p>
             <p id="cmsSaveMessage" class="muted" role="status"></p>
           </div>
-          <div class="panel wide">
-            <div class="row"><div><h2>AI web design chat</h2><p class="muted">Use this single chat to create pages, update branding, add sections, and prepare seasonal campaigns.</p></div><span class="status">GPT-6.3 Astra</span></div>
+          <div class="panel wide" style="order:0">
+            <div class="row"><div><h3>Design conversation</h3><p class="muted">Example: “Create a festive Pongal landing page with maroon and gold, showcase new silk sarees, and make it mobile-friendly.”</p></div></div>
             <div id="cmsChatMessages" class="cms-chat-messages" aria-live="polite"><p class="muted">Tell Astra what you want to create or change.</p></div>
             <label for="cmsAIPrompt">Your design instruction</label>
             <textarea id="cmsAIPrompt" rows="3" maxlength="4000" placeholder="Design a premium silk saree collection hero with maroon and antique gold, responsive layout and elegant motion."></textarea>
             <div class="row"><button type="button" id="cmsAskAI">Send to Astra</button><button type="button" class="secondary" id="cmsApplyAI" disabled>Apply generated code</button><button type="button" class="secondary" id="cmsClearChat">New chat</button></div>
             <p id="cmsAIMessage" class="muted" role="status"></p>
           </div>
-          <div class="panel wide">
+          <div class="panel wide cms-publishing-panel"><details><summary><strong>Permanent homepage & seasonal schedule</strong></summary><div class="cms-publishing-inner"><h2>Landing page publishing</h2><p class="muted">The permanent page stays live by default. A scheduled seasonal page temporarily replaces it and automatically falls back after its end date.</p><div class="grid"><div><label for="cmsPermanentPage">Permanent landing page</label><select id="cmsPermanentPage"><option value="">Select a published design</option></select></div><div><label for="cmsSeasonalPage">Seasonal campaign page</label><select id="cmsSeasonalPage"><option value="">No seasonal campaign</option></select></div><div><label for="cmsSeasonalStart">Campaign starts</label><input id="cmsSeasonalStart" type="datetime-local"></div><div><label for="cmsSeasonalEnd">Campaign ends</label><input id="cmsSeasonalEnd" type="datetime-local"></div></div><div class="row"><button type="button" id="cmsSavePublishing">Save publishing schedule</button><button type="button" class="secondary" id="cmsClearSeasonal">Remove seasonal schedule</button></div><p id="cmsPublishingMessage" class="muted"></p></div></details></div>
+                    <div class="panel wide" hidden>
             <h2>AI image generation</h2>
             <p class="muted">Generate original VKT website banners and campaign visuals. Images are saved to the public media library as WebP.</p>
             <label for="cmsImagePrompt">Image description</label><textarea id="cmsImagePrompt" rows="3" maxlength="3000" placeholder="A premium maroon Kanchipuram silk saree displayed elegantly, wide luxury ecommerce banner."></textarea>
@@ -832,7 +832,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <div class="row"><h2>Responsive preview</h2><select id="cmsPreviewWidth" aria-label="Preview device"><option value="100%">Desktop</option><option value="768px">Tablet</option><option value="390px">Mobile</option></select></div>
             <div class="cms-preview-frame"><iframe id="cmsPreviewFrame" title="CMS page preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div>
           </div>
-          <div class="panel wide"><h2>Saved design versions</h2><p class="muted">Preview, edit, and activate a previously saved design. Only the active published design is shown in place of CMS custom sections; the original homepage remains the fallback.</p><button type="button" class="secondary" id="cmsRefreshSections">Refresh designs</button><div id="cmsSectionList" class="list"></div></div>
+          <div class="panel wide"><details><summary><strong>Saved versions & restore</strong></summary><h2>Saved design versions</h2><p class="muted">Preview, edit, and activate a previously saved design. Only the active published design is shown in place of CMS custom sections; the original homepage remains the fallback.</p><button type="button" class="secondary" id="cmsRefreshSections">Refresh designs</button><div id="cmsSectionList" class="list"></div></details></div>
         </div>
       </section>
 
