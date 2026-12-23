@@ -619,6 +619,18 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           <div class="row"><label>From <input id="reportStart" type="date"></label><label>To <input id="reportEnd" type="date"></label><button id="runReports">Generate report</button></div>
           <p id="reportMessage" class="muted"></p><div id="reportSummary" class="grid"></div>
         </div>
+        <div class="panel" style="margin-top:14px" id="productActivityPanel">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div><h2>Product activity timeline</h2><p class="muted">Track how many products were added, edited, unpublished or removed, and who performed each action.</p></div>
+            <div class="row"><label>From <input id="productActivityStart" type="date"></label><label>To <input id="productActivityEnd" type="date"></label><button id="loadProductActivity" class="secondary" type="button">Apply</button></div>
+          </div>
+          <div id="productActivitySummary" class="grid" style="margin-top:12px"></div>
+          <div class="grid" style="margin-top:12px">
+            <div class="panel"><h3>Daily activity</h3><div id="productActivityDaily" class="list"></div></div>
+            <div class="panel"><h3>Recent product changes</h3><div id="productActivityLog" class="list"></div></div>
+          </div>
+          <p id="productActivityNote" class="muted" role="status"></p>
+        </div>
         <div class="grid" style="margin-top:14px">
           <div class="panel"><h2>Daily sales</h2><div id="dailySales" class="list"></div></div>
           <div class="panel"><h2>Best-selling products</h2><div id="topProducts" class="list"></div></div>
@@ -987,6 +999,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
     if(btn.dataset.tab==="campaigns"){loadCampaigns().catch(e=>message("campaignMessage",e.message));loadCoupons().catch(e=>message("couponMessage",e.message));}
+    if(btn.dataset.tab==="reports" && ["admin","super_admin"].includes(user?.role))loadProductActivity().catch(e=>message("productActivityNote",e.message));
     if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
     if(btn.dataset.tab==="chatHistory")loadChatHistory().catch(e=>message("chatHistorySummary",e.message));
     if(btn.dataset.tab==="customers"){loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
@@ -1182,6 +1195,39 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     }catch(e){messageBox.textContent="Campaign performance is available to Admin and Super Admin accounts: "+e.message;}
   }
   $("refreshCampaignReport").onclick=loadCampaignPerformance;
+  async function loadProductActivity(){
+    const params=new URLSearchParams();
+    if($("productActivityStart").value)params.set("start_date",$("productActivityStart").value);
+    if($("productActivityEnd").value)params.set("end_date",$("productActivityEnd").value);
+    const data=await request("/admin/reports/product-activity"+(params.size?"?"+params.toString():""));
+    const summary=$("productActivitySummary");summary.innerHTML="";
+    [["Products added",data.totals.added,"＋"],["Products edited",data.totals.edited,"✎"],["Removed from catalogue",data.totals.unpublished,"−"],["Permanently removed",data.totals.removed,"×"]].forEach(([label,value,icon])=>{
+      const card=document.createElement("div");card.className="panel";
+      const title=document.createElement("div"),count=document.createElement("h2");
+      title.className="muted";title.textContent=icon+" "+label;count.textContent=Number(value||0).toLocaleString("en-IN");
+      card.append(title,count);summary.append(card);
+    });
+    const daily=$("productActivityDaily");daily.innerHTML="";
+    (data.daily||[]).slice().reverse().forEach(item=>{
+      const row=document.createElement("div");row.className="item";
+      const title=document.createElement("strong"),meta=document.createElement("span");
+      title.textContent=item.date;meta.textContent="Added "+item.added+" · Edited "+item.edited+" · Unpublished "+item.unpublished+" · Removed "+item.removed;
+      row.append(title,meta);daily.append(row);
+    });
+    if(!daily.children.length)daily.textContent="No product changes recorded for this period.";
+    const log=$("productActivityLog");log.innerHTML="";
+    (data.activity||[]).slice(0,100).forEach(item=>{
+      const row=document.createElement("div");row.className="item";
+      const left=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div"),right=document.createElement("span");
+      title.textContent=(item.action==="added"?"Added":item.action==="edited"?"Edited":item.action==="unpublished"?"Unpublished":"Removed")+" · "+(item.sku||("Product #"+(item.product_id||"—")));
+      meta.className="muted";meta.textContent=(item.actor||"Unknown user")+" · "+new Date(item.date).toLocaleString("en-IN");
+      right.className="status";right.textContent=item.action;
+      left.append(title,meta);row.append(left,right);log.append(row);
+    });
+    if(!log.children.length)log.textContent="No recent product activity.";
+    $("productActivityNote").textContent=data.note+(data.truncated?" Showing the latest 1,000 audit events; narrow the date range for a complete timeline.":"");
+  }
+  $("loadProductActivity").onclick=()=>loadProductActivity().catch(e=>message("productActivityNote",e.message));
   $("runReports").onclick=loadSalesReport;
   $("exportReportCsv").onclick=()=>{
     if(!currentSalesReport){message("reportMessage","Generate a report before exporting.");return;}

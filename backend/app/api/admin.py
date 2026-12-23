@@ -133,6 +133,70 @@ def sales_forecast_report(
     }
 
 
+@router.get("/reports/product-activity")
+def product_activity_report(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    """Timeline-based product create, edit and removal activity for management."""
+    period_end = end_date or datetime.utcnow().date()
+    period_start = start_date or (period_end - timedelta(days=29))
+    if period_end < period_start:
+        raise HTTPException(status_code=422, detail="End date must be on or after start date.")
+    if (period_end - period_start).days > 366:
+        raise HTTPException(status_code=422, detail="Choose a date range of 366 days or less.")
+    start_at = datetime.combine(period_start, datetime.min.time())
+    end_at = datetime.combine(period_end + timedelta(days=1), datetime.min.time())
+    events = db.execute(
+        select(AuditEvent, User.full_name, User.email)
+        .outerjoin(User, User.id == AuditEvent.actor_user_id)
+        .where(
+            AuditEvent.entity_type == "product",
+            AuditEvent.action.like("product.%"),
+            AuditEvent.created_at >= start_at,
+            AuditEvent.created_at < end_at,
+        )
+        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .limit(1000)
+    ).all()
+    daily = {}
+    totals = {"added": 0, "edited": 0, "removed": 0, "unpublished": 0}
+    activity = []
+    for event, actor_name, actor_email in events:
+        action = str(event.action or "")
+        details = event.details or {}
+        if action in {"product.created", "product.demo_created"}:
+            kind = "added"
+        elif action in {"product.updated"}:
+            kind = "edited"
+        elif "deleted" in action or "removed" in action:
+            kind = "removed"
+        elif action == "product.status_changed" and details.get("is_active") is False:
+            kind = "unpublished"
+        else:
+            continue
+        totals[kind] += 1
+        day = event.created_at.date().isoformat()
+        daily.setdefault(day, {"date": day, "added": 0, "edited": 0, "removed": 0, "unpublished": 0})
+        daily[day][kind] += 1
+        activity.append({
+            "id": event.id, "date": event.created_at.isoformat(), "action": kind,
+            "product_id": int(event.entity_id) if str(event.entity_id or "").isdigit() else None,
+            "sku": details.get("sku", ""), "actor": actor_name or actor_email or "System",
+            "actor_email": actor_email or "", "details": details,
+        })
+    return {
+        "period": {"start_date": period_start.isoformat(), "end_date": period_end.isoformat()},
+        "totals": totals,
+        "daily": [daily[key] for key in sorted(daily)],
+        "activity": activity,
+        "truncated": len(events) == 1000,
+        "note": "Added and edited counts come from product audit events. Unpublished counts are products removed from the public catalogue; permanent deletion is reported only when a product.deleted/product.removed audit event exists.",
+    }
+
+
 @router.get("/reports/customer-engagement")
 def customer_engagement_report(
     start_date: date | None = None,
