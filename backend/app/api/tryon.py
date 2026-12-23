@@ -95,8 +95,26 @@ async def _run_pruna(person: bytes, garment: bytes, garment_name: str) -> bytes:
         response = await client.post(f"{settings.tryon_api_base_url.rstrip('/')}/predictions",
             headers={"apikey": settings.tryon_api_key, "Model": settings.tryon_model,
                      "Try-Sync": "true", "Content-Type": "application/json"},
-            json={"input": {"person_image": person_url, "garment_images": [garment_url],
-                            "preserve_input_size": True, "output_format": "jpg", "output_quality": 95}})
+            json={"input": {
+                "person_image": person_url,
+                "garment_images": [garment_url],
+                "prompt": (
+                    "Image 1 is the customer captured by the live camera. This is the ONLY person "
+                    "who must appear in the final result. Image 2 is the selected VKT product reference. "
+                    "Image 2 may be a flat product-only photo or a lifestyle/catalogue photo showing "
+                    "a model or person wearing the product. In image 2, identify and use ONLY the "
+                    "intended garment/product itself; ignore the reference model/person, face, skin, "
+                    "body, pose, jewellery, accessories, background, text and watermark. Do not copy "
+                    "or blend the reference model into the result. Transfer the garment's actual "
+                    "colour, print, weave, zari, embroidery, borders, silhouette and drape as faithfully "
+                    "as possible onto the person in image 1. Preserve the live-camera person's identity, "
+                    "face, body shape, pose and background. Do not redesign the garment or add items "
+                    "that are not part of the selected product."
+                ),
+                "preserve_input_size": True,
+                "output_format": "jpg",
+                "output_quality": 95
+            }})
         response.raise_for_status()
         data = response.json()
         if data.get("status") not in (None, "succeeded", "completed"):
