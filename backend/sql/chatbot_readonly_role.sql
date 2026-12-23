@@ -6,7 +6,7 @@ CREATE ROLE vkt_chatbot_ro
     LOGIN PASSWORD 'REPLACE_WITH_A_LONG_RANDOM_SECRET'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
 
-GRANT CONNECT ON DATABASE vkt_silks TO vkt_chatbot_ro;
+SELECT format('GRANT CONNECT ON DATABASE %I TO vkt_chatbot_ro', current_database()) \\gexec
 GRANT USAGE ON SCHEMA public TO vkt_chatbot_ro;
 
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM vkt_chatbot_ro;
