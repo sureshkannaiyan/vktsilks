@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import uuid
 from collections import defaultdict, deque
 from datetime import datetime
 from decimal import Decimal
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session, selectinload, load_only
 from ..config import settings
 from ..db import get_db, get_chatbot_db
 from ..models import Product, ProductVariant
-from ..models_platform import Campaign
+from ..models_platform import Campaign, ChatInteraction
 from ..services.pricing import quote_product_prices
 from ..services.ai_credits import provider_credits_low, credits_message
 
@@ -48,6 +49,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=500)
     history: list[ChatMessage] = Field(default_factory=list, max_length=6)
+    conversation_id: str | None = Field(default=None, max_length=64)
 
 
 _VKT_TOPIC_TERMS = (
@@ -258,7 +260,7 @@ def chatbot_status():
 
 
 @router.post("/chat")
-async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_chatbot_db)):
+async def chat(payload: ChatRequest, request: Request, catalogue_db: Session = Depends(get_chatbot_db), log_db: Session = Depends(get_db)):
     if not settings.chatbot_enabled:
         raise HTTPException(status_code=503, detail="The VKT chat assistant is currently unavailable.")
     if not settings.openai_api_key:
@@ -308,7 +310,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
                         args = json.loads(call.get("arguments") or "{}")
                         if not isinstance(args, dict):
                             raise ValueError("Invalid tool arguments")
-                        value = await run_in_threadpool(_execute_tool, call.get("name", ""), args, db)
+                        value = await run_in_threadpool(_execute_tool, call.get("name", ""), args, catalogue_db)
                     except Exception:
                         value = {"error": "The requested store information could not be retrieved."}
                     outputs.append({
@@ -342,7 +344,20 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
             output_check.raise_for_status()
             if output_check.json().get("results", [{}])[0].get("flagged"):
                 answer = "I can help with VKT Silks & Sarees products, offers and order enquiries. Please rephrase your question."
-        return {"answer": answer}
+        # Persist only redacted text; never store customer identity, IP, auth token or device data.
+        conversation_id = payload.conversation_id or str(uuid.uuid4())
+        try:
+            log_db.add(ChatInteraction(
+                conversation_id=conversation_id,
+                user_message=_redact_personal_data(payload.message.strip()),
+                assistant_response=_redact_personal_data(answer),
+                model_name=settings.chatbot_model,
+                tool_names=tool_names[:5],
+            ))
+            log_db.commit()
+        except Exception:
+            log_db.rollback()
+        return {"answer": answer, "conversation_id": conversation_id}
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
