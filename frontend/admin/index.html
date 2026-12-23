@@ -20,6 +20,25 @@
     .error{color:#a52836;font-size:13px}.success{color:#177348;font-size:13px}.hidden{display:none!important}
     @media(max-width:760px){.shell{padding:14px}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.top{align-items:flex-start}.item{align-items:flex-start;flex-direction:column}}
   
+    /* Compact product workspace */
+    .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+    #products.grid{grid-template-columns:minmax(360px,.92fr) minmax(440px,1.08fr);gap:12px;align-items:start}
+    #products>.grid>.panel{min-width:0;padding:14px;border-radius:13px}
+    #products h2{font-size:18px;margin:2px 0 12px}
+    #products label{font-size:11px;margin:7px 0 4px}
+    #products input:not([type=checkbox]):not([type=file]),#products select,#products textarea{min-width:0;padding:8px 10px;border-radius:8px;font-size:13px;min-height:36px}
+    #products textarea{min-height:76px}
+    #products .row{gap:8px;margin-top:6px}
+    #products .row>div{min-width:0;flex:1 1 125px}
+    #products button{padding:9px 11px;font-size:12px}
+    #products .variant-heading{margin-top:13px}
+    #products .variant-list{gap:7px;margin-top:7px}
+    #products .variant-row{padding:8px;gap:7px}
+    #products #productSearch{flex:2 1 170px}
+    #products #productSearch~button{flex:1 1 80px}
+    @media(max-width:1050px){#products.grid{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:760px){#products>.grid>.panel{padding:12px}#products .row>div{flex:1 1 130px}#products .row{gap:7px}}
+    @media(max-width:420px){#products .row>div{flex-basis:100%}#products #productSearch~button{flex:1 1 100%}}
     /* Admin workspace layout */
     #appPanel{padding-left:258px;min-height:100vh}
     .top{position:sticky;top:0;z-index:20;background:#fff;margin:0 -24px 22px;padding:14px 24px;border-bottom:1px solid #e2eaf1;box-shadow:0 3px 14px #173f5b08}
@@ -465,16 +484,16 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       <section id="products" class="section">
         <div class="grid">
           <div class="panel"><h2 id="productFormTitle">Add product</h2><input id="productId" type="hidden">
-            <label>SKU</label><input id="productSku">
-            <label>Slug</label><input id="productSlug">
-            <label>Product name</label><input id="productName">
-            <label>Category</label><input id="productCategory" placeholder="Silk Sarees">
-            <label>Description</label><textarea id="productDescription"></textarea>
-            <div class="row"><div><label>Base price (₹)</label><input id="productPrice" type="number" min="0.01" step="0.01"></div><div><label>Retail price (₹)</label><input id="productRetailPrice" type="number" min="0.01" step="0.01" placeholder="Defaults to base price"></div><div><label>Wholesale price (₹)</label><input id="productWholesalePrice" type="number" min="0.01" step="0.01"></div></div>
-            <div class="row"><div><label>Retail minimum quantity</label><input id="productRetailMinQty" type="number" min="1" value="1"></div><div><label>Wholesale minimum quantity</label><input id="productWholesaleMinQty" type="number" min="1" value="1"></div><div><label>Sale price (₹, optional)</label><input id="productSalePrice" type="number" min="0" step="0.01"></div><div><label>Purchase / cost price (₹)</label><input id="productCostPrice" type="number" min="0" step="0.01" placeholder="For profit reports"></div></div>
-            <div class="row"><div><label>Bulk offer starts at quantity</label><input id="productBulkMinQty" type="number" min="0" value="0" placeholder="0 = disabled"></div><div><label>Bulk discount type</label><select id="productBulkDiscountType"><option value="">No bulk discount</option><option value="percentage">Percentage (%)</option><option value="fixed">Flat amount (₹ per unit)</option></select></div><div><label>Bulk discount value</label><input id="productBulkDiscountValue" type="number" min="0.01" step="0.01"></div></div>
-            <label>Stock quantity</label><input id="productStock" type="number" min="0" value="0">
-            <label>Product images</label><input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp" multiple><button id="uploadProductImageBtn" class="secondary" type="button" style="margin-top:8px">Upload selected images</button><p id="productUploadMessage" class="muted">Add multiple product photos. Remove or replace images before saving.</p><div id="productImageGallery" class="product-image-gallery"></div><textarea id="productImages" class="hidden" aria-label="Managed product image paths"></textarea>
+            <label class="sr-only" for="productSku">SKU</label><input id="productSku" placeholder="SKU" aria-label="SKU">
+            <label class="sr-only" for="productSlug">Slug</label><input id="productSlug" placeholder="Slug" aria-label="Slug">
+            <label class="sr-only" for="productName">Product name</label><input id="productName" placeholder="Product name" aria-label="Product name">
+            <label class="sr-only" for="productCategory">Category</label><input id="productCategory" placeholder="Category · e.g. Silk Sarees" aria-label="Category">
+            <label class="sr-only" for="productDescription">Description</label><textarea id="productDescription" placeholder="Description" aria-label="Description"></textarea>
+            <div class="row"><div><label class="sr-only" for="productPrice">Base price (₹)</label><input id="productPrice" aria-label="Base price (₹)" placeholder="Base price (₹)" type="number" min="0.01" step="0.01"></div><div><label class="sr-only" for="productRetailPrice">Retail price (₹)</label><input id="productRetailPrice" aria-label="Retail price (₹)" type="number" min="0.01" step="0.01" placeholder="Retail price · defaults to base"></div><div><label class="sr-only" for="productWholesalePrice">Wholesale price (₹)</label><input id="productWholesalePrice" aria-label="Wholesale price (₹)" placeholder="Wholesale price (₹)" type="number" min="0.01" step="0.01"></div></div>
+            <div class="row"><div><label class="sr-only" for="productRetailMinQty">Retail minimum quantity</label><input id="productRetailMinQty" aria-label="Retail minimum quantity" placeholder="Retail min. qty" type="number" min="1" value="1"></div><div><label class="sr-only" for="productWholesaleMinQty">Wholesale minimum quantity</label><input id="productWholesaleMinQty" aria-label="Wholesale minimum quantity" placeholder="Wholesale min. qty" type="number" min="1" value="1"></div><div><label class="sr-only" for="productSalePrice">Sale price (₹, optional)</label><input id="productSalePrice" aria-label="Sale price (₹, optional)" placeholder="Sale price (optional)" type="number" min="0" step="0.01"></div><div><label class="sr-only" for="productCostPrice">Purchase / cost price (₹)</label><input id="productCostPrice" aria-label="Purchase / cost price (₹)" type="number" min="0" step="0.01" placeholder="Cost price · profit reports"></div></div>
+            <div class="row"><div><label class="sr-only" for="productBulkMinQty">Bulk offer starts at quantity</label><input id="productBulkMinQty" aria-label="Bulk offer starts at quantity" placeholder="Bulk offer starts at qty" type="number" min="0" value="0"></div><div><label class="sr-only" for="productBulkDiscountType">Bulk discount type</label><select aria-label="Bulk discount type" id="productBulkDiscountType"><option value="">No bulk discount</option><option value="percentage">Percentage (%)</option><option value="fixed">Flat amount (₹ per unit)</option></select></div><div><label class="sr-only" for="productBulkDiscountValue">Bulk discount value</label><input id="productBulkDiscountValue" aria-label="Bulk discount value" placeholder="Discount value" type="number" min="0.01" step="0.01"></div></div>
+            <label class="sr-only" for="productStock">Stock quantity</label><input id="productStock" aria-label="Stock quantity" placeholder="Stock quantity" type="number" min="0" value="0">
+            <label class="sr-only" for="productImageFile">Product images</label><input aria-label="Product images" id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp" multiple><button id="uploadProductImageBtn" class="secondary" type="button" style="margin-top:8px">Upload selected images</button><p id="productUploadMessage" class="muted">Add multiple product photos. Remove or replace images before saving.</p><div id="productImageGallery" class="product-image-gallery"></div><textarea id="productImages" class="hidden" aria-label="Managed product image paths"></textarea>
             <div class="variant-heading"><div><h3>Product options</h3><p class="muted">Add sizes, colours or other choices available for this product.</p></div><button id="addProductVariant" class="secondary" type="button">+ Add option</button></div><div id="productVariants" class="variant-list"></div>
             <label class="checkline"><input id="productNewArrival" type="checkbox"> Mark as new arrival</label><label>Publish product</label><select id="productActive"><option value="false">Save as draft</option><option value="true">Publish</option></select>
             <div class="row" style="margin-top:14px"><button id="saveProductBtn">Save product</button><button id="resetProductBtn" class="secondary">New product</button></div><p id="productMessage" class="muted"></p>
