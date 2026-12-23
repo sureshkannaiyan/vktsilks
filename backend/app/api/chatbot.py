@@ -110,6 +110,8 @@ def _redact_personal_data(value: str) -> str:
     value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[email redacted]", value)
     value = re.sub(r"(?<!\w)(?:\+?91[-\s]?)?[6-9]\d{9}(?!\w)", "[phone redacted]", value)
     value = re.sub(r"\b\d{12,19}\b", "[number redacted]", value)
+    value = re.sub(r"(?i)\\b[A-Z]{5}\\d{4}[A-Z]\\b", "[tax id redacted]", value)
+    value = re.sub(r"(?i)\\b[A-Z0-9._-]{2,}@(upi|ybl|okaxis|okhdfcbank|oksbi|paytm)\\b", "[UPI id redacted]", value)
     return value[:500]
 
 
@@ -257,7 +259,7 @@ def _extract_text(payload: dict) -> str:
 
 @router.get("/status")
 def chatbot_status():
-    return {"enabled":settings.chatbot_enabled,"configured":bool(settings.openai_api_key)}
+    return {"enabled":settings.chatbot_enabled,"configured":bool(settings.openai_api_key and settings.chatbot_database_url)}
 
 
 @router.post("/chat")
