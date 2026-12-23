@@ -67,6 +67,10 @@ function setBusy(button,busy,label){
  }
 }
 function image(p){let x=(p.images||[]).find(i=>i.is_primary)||(p.images||[])[0];return x?(x.image_path.startsWith('/')||x.image_path.startsWith('http')?x.image_path:'/media/'+x.image_path):'';}
+function cartImageUrl(path){if(!path)return '';return path.startsWith('/')||path.startsWith('http')?path:'/media/'+path;}
+function updateCartBadge(count){const badge=$('#count');if(badge){badge.textContent=String(Math.max(0,Number(count)||0));badge.setAttribute('aria-label',String(count||0)+' items in cart');}const tool=$('.cart-tool');if(tool)tool.setAttribute('aria-label','Shopping cart, '+Math.max(0,Number(count)||0)+' items');}
+async function refreshCartBadge(){if(!token){updateCartBadge(0);return;}try{const cart=await api('/cart');updateCartBadge((cart.items||[]).reduce((sum,item)=>sum+Number(item.quantity||0),0));}catch(_){}}
+
 let catalogueSkip=0,catalogueHasMore=true,catalogueLoading=false;
 function productPrice(p){return Number(p.campaign_price??p.sale_price??p.price??0);}
 function productImages(p){return (p.images||[]).slice().sort((a,b)=>Number(Boolean(b.is_primary))-Number(Boolean(a.is_primary))).map(x=>x.image_path?(x.image_path.startsWith('/')||x.image_path.startsWith('http')?x.image_path:'/media/'+x.image_path):'').filter(Boolean);}
@@ -387,7 +391,7 @@ async function openWishlist(){
 function ensureLogin(){if(token)return true;login();return false;}
 async function add(p,variantId,button,quantity=1,pricingMode='retail'){
  if(!ensureLogin())return;
- setBusy(button,true,'Adding…');try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity,pricing_mode:pricingMode})});note('Added to cart.');}
+ setBusy(button,true,'Adding…');try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity,pricing_mode:pricingMode})});await refreshCartBadge();note('Added to cart.');}
  catch(e){note(e.message);}finally{setBusy(button,false);}
 }
 async function wish(p,button){if(!ensureLogin())return;setBusy(button,true,'Saving…');try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});note('Added to wishlist.');}catch(e){note(e.message);}finally{setBusy(button,false);}}
@@ -527,13 +531,15 @@ function showCart(){
  if(!token){login();return;}
  const cartButton=$('.cart-tool');setBusy(cartButton,true,'Loading cart…');api('/cart').then(c=>{
   const rows=c.items||[],box=$('#cart .modal');if(!box)return;
-  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Your Cart</h2>'+(rows.length?rows.map(i=>'<p><strong>'+esc(i.name)+'</strong> '+esc(i.variant||'')+' · '+esc(i.pricing_mode||'retail').toUpperCase()+' × '+i.quantity+' — '+money(i.line_total)+(Number(i.bulk_discount_amount)>0?' <small>(bulk savings '+money(Number(i.bulk_discount_amount)*Number(i.quantity))+')</small>':'')+' <button class="vkt-remove" data-id="'+i.id+'">Remove</button></p>').join(''):'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to Checkout</button>':'')+'<button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
-  $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});showCart();}catch(e){note(e.message);}});
+  box.innerHTML='<button class="x" data-cart-close="true">×</button><h2>Your Cart</h2>'+(rows.length?'<div class="vkt-cart-list">'+rows.map(i=>'<article class="vkt-cart-item">'+(i.image?'<img class="vkt-cart-image" src="'+esc(cartImageUrl(i.image))+'" alt="'+esc(i.name)+'" loading="lazy">':'<div class="vkt-cart-image vkt-cart-no-image">VKT</div>')+'<div class="vkt-cart-info"><strong>'+esc(i.name)+'</strong>'+(i.variant?'<small>'+esc(i.variant)+'</small>':'')+'<small>'+esc(i.pricing_mode||'retail').toUpperCase()+' · Qty '+Number(i.quantity)+'</small><b>'+money(i.line_total)+'</b></div><button class="vkt-remove" data-id="'+i.id+'">Remove</button></article>').join('')+'</div>':'<p>Your cart is currently empty.</p>')+'<h3>Total: '+money(c.grand_total)+'</h3>'+(rows.length?'<button class="btn" id="vkt-checkout">Continue to Checkout</button>':'')+'<button class="btn" data-cart-close="true">Continue shopping</button>';
+
+   $$('[data-cart-close]',box).forEach(b=>b.addEventListener('click',()=>hideModal('cart')));
+  $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
   $('#vkt-checkout')?.addEventListener('click',showCheckout);showModal('cart');
  }).catch(e=>note(e.message)).finally(()=>setBusy(cartButton,false));
 }
 function addressForm(){
- return '<h3>New delivery address</h3><div class="vkt-new-address-fields"><label>Full name<input name="full_name" required maxlength="160" autocomplete="name"></label><label>Mobile number<input name="phone" required type="tel" maxlength="30" autocomplete="tel"></label><label>Address line 1<input name="address_line1" required maxlength="250" autocomplete="address-line1"></label><label>Address line 2<input name="address_line2" maxlength="250" autocomplete="address-line2"></label><label>City<input name="city" required maxlength="100" autocomplete="address-level2"></label><label>State<input name="state" required maxlength="100" autocomplete="address-level1"></label><label>PIN code<input name="postal_code" required maxlength="20" inputmode="numeric" autocomplete="postal-code"></label><label>Country<input name="country" value="India" required maxlength="80" autocomplete="country-name"></label><label class="vkt-save-address-choice"><input name="save_address" type="checkbox" value="true" checked> Save this address to my account for future orders</label></div>';
+ return '<h3>New delivery address</h3><div class="vkt-new-address-fields vkt-checkout-address-grid">'+[['full_name','Full name','text','name'],['phone','Mobile number','tel','tel'],['address_line1','Address line 1','text','address-line1'],['address_line2','Address line 2 (optional)','text','address-line2'],['city','City','text','address-level2'],['state','State','text','address-level1'],['postal_code','PIN code','text','postal-code'],['country','Country','text','country-name']].map(([name,label,type,autocomplete])=>'<label class="vkt-checkout-field"><input name="'+name+'" placeholder=" " '+(name==='country'?'value="India" ':'')+(name==='address_line2'?'':'required ')+'type="'+type+'" maxlength="'+(name==='phone'?30:name==='address_line1'||name==='address_line2'?250:name==='full_name'?160:100)+'" autocomplete="'+autocomplete+'"><span>'+label+'</span></label>').join('')+'<label class="vkt-save-address-choice"><input name="save_address" type="checkbox" value="true" checked> <span>Save this address for future orders</span></label></div>';
 }
 async function ensureRazorpay(){
  if(window.Razorpay)return;
@@ -557,7 +563,7 @@ async function launchRazorpay(order,box,button){
      const verified=await api('/payments/verify',{method:'POST',body:JSON.stringify(response)});
      box.innerHTML='<h2>Payment submitted successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Payment verification is being completed securely. Your order status will update automatically after gateway confirmation.</p><p>Reference: '+esc(response.razorpay_payment_id)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
      note(verified.status==='paid'?'Payment received.':'Payment verification pending. Please check My Orders shortly.');
-     const n=$('#count');if(n)n.textContent='0';
+     updateCartBadge(0);
     }catch(err){box.innerHTML='<h2>Payment verification pending</h2><p>We received a payment response, but could not confirm it yet. Do not pay again immediately.</p><p>Order: '+esc(order.order_number)+'</p><p>'+esc(err.message)+'</p><button class="btn" id="vkt-payment-status">Check My Orders</button>';$('#vkt-payment-status').onclick=()=>{hideModal('cart');note('Open My Account → My Orders to check the latest payment status.');};}
    },
    modal:{ondismiss:()=>{if(button){button.disabled=false;button.textContent='Retry Online Payment';}note('Payment window closed. Your order is saved for a short time; you can retry payment from this checkout.');}},
@@ -583,7 +589,7 @@ async function showCheckout(){
    (hasSaved?'<section class="vkt-saved-address-choice"><h3>Choose delivery address</h3><label>Saved addresses<select id="vkt-checkout-address" name="address_id" required>'+options+'</select></label></section>':'<p class="vkt-checkout-hint">Add your delivery address to continue. You can save it to your account for next time.</p>')+
    '<button class="vkt-add-new-address" id="vkt-add-new-address" type="button">'+(hasSaved?'＋ Add another delivery address':'＋ Enter delivery address')+'</button>'+
    '<section id="vkt-new-address-wrap" '+(hasSaved?'hidden':'')+'>'+addressForm()+(hasSaved?'<button class="vkt-cancel-new-address" id="vkt-cancel-new-address" type="button">Use saved address instead</button>':'')+'</section>'+
-   '<label>Order notes<textarea name="customer_notes" maxlength="1000"></textarea></label>'+
+   '<label class="vkt-checkout-notes">Order notes (optional)<textarea name="customer_notes" maxlength="1000" placeholder="Any delivery instructions?"></textarea></label>'+
    '<div class="vkt-coupon-box"><label for="vkt-coupon-code">Coupon code</label><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" placeholder="Enter coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
@@ -824,7 +830,7 @@ vktCompactAccountStyle.textContent=`
 document.head.append(vktCompactAccountStyle);
 
 const vktBrandStyle=document.createElement('style');vktBrandStyle.textContent=".vkt-modal-brand{display:flex;align-items:center;gap:12px;margin:0 42px 16px 0;color:#5c1838;font:700 16px Georgia,serif}.vkt-modal-brand img{width:104px;height:58px;object-fit:contain;border-radius:8px;background:#fff8ec}.vkt-account-head{margin-top:4px}@media(max-width:600px){.vkt-modal-brand{gap:8px;font-size:14px}.vkt-modal-brand img{width:82px;height:48px}}";document.head.append(vktBrandStyle);
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();refreshCartBadge();},{once:true});else{bind();refreshCartBadge();}
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();
 const vktChatScript=document.createElement('script');vktChatScript.src='/chatbot-widget.js';vktChatScript.defer=true;document.head.append(vktChatScript);
