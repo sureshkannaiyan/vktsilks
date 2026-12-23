@@ -238,8 +238,9 @@ def _active_offers(db: Session) -> dict:
 
 def _execute_tool(name: str, args: dict, db: Session) -> dict:
     # Enforce a database-level read-only transaction for all GPT catalogue reads.
-    if db.get_bind().dialect.name == "postgresql":
+    if db.get_bind().dialect.name == "postgresql" and not db.info.get("chatbot_read_only"):
         db.connection().exec_driver_sql("SET TRANSACTION READ ONLY")
+        db.info["chatbot_read_only"] = True
     if name == "search_products": return _search_products(db, args)
     if name == "get_product_details": return _product_details(db, args)
     if name == "recommend_products": return _recommend_products(db, args)
