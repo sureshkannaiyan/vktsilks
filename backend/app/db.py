@@ -1,4 +1,5 @@
 from sqlalchemy import create_engine
+from fastapi import HTTPException
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from .config import settings
 
@@ -13,7 +14,7 @@ ChatbotSessionLocal = sessionmaker(bind=chatbot_engine, autoflush=False, autocom
 
 def get_chatbot_db():
     if ChatbotSessionLocal is None:
-        raise RuntimeError("CHATBOT_DATABASE_URL is not configured.")
+        raise HTTPException(status_code=503, detail="The VKT assistant is temporarily unavailable while its read-only database account is being configured.")
     db = ChatbotSessionLocal()
     try:
         yield db
