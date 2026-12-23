@@ -74,23 +74,23 @@ try {
   if (await signInButton.count()) {
     await signInButton.click();
     await page.locator("#account").waitFor({ state: "visible", timeout: 10000 });
+    const accountLayout = await page.locator("#account .modal").evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        width: rect.width,
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      };
+    });
+    if (accountLayout.left < -1 || accountLayout.right > 361 || accountLayout.scrollWidth > accountLayout.clientWidth + 2) {
+      failures.push(`mobile-360 account modal overflow: ${JSON.stringify(accountLayout)}`);
+    }
+    await page.screenshot({ path: "artifacts/mobile-360-account-modal.png", fullPage: false });
   } else {
     failures.push("Customer sign-in control is missing from the storefront.");
   }
-  const accountLayout = await page.locator("#account .modal").evaluate(el => {
-    const rect = el.getBoundingClientRect();
-    return {
-      left: rect.left,
-      right: rect.right,
-      width: rect.width,
-      scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
-    };
-  });
-  if (accountLayout.left < -1 || accountLayout.right > 361 || accountLayout.scrollWidth > accountLayout.clientWidth + 2) {
-    failures.push(`mobile-360 account modal overflow: ${JSON.stringify(accountLayout)}`);
-  }
-  await page.screenshot({ path: "artifacts/mobile-360-account-modal.png", fullPage: false });
 
   if (failures.length) {
     console.error("Responsive acceptance failures:");
