@@ -191,3 +191,33 @@ def moderate_product_review(
     ))
     db.commit()
     return {"id": review.id, "status": review.status}
+
+
+@router.get("/api/v1/public/customer-reviews")
+def list_landing_customer_reviews(db: Session = Depends(get_db)):
+    """Return up to 20 newest approved reviews for the public landing page."""
+    rows = db.execute(
+        select(ProductReview, Customer, Product)
+        .join(Customer, Customer.id == ProductReview.customer_id)
+        .join(Product, Product.id == ProductReview.product_id)
+        .where(
+            ProductReview.status == "approved",
+            Product.is_active.is_(True),
+        )
+        .order_by(ProductReview.created_at.desc(), ProductReview.id.desc())
+        .limit(20)
+    ).all()
+    items = []
+    for review, customer, product in rows:
+        payload = _review_payload(review, customer)
+        items.append({
+            "id": payload["id"],
+            "rating": payload["rating"],
+            "title": payload["title"],
+            "body": payload["body"],
+            "customer_name": payload["customer_name"],
+            "verified_purchase": True,
+            "created_at": payload["created_at"],
+            "product_name": product.name,
+        })
+    return {"items": items, "count": len(items)}
