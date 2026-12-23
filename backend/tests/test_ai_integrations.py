@@ -21,6 +21,21 @@ def test_chatbot_tools_are_explicitly_allowlisted():
         "search_products", "get_product_details", "get_active_offers",
         "recommend_products",
     }
+    assert not any("order" in name or "payment" in name or "customer" in name or
+                   "wallet" in name or "staff" in name or "admin" in name
+                   for name in names)
+
+
+def test_chatbot_database_access_is_read_only_and_does_not_write_audit_events():
+    import inspect
+    from app.api import chatbot
+
+    source = inspect.getsource(chatbot)
+    assert 'SET TRANSACTION READ ONLY' in source
+    assert '_persist_audit_event' not in source
+    assert 'db.add(' not in source
+    assert 'db.commit(' not in source
+    assert 'db.delete(' not in source
 
 
 def test_chatbot_public_tool_allowlist_has_no_private_data_tools():
