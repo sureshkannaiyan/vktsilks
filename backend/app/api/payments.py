@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models_platform import Customer, Order, Payment, PaymentRefund, User, InventoryReservation, AuditEvent
+from ..models_platform import Cart, CartItem, Customer, Order, Payment, PaymentRefund, User, InventoryReservation, AuditEvent
 from ..security import get_current_user, require_roles
 from ..services.email import send_order_email
 
@@ -217,6 +217,62 @@ def create_razorpay_order(
         "currency": "INR",
         "order_number": order.order_number,
     }
+
+
+@router.post("/api/v1/payments/orders/{order_id}/cod")
+def convert_unpaid_order_to_cod(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Convert an active unpaid Razorpay order to COD without losing its items."""
+    customer = _customer_for_user(db, user)
+    order = db.scalar(select(Order).where(
+        Order.id == order_id, Order.customer_id == customer.id
+    ).with_for_update())
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    if order.payment_status == "paid":
+        raise HTTPException(status_code=409, detail="This order is already paid.")
+    if order.status not in {"pending_payment", "payment_review"}:
+        raise HTTPException(status_code=409, detail="This order can no longer be changed to Cash on Delivery.")
+    payment = db.scalar(select(Payment).where(
+        Payment.order_id == order.id
+    ).order_by(Payment.id.desc()).with_for_update())
+    if payment is None or payment.gateway != "razorpay" or payment.status in {"captured", "refunded", "expired"}:
+        raise HTTPException(status_code=409, detail="No active unpaid online payment exists for this order.")
+    reservations = db.scalars(select(InventoryReservation).where(
+        InventoryReservation.order_id == order.id
+    ).with_for_update()).all()
+    if not reservations or any(
+        row.status != "reserved" or row.expires_at <= datetime.utcnow()
+        for row in reservations
+    ):
+        raise HTTPException(status_code=409, detail="The stock reservation has expired. Please return to your cart and place the order again.")
+    for reservation in reservations:
+        reservation.status = "committed"
+        reservation.committed_at = datetime.utcnow()
+    payment.gateway = "cod"
+    payment.gateway_order_id = None
+    payment.gateway_payment_id = None
+    payment.status = "pending"
+    payment.signature_verified = False
+    payment.gateway_response = {"converted_from": "razorpay", "reason": "customer_selected_cod"}
+    order.payment_method = "cod"
+    order.payment_status = "pending"
+    order.status = "placed"
+    cart = db.scalar(select(Cart).where(Cart.customer_id == customer.id).with_for_update())
+    if cart is not None:
+        for row in db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()).all():
+            db.delete(row)
+    db.commit()
+    try:
+        send_order_email(db, order.id, invoice=False)
+    except Exception:
+        pass
+    return {"order_id": order.id, "order_number": order.order_number,
+            "status": order.status, "payment_method": "cod",
+            "payment_status": order.payment_status, "grand_total": order.grand_total}
 
 
 @router.post("/api/v1/payments/verify")
@@ -483,6 +539,11 @@ async def razorpay_webhook(
             # Successful capture moves the order into the existing fulfilment workflow.
             order.payment_status = "paid"
             order.status = "placed"
+    if order and order.payment_status == "paid":
+        cart = db.scalar(select(Cart).where(Cart.customer_id == order.customer_id).with_for_update())
+        if cart is not None:
+            for cart_item in db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()).all():
+                db.delete(cart_item)
     db.commit()
     if order and order.payment_status == "paid":
         try:
