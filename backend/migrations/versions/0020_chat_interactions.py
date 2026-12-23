@@ -13,6 +13,8 @@ depends_on = None
 
 
 def upgrade():
+    if "chat_interactions" in sa.inspect(op.get_bind()).get_table_names():
+        return
     op.create_table(
         "chat_interactions",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -28,6 +30,8 @@ def upgrade():
 
 
 def downgrade():
+    if "chat_interactions" not in sa.inspect(op.get_bind()).get_table_names():
+        return
     op.drop_index("ix_chat_interactions_created_at", table_name="chat_interactions")
     op.drop_index("ix_chat_interactions_conversation_id", table_name="chat_interactions")
     op.drop_table("chat_interactions")
