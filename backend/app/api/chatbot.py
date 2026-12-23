@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
@@ -72,11 +73,11 @@ _FOLLOWUP_TERMS = ("it", "that", "this", "those", "them", "more", "cheaper", "si
 
 def _is_vkt_related(message: str, history: list[ChatMessage]) -> bool:
     text = message.casefold().strip()
-    if any(term in text for term in _VKT_TOPIC_TERMS):
+    if any(re.search(r"\b" + re.escape(term) + r"\b", text) for term in _VKT_TOPIC_TERMS):
         return True
     # Allow short natural follow-ups only when the recent conversation is already about VKT.
     recent = " ".join(item.content.casefold() for item in history[-4:] if item.role in {"user", "assistant"})
-    return len(text.split()) <= 8 and any(term in recent for term in _VKT_TOPIC_TERMS) and any(
+    return len(text.split()) <= 8 and any(re.search(r"\b" + re.escape(term) + r"\b", recent) for term in _VKT_TOPIC_TERMS) and any(
         term in text.split() for term in _FOLLOWUP_TERMS
     )
 
@@ -152,10 +153,13 @@ def _recommend_products(db: Session, args: dict) -> dict:
         Product.is_active.is_(True), Product.stock_quantity > 0
     )
     terms = [value for value in (query, occasion, colour) if value]
-    for term in terms:
-        pattern = f"%{term}%"
-        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.category.ilike(pattern),
-                              Product.description.ilike(pattern), Product.sku.ilike(pattern)))
+    if terms:
+        text_filters = []
+        for term in terms:
+            pattern = f"%{term}%"
+            text_filters.extend((Product.name.ilike(pattern), Product.category.ilike(pattern),
+                                 Product.description.ilike(pattern), Product.sku.ilike(pattern)))
+        stmt = stmt.where(or_(*text_filters))
     if category:
         stmt = stmt.where(Product.category.ilike(f"%{category}%"))
     if max_price is not None:
