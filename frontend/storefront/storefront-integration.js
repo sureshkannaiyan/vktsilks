@@ -399,15 +399,15 @@ function tryOn(product, preferredVariantId=null){
  '<main class="vkt-live-main"><div class="vkt-live-toolbar"><button type="button" id="vkt-toggle-drawer">☷ Browse products</button><div class="vkt-mode-switch"><button type="button" class="is-active" data-mode="catalogue">Catalogue</button><button type="button" data-mode="cloth">My cloth</button></div><span id="vkt-camera-label">Front camera</span></div>'+
  '<div class="vkt-live-stage"><video id="vkt-live-video" autoplay muted playsinline></video><img id="vkt-live-preview" alt="Captured photograph" hidden><div class="vkt-live-empty" id="vkt-live-empty"><span>✦</span><strong>Your camera preview will appear here</strong><small>Allow camera access to begin</small></div><div class="vkt-stage-tip" id="vkt-stage-tip">Stand comfortably and keep your full outfit in frame.</div></div>'+
  '<div class="vkt-capture-strip"><div class="vkt-capture-card"><div><strong>1. Your photo</strong><small id="vkt-person-state">Required · full-length photo</small></div><button type="button" id="vkt-capture-person" disabled>◎ Capture</button><label>Upload<input type="file" id="vkt-person-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div><div class="vkt-capture-card vkt-garment-capture" id="vkt-garment-capture"><div><strong>2. Cloth photo</strong><small id="vkt-garment-state">Spread the cloth clearly in frame</small></div><button type="button" id="vkt-capture-garment" disabled>◎ Capture cloth</button><label>Upload<input type="file" id="vkt-garment-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div></div>'+
- '<div class="vkt-live-actions"><button type="button" class="vkt-camera-switch" id="vkt-camera-switch" disabled>↻ Switch camera</button><label class="vkt-camera-consent"><input type="checkbox" id="vkt-kiosk-consent"> I agree to secure processing of my photos</label><button type="button" id="vkt-generate" disabled>✦ Generate Try-On</button></div><p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
+ '<div class="vkt-live-actions"><button type="button" class="vkt-camera-switch" id="vkt-camera-switch" disabled>↻ Switch camera</button><button type="button" class="vkt-camera-switch" id="vkt-camera-reconnect" disabled>⟳ Reconnect camera</button><label class="vkt-camera-consent"><input type="checkbox" id="vkt-kiosk-consent"> I agree to secure processing of my photos</label><button type="button" id="vkt-generate" disabled>✦ Generate Try-On</button></div><p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
  document.body.append(overlay);
  const $id=id=>overlay.querySelector('#'+id);
  const video=$id('vkt-live-video'),preview=$id('vkt-live-preview'),empty=$id('vkt-live-empty'),status=$id('vkt-kiosk-status');
- let stream=null,facing='user',personFile=null,garmentFile=null,selectedProduct=product||null,selectedVariantId=preferredVariantId||null,mode='catalogue',previewUrl=null,busy=false;
+ let stream=null,facing='user',personFile=null,garmentFile=null,selectedProduct=product||null,selectedVariantId=preferredVariantId||null,mode='catalogue',previewUrl=null,busy=false,cameraRequest=0,resultView=null;
  let products=[],categories=[];
  const variantsFor=p=>(p?.variants||[]).filter(v=>Number(v.stock_quantity)>0);
  function setStatus(message,error=false){status.textContent=message;status.classList.toggle('is-error',error);}
- function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.srcObject=null;$id('vkt-capture-person').disabled=true;$id('vkt-capture-garment').disabled=true;$id('vkt-camera-switch').disabled=true;}
+ function stopCamera(){cameraRequest++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.pause();video.srcObject=null;$id('vkt-capture-person').disabled=true;$id('vkt-capture-garment').disabled=true;$id('vkt-camera-switch').disabled=true;$id('vkt-camera-reconnect').disabled=true;}
  function close(){stopCamera();if(previewUrl)URL.revokeObjectURL(previewUrl);overlay.remove();document.removeEventListener('keydown',onKey);}
  function onKey(e){if(e.key==='Escape')close();}
  function updateGenerate(){
@@ -434,15 +434,27 @@ function tryOn(product, preferredVariantId=null){
   photoState();
  }
  async function startCamera(){
-  stopCamera();
+  stopCamera();const request=++cameraRequest;
   if(!navigator.mediaDevices?.getUserMedia){setStatus('Camera is unavailable in this browser. Use the upload controls.',true);return;}
+  setStatus('Connecting to camera…');$id('vkt-camera-reconnect').disabled=true;
   try{
-   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:1600}}});
-   video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;await video.play();
-   $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;$id('vkt-camera-switch').disabled=false;
+   const nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:1600}}});
+   if(request!==cameraRequest){nextStream.getTracks().forEach(t=>t.stop());return;}
+   stream=nextStream;video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;await video.play();
+   if(request!==cameraRequest)return;
+   $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;$id('vkt-camera-switch').disabled=false;$id('vkt-camera-reconnect').disabled=false;
    $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
    setStatus(facing==='user'?'Camera ready. Capture your full-length photo.':'Rear camera ready. Capture your cloth when using My cloth mode.');
-  }catch(error){stopCamera();setStatus(error.name==='NotAllowedError'?'Camera permission was denied. Allow access or upload photos.':'Unable to start camera. Please use photo upload.',true);}
+  }catch(error){if(request===cameraRequest){stopCamera();$id('vkt-camera-reconnect').disabled=false;setStatus(error.name==='NotAllowedError'?'Camera permission was denied. Allow access in browser settings, then reconnect.':'Camera connection failed. Select Reconnect camera to try again, or upload photos.',true);}}
+ }
+ function showGeneratedResult(url){
+  const stage=$id('vkt-live-stage'),captureStrip=$id('vkt-capture-strip'),actions=$id('vkt-live-actions');
+  if(!resultView){resultView=document.createElement('section');resultView.id='vkt-generated-result';resultView.className='vkt-generated-result';resultView.innerHTML='<div class="vkt-generated-result-head"><strong>Your VKT look is ready</strong><button type="button" id="vkt-result-close" aria-label="Close generated result">×</button></div><img id="vkt-generated-image" alt="Generated Virtual Try-On result"><button type="button" id="vkt-back-live">← Back to live camera</button>';stage.parentNode.insertBefore(resultView,stage);$id('vkt-result-close').onclick=returnToLive;$id('vkt-back-live').onclick=returnToLive;}
+  $id('vkt-generated-image').src=url;resultView.hidden=false;stage.hidden=true;captureStrip.hidden=true;actions.hidden=true;
+ }
+ async function returnToLive(){
+  if(resultView)resultView.hidden=true;$id('vkt-live-stage').hidden=false;$id('vkt-capture-strip').hidden=false;$id('vkt-live-actions').hidden=false;
+  video.hidden=false;preview.hidden=true;empty.hidden=true;setStatus('Reconnecting to your camera…');await startCamera();
  }
  function capture(type){
   if(!video.videoWidth||!video.videoHeight){setStatus('Camera is not ready yet.',true);return;}
@@ -482,7 +494,7 @@ function tryOn(product, preferredVariantId=null){
  $id('vkt-capture-person').onclick=()=>capture('person');$id('vkt-capture-garment').onclick=()=>capture('garment');
  $id('vkt-person-upload').onchange=e=>setImage(e.target.files?.[0],'person');
  $id('vkt-garment-upload').onchange=e=>setImage(e.target.files?.[0],'garment');
- $id('vkt-camera-switch').onclick=()=>{facing=facing==='user'?'environment':'user';startCamera();};
+ $id('vkt-camera-switch').onclick=()=>{facing=facing==='user'?'environment':'user';startCamera();};$id('vkt-camera-reconnect').onclick=()=>startCamera();
  $id('vkt-kiosk-consent').onchange=updateGenerate;
  $id('vkt-kiosk-history').onclick=async()=>{try{const user=await api('/auth/me');close();await showCustomerDashboard(user);document.querySelector('#account [data-tab="tryon"]')?.click();}catch(error){setStatus(error.message||'Unable to open Try-On History.',true);}};
  $id('vkt-generate').onclick=async()=>{
@@ -503,7 +515,7 @@ function tryOn(product, preferredVariantId=null){
    }
    if(state!=='completed'){setStatus('Your Try-On is still processing. Find it in My Account → Try-On History.');return;}
    const imageResponse=await fetch(result.result_url,{headers:{Authorization:'Bearer '+token}});if(!imageResponse.ok)throw new Error('The generated image could not be loaded.');
-   const blob=await imageResponse.blob();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);preview.src=previewUrl;preview.hidden=false;video.hidden=true;empty.hidden=true;stopCamera();setStatus('Your VKT Virtual Try-On is ready and saved to your history.');
+   const blob=await imageResponse.blob();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);stopCamera();showGeneratedResult(previewUrl);setStatus('Your VKT Virtual Try-On is ready and saved to your history.');
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
   finally{busy=false;updateGenerate();}
  };
