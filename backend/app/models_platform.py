@@ -483,3 +483,16 @@ class CouponRedemption(Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id", ondelete="RESTRICT"), index=True)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+
+class ChatInteraction(Base):
+    """PII-redacted public chatbot transcript; no account, IP or customer identifiers."""
+    __tablename__ = "chat_interactions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(String(64), index=True)
+    user_message: Mapped[str] = mapped_column(Text)
+    assistant_response: Mapped[str] = mapped_column(Text)
+    model_name: Mapped[str] = mapped_column(String(100), default="")
+    tool_names: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)

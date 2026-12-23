@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import uuid
 from collections import defaultdict, deque
 from datetime import datetime
 from decimal import Decimal
@@ -15,12 +16,12 @@ from pydantic import BaseModel, Field
 from redis import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, selectinload, load_only
 
 from ..config import settings
-from ..db import get_db
-from ..models import Product
-from ..models_platform import Campaign
+from ..db import get_db, get_chatbot_db
+from ..models import Product, ProductVariant
+from ..models_platform import Campaign, ChatInteraction
 from ..services.pricing import quote_product_prices
 from ..services.ai_credits import provider_credits_low, credits_message
 
@@ -48,6 +49,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=500)
     history: list[ChatMessage] = Field(default_factory=list, max_length=6)
+    conversation_id: str | None = Field(default=None, max_length=64)
 
 
 _VKT_TOPIC_TERMS = (
@@ -108,6 +110,8 @@ def _redact_personal_data(value: str) -> str:
     value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[email redacted]", value)
     value = re.sub(r"(?<!\w)(?:\+?91[-\s]?)?[6-9]\d{9}(?!\w)", "[phone redacted]", value)
     value = re.sub(r"\b\d{12,19}\b", "[number redacted]", value)
+    value = re.sub(r"(?i)\b[A-Z]{5}\d{4}[A-Z]\b", "[tax id redacted]", value)
+    value = re.sub(r"(?i)\b[A-Z0-9._-]{2,}@(upi|ybl|okaxis|okhdfcbank|oksbi|paytm)\b", "[UPI id redacted]", value)
     return value[:500]
 
 
@@ -123,11 +127,19 @@ def _tool_definitions() -> list[dict[str, Any]]:
 def _search_products(db: Session, args: dict) -> dict:
     query, category = str(args.get("query", "")).strip()[:100], str(args.get("category", "")).strip()[:100]
     limit = max(1, min(int(args.get("limit", 5)), 8))
-    stmt = select(Product).options(selectinload(Product.variants)).where(Product.is_active.is_(True))
+    stmt = select(Product).options(
+        load_only(Product.id, Product.slug, Product.name, Product.category, Product.description,
+                  Product.price, Product.sale_price, Product.retail_price, Product.wholesale_price,
+                  Product.retail_min_order_qty, Product.wholesale_min_order_qty, Product.bulk_min_quantity,
+                  Product.bulk_discount_type, Product.bulk_discount_value, Product.stock_quantity,
+                  Product.is_active, Product.is_new_arrival, Product.created_at),
+        selectinload(Product.variants).load_only(ProductVariant.id, ProductVariant.product_id,
+            ProductVariant.variant_type, ProductVariant.variant_value, ProductVariant.stock_quantity,
+            ProductVariant.additional_price)
+    ).where(Product.is_active.is_(True))
     if query:
         pattern = f"%{query}%"
-        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.sku.ilike(pattern),
-                              Product.description.ilike(pattern), Product.category.ilike(pattern)))
+        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.description.ilike(pattern), Product.category.ilike(pattern)))
     if category:
         stmt = stmt.where(Product.category.ilike(category))
     rows = db.scalars(stmt.order_by(Product.created_at.desc()).limit(limit)).all()
@@ -151,9 +163,16 @@ def _recommend_products(db: Session, args: dict) -> dict:
     mode = args.get("pricing_mode") if args.get("pricing_mode") in {"retail", "wholesale"} else "retail"
     max_price = Decimal(str(args["max_price_inr"])) if args.get("max_price_inr") is not None else None
     price_column = Product.wholesale_price if mode == "wholesale" else Product.retail_price
-    stmt = select(Product).options(selectinload(Product.variants)).where(
-        Product.is_active.is_(True), Product.stock_quantity > 0
-    )
+    stmt = select(Product).options(
+        load_only(Product.id, Product.slug, Product.name, Product.category, Product.description,
+                  Product.price, Product.sale_price, Product.retail_price, Product.wholesale_price,
+                  Product.retail_min_order_qty, Product.wholesale_min_order_qty, Product.bulk_min_quantity,
+                  Product.bulk_discount_type, Product.bulk_discount_value, Product.stock_quantity,
+                  Product.is_active, Product.is_new_arrival, Product.created_at),
+        selectinload(Product.variants).load_only(ProductVariant.id, ProductVariant.product_id,
+            ProductVariant.variant_type, ProductVariant.variant_value, ProductVariant.stock_quantity,
+            ProductVariant.additional_price)
+    ).where(Product.is_active.is_(True), Product.stock_quantity > 0)
     if mode == "wholesale":
         stmt = stmt.where(Product.wholesale_price.is_not(None))
     terms = [value for value in (query, occasion, colour) if value]
@@ -162,7 +181,7 @@ def _recommend_products(db: Session, args: dict) -> dict:
         for term in terms:
             pattern = f"%{term}%"
             text_filters.extend((Product.name.ilike(pattern), Product.category.ilike(pattern),
-                                 Product.description.ilike(pattern), Product.sku.ilike(pattern)))
+                                 Product.description.ilike(pattern)))
         stmt = stmt.where(or_(*text_filters))
     if category:
         stmt = stmt.where(Product.category.ilike(f"%{category}%"))
@@ -185,8 +204,15 @@ def _recommend_products(db: Session, args: dict) -> dict:
 
 def _product_details(db: Session, args: dict) -> dict:
     slug = str(args.get("slug", "")).strip()[:180]
-    product = db.scalar(select(Product).options(selectinload(Product.variants)).where(
-        Product.slug == slug, Product.is_active.is_(True)))
+    product = db.scalar(select(Product).options(
+        load_only(Product.id, Product.slug, Product.name, Product.category, Product.description,
+                  Product.price, Product.sale_price, Product.retail_price, Product.wholesale_price,
+                  Product.retail_min_order_qty, Product.wholesale_min_order_qty, Product.bulk_min_quantity,
+                  Product.bulk_discount_type, Product.bulk_discount_value, Product.stock_quantity, Product.is_active),
+        selectinload(Product.variants).load_only(ProductVariant.id, ProductVariant.product_id,
+            ProductVariant.variant_type, ProductVariant.variant_value, ProductVariant.stock_quantity,
+            ProductVariant.additional_price)
+    ).where(Product.slug == slug, Product.is_active.is_(True)))
     if product is None:
         return {"found":False}
     quote = quote_product_prices(db, [product])[product.id]
@@ -202,7 +228,11 @@ def _product_details(db: Session, args: dict) -> dict:
 
 def _active_offers(db: Session) -> dict:
     now = datetime.utcnow()
-    rows = db.scalars(select(Campaign).where(Campaign.status == "active", Campaign.starts_at <= now,
+    rows = db.scalars(select(Campaign).options(load_only(Campaign.id, Campaign.name, Campaign.description,
+        Campaign.discount_type, Campaign.discount_value, Campaign.starts_at, Campaign.ends_at,
+        Campaign.priority, Campaign.status, Campaign.apply_to_all, Campaign.campaign_type,
+        Campaign.daily_start_time, Campaign.daily_end_time, Campaign.weekdays)).where(
+        Campaign.status == "active", Campaign.starts_at <= now,
         Campaign.ends_at >= now).order_by(Campaign.priority.asc()).limit(20)).all()
     return {"offers":[{"name":c.name,"description":c.description[:500],"discount_type":c.discount_type,
         "discount_value":str(c.discount_value),"ends_at":c.ends_at.isoformat()} for c in rows]}
@@ -210,8 +240,9 @@ def _active_offers(db: Session) -> dict:
 
 def _execute_tool(name: str, args: dict, db: Session) -> dict:
     # Enforce a database-level read-only transaction for all GPT catalogue reads.
-    if db.get_bind().dialect.name == "postgresql":
+    if db.get_bind().dialect.name == "postgresql" and not db.info.get("chatbot_read_only"):
         db.connection().exec_driver_sql("SET TRANSACTION READ ONLY")
+        db.info["chatbot_read_only"] = True
     if name == "search_products": return _search_products(db, args)
     if name == "get_product_details": return _product_details(db, args)
     if name == "recommend_products": return _recommend_products(db, args)
@@ -228,11 +259,11 @@ def _extract_text(payload: dict) -> str:
 
 @router.get("/status")
 def chatbot_status():
-    return {"enabled":settings.chatbot_enabled,"configured":bool(settings.openai_api_key)}
+    return {"enabled":settings.chatbot_enabled,"configured":bool(settings.openai_api_key and settings.chatbot_database_url)}
 
 
 @router.post("/chat")
-async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db)):
+async def chat(payload: ChatRequest, request: Request, catalogue_db: Session = Depends(get_chatbot_db), log_db: Session = Depends(get_db)):
     if not settings.chatbot_enabled:
         raise HTTPException(status_code=503, detail="The VKT chat assistant is currently unavailable.")
     if not settings.openai_api_key:
@@ -265,7 +296,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
             moderation = await client.post(
                 "https://api.openai.com/v1/moderations",
                 headers=headers,
-                json={"model": "omni-moderation-latest", "input": payload.message.strip()},
+                json={"model": "omni-moderation-latest", "input": _redact_personal_data(payload.message.strip())},
             )
             moderation.raise_for_status()
             if moderation.json().get("results", [{}])[0].get("flagged"):
@@ -282,7 +313,7 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
                         args = json.loads(call.get("arguments") or "{}")
                         if not isinstance(args, dict):
                             raise ValueError("Invalid tool arguments")
-                        value = await run_in_threadpool(_execute_tool, call.get("name", ""), args, db)
+                        value = await run_in_threadpool(_execute_tool, call.get("name", ""), args, catalogue_db)
                     except Exception:
                         value = {"error": "The requested store information could not be retrieved."}
                     outputs.append({
@@ -316,7 +347,20 @@ async def chat(payload: ChatRequest, request: Request, db: Session = Depends(get
             output_check.raise_for_status()
             if output_check.json().get("results", [{}])[0].get("flagged"):
                 answer = "I can help with VKT Silks & Sarees products, offers and order enquiries. Please rephrase your question."
-        return {"answer": answer}
+        # Persist only redacted text; never store customer identity, IP, auth token or device data.
+        conversation_id = payload.conversation_id or str(uuid.uuid4())
+        try:
+            log_db.add(ChatInteraction(
+                conversation_id=conversation_id,
+                user_message=_redact_personal_data(payload.message.strip()),
+                assistant_response=_redact_personal_data(answer),
+                model_name=settings.chatbot_model,
+                tool_names=tool_names[:5],
+            ))
+            log_db.commit()
+        except Exception:
+            log_db.rollback()
+        return {"answer": answer, "conversation_id": conversation_id}
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:

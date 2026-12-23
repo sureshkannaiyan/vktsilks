@@ -15,7 +15,7 @@
     #vkt-chat-input{min-width:0;flex:1;border:1px solid #d7c4a7;border-radius:22px;padding:10px 13px}
     #vkt-chat-send{border:0;border-radius:22px;padding:0 16px;background:#8e174b;color:#fff;font-weight:700}
     #vkt-chat-send:disabled{opacity:.5}
-    #vkt-chat-guidance{padding:0 14px 9px;color:#75624f;font-size:11px}
+    #vkt-chat-guidance{padding:0 14px 5px;color:#75624f;font-size:11px}#vkt-chat-disclaimer{padding:0 14px 10px;color:#8a7b6c;font-size:10px;line-height:1.35}
     #vkt-chat-input.vkt-chat-offtopic{border-color:#b42318;background:#fff5f4}
     @media(max-width:560px){#vkt-chat-launch{right:12px;bottom:12px}#vkt-chat-panel{right:10px;bottom:70px}}
   `;
@@ -24,11 +24,19 @@
   launch.id = "vkt-chat-launch"; launch.type = "button"; launch.textContent = "Chat with VKT";
   const panel = document.createElement("section");
   panel.id = "vkt-chat-panel";
-  panel.innerHTML = '<div id="vkt-chat-head"><div><strong>VKT Store Assistant</strong><small>Products · Offers · Order help</small></div><button id="vkt-chat-close" aria-label="Close chat">×</button></div><div id="vkt-chat-log" aria-live="polite"><div class="vkt-chat-bubble vkt-chat-assistant">Vanakkam! How can I help you explore VKT collections today?</div></div><form id="vkt-chat-form"><input id="vkt-chat-input" maxlength="500" placeholder="Ask about VKT sarees, fabrics, prices or orders…" aria-label="Ask a VKT product or service question" autocomplete="off" required><button id="vkt-chat-send" type="submit">Send</button></form><div id="vkt-chat-guidance" aria-live="polite">VKT topics only · 500 characters maximum</div>';
+  panel.innerHTML = '<div id="vkt-chat-head"><div><strong>VKT Store Assistant</strong><small>Products · Offers · Order help</small></div><button id="vkt-chat-close" aria-label="Close chat">×</button></div><div id="vkt-chat-log" aria-live="polite"><div class="vkt-chat-bubble vkt-chat-assistant">Vanakkam! How can I help you explore VKT collections today?</div></div><form id="vkt-chat-form"><input id="vkt-chat-input" maxlength="500" placeholder="Ask about VKT sarees, fabrics, prices or orders…" aria-label="Ask a VKT product or service question" autocomplete="off" required><button id="vkt-chat-send" type="submit">Send</button></form><div id="vkt-chat-guidance" aria-live="polite">VKT topics only · 500 characters maximum</div><div id="vkt-chat-disclaimer">AI-generated responses may occasionally be inaccurate. Verify product details, prices, offers and availability with VKT before purchase. Do not share personal or payment details.</div>';
   document.body.append(launch, panel);
   const log = panel.querySelector("#vkt-chat-log"), form = panel.querySelector("#vkt-chat-form");
   const input = panel.querySelector("#vkt-chat-input"), send = panel.querySelector("#vkt-chat-send");
   const history = [];
+  let conversationId = "";
+  try {
+    conversationId = sessionStorage.getItem("vkt_chat_conversation_id") || "";
+    if (!conversationId) {
+      conversationId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("vkt-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+      sessionStorage.setItem("vkt_chat_conversation_id", conversationId);
+    }
+  } catch (_) { conversationId = "vkt-" + Date.now(); }
   const guidance = panel.querySelector("#vkt-chat-guidance");
   const topicTerms = ["vkt","silk","saree","sari","salwar","kurti","dress","blouse","textile","fabric","cotton","kanchipuram","banarasi","handloom","weaving","colour","color","red","blue","green","pink","gold","maroon","wedding","bridal","bride","engagement","festival","function","party","occasion","gift","collection","product","price","budget","discount","offer","wholesale","retail","bulk","quantity","minimum order","stock","available","size","variant","delivery","shipping","courier","tracking","order","payment","refund","return","exchange","cancel","cart","checkout","purchase","buy","store","shop","address","contact","support","tryon","try-on","measurement","recommend","suggest","looking for","need","want","show me","compare","hi","hello","vanakkam","thanks","thank you","bye","help"];
   const followupTerms = ["it","that","this","those","them","more","cheaper","similar","another","yes","no","please","colour","color","price","size","available","show","recommend","budget"];
@@ -61,10 +69,11 @@
     add("user", message); input.value = ""; send.disabled = true; send.textContent = "…";
     try {
       const token = localStorage.getItem("vkt_access_token") || "";
-      const response = await fetch(API + "/chatbot/chat", {method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({message,history:history.slice(-8)})});
+      const response = await fetch(API + "/chatbot/chat", {method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({message,history:history.slice(-8),conversation_id:conversationId})});
       const data = await response.json().catch(()=>({}));
       if (!response.ok) throw new Error(data.detail || "Chat is temporarily unavailable.");
       const answer = String(data.answer || "I could not find an answer. Please try again.");
+      if (data.conversation_id) conversationId = data.conversation_id;
       add("assistant", answer); history.push({role:"user",content:message},{role:"assistant",content:answer});
       if (history.length > 8) history.splice(0, history.length - 8);
     } catch (error) { add("assistant", error.message || "Please try again in a moment."); }

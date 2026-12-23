@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 from ..models import Product
 from ..models_platform import Campaign, CampaignCategory, CampaignProduct
 
@@ -39,7 +39,7 @@ def quote_product_prices(db: Session, products: list[Product], now: datetime | N
     if instant.tzinfo is None:
         instant = instant.replace(tzinfo=timezone.utc)
 
-    candidates = db.scalars(select(Campaign).where(
+    candidates = db.scalars(select(Campaign).options(load_only(Campaign.id, Campaign.name, Campaign.discount_type, Campaign.discount_value, Campaign.max_discount_amount, Campaign.starts_at, Campaign.ends_at, Campaign.priority, Campaign.status, Campaign.apply_to_all, Campaign.campaign_type, Campaign.daily_start_time, Campaign.daily_end_time, Campaign.weekdays)).where(
         Campaign.status == "active",
         Campaign.starts_at <= instant,
         Campaign.ends_at > instant,

@@ -13,6 +13,7 @@ def test_chatbot_and_tryon_routes_are_registered():
     assert "/api/v1/virtual-tryon/jobs" in paths
     assert "/api/v1/virtual-tryon/jobs/{job_id}/result" in paths
     assert "/api/v1/admin/virtual-tryon/queue" in paths
+    assert "/api/v1/admin/chat-interactions" in paths
 
 
 def test_chatbot_tools_are_explicitly_allowlisted():
@@ -33,9 +34,12 @@ def test_chatbot_database_access_is_read_only_and_does_not_write_audit_events():
     source = inspect.getsource(chatbot)
     assert 'SET TRANSACTION READ ONLY' in source
     assert '_persist_audit_event' not in source
-    assert 'db.add(' not in source
-    assert 'db.commit(' not in source
-    assert 'db.delete(' not in source
+    execute_source = inspect.getsource(chatbot._execute_tool)
+    assert 'db.add(' not in execute_source
+    assert 'db.commit(' not in execute_source
+    assert 'db.delete(' not in execute_source
+    assert 'get_chatbot_db' in source
+    assert 'get_db' in source
 
 
 def test_chatbot_public_tool_allowlist_has_no_private_data_tools():
@@ -55,6 +59,11 @@ def test_chatbot_redacts_contact_and_payment_like_identifiers():
     assert "[email redacted]" in safe
     assert "[phone redacted]" in safe
     assert "[number redacted]" in safe
+    safe_sensitive = _redact_personal_data("PAN ABCDE1234F and UPI suresh@upi")
+    assert "ABCDE1234F" not in safe_sensitive
+    assert "suresh@upi" not in safe_sensitive
+    assert "[tax id redacted]" in safe_sensitive
+    assert "[UPI id redacted]" in safe_sensitive
 
 
 def test_tryon_image_normalisation_returns_jpeg():

@@ -328,6 +328,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="emails">Email Centre</button>
         <button data-tab="customers">CRM Customers</button>
         <button data-tab="liveUsers">Live Users Activity</button>
+        <button data-tab="chatHistory">AI Chat History</button>
         <button data-tab="crmReports">CRM Reports</button>
         <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
@@ -555,6 +556,21 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           <div id="liveUserSummary" class="grid" style="margin:12px 0"></div>
           <div id="liveUserList" class="list"><p class="muted">Loading live activity…</p></div>
           <p class="muted">Visitor identity is shown only when linked to a customer account. Anonymous session identifiers and precise location are not exposed.</p>
+        </div>
+      </section>
+
+
+      <section id="chatHistory" class="section">
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div><h2>AI Chat History</h2><p class="muted">Read-only view of VKT storefront assistant conversations. Personal contact and payment-like identifiers are redacted before storage.</p></div>
+            <button class="secondary" id="refreshChatHistory" type="button">Refresh</button>
+          </div>
+          <div class="row"><label>Conversation ID (optional)<input id="chatHistoryConversationId" maxlength="64" placeholder="Filter one conversation"></label><button class="secondary" id="filterChatHistory" type="button">Filter</button></div>
+          <div id="chatHistorySummary" class="muted" style="margin:12px 0"></div>
+          <div id="chatHistoryList" class="list"><p class="muted">Select AI Chat History to load records.</p></div>
+          <div class="row"><button class="secondary" id="chatHistoryPrevious" type="button" disabled>Previous</button><button class="secondary" id="chatHistoryNext" type="button" disabled>Next</button></div>
+          <p class="muted" style="font-size:11px">AI-generated content may occasionally be inaccurate. Staff should verify product, pricing and offer details before advising customers.</p>
         </div>
       </section>
 
@@ -813,6 +829,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
     if(btn.dataset.tab==="campaigns"){loadCampaigns().catch(e=>message("campaignMessage",e.message));loadCoupons().catch(e=>message("couponMessage",e.message));}
     if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
+    if(btn.dataset.tab==="chatHistory")loadChatHistory().catch(e=>message("chatHistorySummary",e.message));
     if(btn.dataset.tab==="crmReports")loadCrmReports().catch(e=>message("crmReportMessage",e.message));
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
     if(btn.dataset.tab==="tryonHistory"&&user?.role==="super_admin")loadSuperAdminTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
@@ -1579,6 +1596,34 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     });
   }
   $("refreshLiveUsers").onclick=()=>loadLiveUsers().catch(e=>message("liveUserList",e.message));
+
+  let chatHistoryOffset=0;
+  async function loadChatHistory(){
+    const conversationId=$("chatHistoryConversationId").value.trim();
+    const params=new URLSearchParams({limit:"50",offset:String(chatHistoryOffset)});
+    if(conversationId)params.set("conversation_id",conversationId);
+    const data=await request("/admin/chat-interactions?"+params.toString());
+    const root=$("chatHistoryList");root.innerHTML="";
+    $("chatHistorySummary").textContent=String(data.total)+" stored chat message(s) · showing "+String(chatHistoryOffset+1);
+    data.items.forEach(item=>{
+      const card=document.createElement("article");card.className="item";card.style.display="block";
+      const meta=document.createElement("div");meta.className="muted";meta.style.fontSize="11px";
+      meta.textContent=[new Date(item.created_at).toLocaleString(),item.model_name,"Conversation: "+item.conversation_id].filter(Boolean).join(" · ");
+      const question=document.createElement("p"),answer=document.createElement("p"),tools=document.createElement("small");
+      question.textContent="Customer: "+item.user_message;question.style.fontWeight="650";
+      answer.textContent="AI assistant: "+item.assistant_response;answer.style.whiteSpace="pre-wrap";
+      tools.className="muted";tools.style.fontSize="10px";tools.textContent="AI-generated response · Catalogue tools: "+(item.tool_names||[]).join(", ");
+      card.append(meta,question,answer,tools);root.append(card);
+    });
+    if(!data.items.length)root.textContent="No chat records found.";
+    $("chatHistoryPrevious").disabled=chatHistoryOffset<=0;
+    $("chatHistoryNext").disabled=chatHistoryOffset+data.items.length>=data.total;
+  }
+  $("refreshChatHistory").onclick=()=>{chatHistoryOffset=0;loadChatHistory().catch(e=>message("chatHistorySummary",e.message));};
+  $("filterChatHistory").onclick=()=>{chatHistoryOffset=0;loadChatHistory().catch(e=>message("chatHistorySummary",e.message));};
+  $("chatHistoryPrevious").onclick=()=>{chatHistoryOffset=Math.max(0,chatHistoryOffset-50);loadChatHistory().catch(e=>message("chatHistorySummary",e.message));};
+  $("chatHistoryNext").onclick=()=>{chatHistoryOffset+=50;loadChatHistory().catch(e=>message("chatHistorySummary",e.message));};
+
   async function loadCrmReports(){
     const data=await request("/admin/crm/reports");
     const cards=[
