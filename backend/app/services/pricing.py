@@ -18,13 +18,16 @@ class PriceQuote:
     discount_amount: Decimal
     campaign_id: int | None
     campaign_name: str | None
+    bulk_discount_amount: Decimal = Decimal("0.00")
+    pricing_mode: str = "retail"
+    minimum_order_quantity: int = 1
 
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def quote_product_prices(db: Session, products: list[Product], now: datetime | None = None) -> dict[int, PriceQuote]:
+def quote_product_prices(db: Session, products: list[Product], now: datetime | None = None, quantities: dict[int, int] | None = None, pricing_modes: dict[int, str] | None = None) -> dict[int, PriceQuote]:
     """Batch price calculation. One eligible campaign applies; lower priority number wins.
 
     Product.sale_price is the selling price before campaigns. Catalogue prices are
@@ -68,7 +71,23 @@ def quote_product_prices(db: Session, products: list[Product], now: datetime | N
 
     quotes: dict[int, PriceQuote] = {}
     for product in products:
-        base = Decimal(str(product.sale_price if product.sale_price is not None else product.price))
+        mode = (pricing_modes or {}).get(product.id, "retail")
+        quantity = int((quantities or {}).get(product.id, 1))
+        if mode not in {"retail", "wholesale"}:
+            mode = "retail"
+        selected_price = product.wholesale_price if mode == "wholesale" else product.retail_price
+        if selected_price is None:
+            selected_price = product.sale_price if product.sale_price is not None else product.price
+        base = Decimal(str(selected_price))
+        minimum = int(product.wholesale_min_order_qty or 1) if mode == "wholesale" else int(product.retail_min_order_qty or 1)
+        bulk_discount = Decimal("0.00")
+        if product.bulk_min_quantity and quantity >= int(product.bulk_min_quantity) and product.bulk_discount_type and product.bulk_discount_value:
+            value = Decimal(str(product.bulk_discount_value))
+            if product.bulk_discount_type == "percentage":
+                bulk_discount = (base * value / Decimal("100")).quantize(CENT, rounding=ROUND_HALF_UP)
+            elif product.bulk_discount_type == "fixed":
+                bulk_discount = value.quantize(CENT, rounding=ROUND_HALF_UP)
+            bulk_discount = min(max(bulk_discount, Decimal("0.00")), base)
         base = max(base, Decimal("0.00")).quantize(CENT, rounding=ROUND_HALF_UP)
         chosen = next((campaign for campaign in candidates if (
             campaign.apply_to_all
@@ -76,7 +95,8 @@ def quote_product_prices(db: Session, products: list[Product], now: datetime | N
             or product.category in category_targets.get(campaign.id, set())
         )), None)
         if chosen is None or base <= 0:
-            quotes[product.id] = PriceQuote(product.id, base, base, Decimal("0.00"), None, None)
+            final = max(Decimal("0.00"), base - bulk_discount).quantize(CENT, rounding=ROUND_HALF_UP)
+            quotes[product.id] = PriceQuote(product.id, base, final, bulk_discount, None, None, bulk_discount, mode, minimum)
             continue
 
         value = Decimal(str(chosen.discount_value))
@@ -89,8 +109,10 @@ def quote_product_prices(db: Session, products: list[Product], now: datetime | N
         if chosen.max_discount_amount is not None:
             discount = min(discount, Decimal(str(chosen.max_discount_amount)))
         discount = min(max(discount, Decimal("0.00")), base)
-        final = (base - discount).quantize(CENT, rounding=ROUND_HALF_UP)
-        quotes[product.id] = PriceQuote(product.id, base, final, discount, chosen.id, chosen.name)
+        campaign_discount = min(discount, max(Decimal("0.00"), base - bulk_discount))
+        total_discount = min(base, bulk_discount + campaign_discount)
+        final = (base - total_discount).quantize(CENT, rounding=ROUND_HALF_UP)
+        quotes[product.id] = PriceQuote(product.id, base, final, campaign_discount, chosen.id, chosen.name, bulk_discount, mode, minimum)
     return quotes
 
 
