@@ -9,6 +9,8 @@ on:
       - "frontend/**"
       - "docs/**"
       - ".github/workflows/deploy.yml"
+      - ".github/workflows/responsive-e2e.yml"
+      - "scripts/**"
 
 permissions:
   contents: read
