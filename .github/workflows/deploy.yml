@@ -172,8 +172,22 @@ jobs:
               raise SystemExit("DATABASE_URL must target the provisioned vkt_silks database.")
           if len(values.get("JWT_SECRET", "")) < 32:
               raise SystemExit("JWT_SECRET is missing or too short; refusing production startup.")
+
+          # Live Razorpay credentials are kept only in the VPS shared .env.
+          # Enable online checkout only when the complete live key set is present.
+          razorpay_key_id = values.get("RAZORPAY_KEY_ID", "")
+          razorpay_key_secret = values.get("RAZORPAY_KEY_SECRET", "")
+          razorpay_webhook_secret = values.get("RAZORPAY_WEBHOOK_SECRET", "")
+          if not razorpay_key_id.startswith("rzp_live_"):
+              raise SystemExit("Live Razorpay key ID is missing or is not a live-mode key; refusing deployment.")
+          if not razorpay_key_secret or not razorpay_webhook_secret:
+              raise SystemExit("Razorpay key secret or webhook secret is missing; refusing deployment.")
+          result = [line for line in result if not re.match(r"^\s*RAZORPAY_ENABLED\s*=", line)]
+          result.append("RAZORPAY_ENABLED=true")
+          text = "\n".join(result) + "\n"
           path.write_text(text)
           path.chmod(0o600)
+          print("Razorpay live configuration validated; online checkout enabled without logging secret values.")
           PY
 
           # Create an unprivileged runtime identity; root remains the deployment SSH user.
