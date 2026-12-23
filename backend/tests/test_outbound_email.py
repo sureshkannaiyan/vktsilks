@@ -47,3 +47,17 @@ def test_outbound_email_is_encrypted_and_statuses_are_tracked(monkeypatch):
         db.close()
         Base.metadata.drop_all(engine)
         engine.dispose()
+
+
+
+def test_vkt_email_shell_uses_current_brand_logo_and_contact_details():
+    rendered = email_service._vkt_branded_email_html(
+        subject="Order confirmation",
+        content_html="<p>Your order is confirmed.</p>",
+    )
+    assert "https://vktsilksandsarees.in/assets/images/vkt-brand-logo.webp" in rendered
+    assert "#2, Nawab Thottam Main Rd, Woraiyur, Tiruchirappalli, Tamil Nadu 620003" in rendered
+    assert "tel:+919515518080" in rendered
+    assert "+91 95155 18080" in rendered
+    assert "contact@vktsilksandsarees.in" in rendered
+    assert "+91 82200 33325" not in rendered
