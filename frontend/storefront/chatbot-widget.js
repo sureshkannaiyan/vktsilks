@@ -34,9 +34,13 @@
   const followupTerms = ["it","that","this","those","them","more","cheaper","similar","another","yes","no","please","colour","color","price","size","available","show","recommend","budget"];
   const isVktRelated = value => {
     const text = value.trim().toLowerCase();
-    if (topicTerms.some(term => text.includes(term))) return true;
+    const matches = (source, term) => new RegExp("\\\\b" + term.replace(/[.*+?^\u0024{}()|[\\]\\\\]/g, "\\\\    if (topicTerms.some(term => text.includes(term))) return true;
     const recent = history.map(item => item.content.toLowerCase()).join(" ");
     return text.split(/\\s+/).length <= 8 && topicTerms.some(term => recent.includes(term)) &&
+") + "\\\\b").test(source);
+    if (topicTerms.some(term => matches(text, term))) return true;
+    const recent = history.map(item => item.content.toLowerCase()).join(" ");
+    return text.split(/\\s+/).length <= 8 && topicTerms.some(term => matches(recent, term)) &&
       text.split(/\\s+/).some(term => followupTerms.includes(term));
   };
   const validateTopic = () => {
