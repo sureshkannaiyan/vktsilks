@@ -496,7 +496,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           <div class="panel">
             <h2>Shipment queue</h2>
             <p class="muted">Select an order to create or update its courier details and tracking history. No courier account integration is required.</p>
-            <div class="row"><select id="shippingFilter"><option value="">All orders</option><option value="placed">Placed</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="shipped">Shipped</option><option value="delivered">Delivered</option></select><button id="refreshShipping" class="secondary" type="button">Refresh</button></div>
+            <div class="row"><select id="shippingFilter"><option value="">All shipment statuses</option><option value="packed">Packed</option><option value="dispatched">Dispatched</option><option value="in_transit">In transit</option><option value="out_for_delivery">Out for delivery</option><option value="delivered">Delivered</option><option value="failed_delivery">Failed delivery</option><option value="returned">Returned</option></select><button id="refreshShipping" class="secondary" type="button">Refresh</button></div>
             <div id="shippingOrderList" class="list"></div>
           </div>
           <div class="panel">
@@ -522,6 +522,13 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             </div>
             <h3>Tracking history</h3><div id="shipmentTimeline" class="list"><p class="muted">No shipment selected.</p></div>
           </div>
+        </div>
+        <div class="panel" style="margin-top:14px">
+          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>Delivery performance report</h2><p class="muted">Shipment status, courier workload and average dispatch-to-delivery time.</p></div><div class="row"><button id="refreshDeliveryReport" class="secondary" type="button">Refresh report</button><button id="exportDeliveryReport" class="secondary" type="button">Export CSV</button></div></div>
+          <div id="deliveryReportSummary" class="grid"></div>
+          <div class="grid" style="margin-top:12px"><div><h3>By shipment status</h3><div id="deliveryStatusReport" class="list"></div></div><div><h3>By courier</h3><div id="deliveryCourierReport" class="list"></div></div></div>
+          <div><h3>Recent shipments</h3><div id="deliveryRecentReport" class="list"></div></div>
+          <p id="deliveryReportMessage" class="muted" aria-live="polite"></p>
         </div>
       </section>
 
@@ -1424,6 +1431,26 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     });
     if(!(shipment.events||[]).length)timeline.textContent="No tracking events yet.";
   }
+  async function loadDeliveryReport(){
+    const data=await request("/admin/shipping/reports");
+    window.currentDeliveryReport=data;
+    const summary=data.summary||{},root=$("deliveryReportSummary");root.innerHTML="";
+    [["Shipments",summary.total_shipments||0],["Delivered",summary.delivered||0],["In progress",summary.pending||0],["Exceptions",summary.delivery_exceptions||0],["Delivery rate",Number(summary.delivery_rate_pct||0).toFixed(1)+"%"],["Avg. delivery time",summary.average_delivery_hours==null?"—":Number(summary.average_delivery_hours).toFixed(1)+" hrs"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const title=document.createElement("strong"),metric=document.createElement("div");title.textContent=label;metric.style.fontSize="22px";metric.style.fontWeight="800";metric.textContent=value;card.append(title,metric);root.append(card);});
+    const render=(id,items,key)=>{const el=$(id);el.innerHTML="";(items||[]).forEach(item=>{const row=document.createElement("div");row.className="item";const a=document.createElement("strong"),b=document.createElement("span");a.textContent=String(item[key]||"").replaceAll("_"," ").toUpperCase();b.textContent=String(item.shipments||0)+" shipments";row.append(a,b);el.append(row);});if(!el.children.length)el.textContent="No shipment data.";};
+    render("deliveryStatusReport",data.by_status,"status");render("deliveryCourierReport",data.by_courier,"courier");
+    const recent=$("deliveryRecentReport");recent.innerHTML="";
+    (data.recent_shipments||[]).slice(0,30).forEach(x=>{const row=document.createElement("div");row.className="item";const a=document.createElement("strong"),b=document.createElement("span");a.textContent=x.order_number+" · "+(x.courier_name||"Unassigned");b.textContent=[x.status.replaceAll("_"," "),x.awb_number,x.delivered_at?"Delivered "+new Date(x.delivered_at).toLocaleDateString():""].filter(Boolean).join(" · ");row.append(a,b);recent.append(row);});
+    if(!recent.children.length)recent.textContent="No shipments found for this period.";
+    $("deliveryReportMessage").textContent="Report refreshed.";
+  }
+  $("refreshDeliveryReport").onclick=()=>loadDeliveryReport().catch(e=>message("deliveryReportMessage",e.message));
+  $("exportDeliveryReport").onclick=()=>{
+    const data=window.currentDeliveryReport;if(!data){message("deliveryReportMessage","Refresh the report before exporting.");return;}
+    const rows=[["Order","Courier","Tracking number","Status","Created","Dispatched","Delivered"]];
+    (data.recent_shipments||[]).forEach(x=>rows.push([x.order_number,x.courier_name,x.awb_number,x.status,x.created_at,x.shipped_at,x.delivered_at]));
+    const csv=rows.map(row=>row.map(value=>'"'+String(value??"").replaceAll('"','""')+'"').join(",")).join("\r\n");
+    const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="vkt-delivery-report.csv";link.click();URL.revokeObjectURL(url);
+  };
   $("refreshShipping").onclick=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
   $("shippingFilter").onchange=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
   $("saveShipmentDetails").onclick=async()=>{
@@ -1443,7 +1470,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       message("shippingMessage","Shipment progress updated.",true);await loadShipmentDetails(selectedShippingOrderId);await loadShippingQueue();await loadOrders();
     }catch(e){message("shippingMessage",e.message);}
   };
-  document.querySelector('[data-tab="shipping"]').addEventListener("click",()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message)));
+  document.querySelector('[data-tab="shipping"]').addEventListener("click",()=>{loadShippingQueue().catch(e=>message("shippingMessage",e.message));loadDeliveryReport().catch(e=>message("deliveryReportMessage",e.message));});
   async function loadRefunds(){
     const status=$("refundStatusFilter").value;
     const rows=await request("/admin/payments/refunds?limit=100"+(status?"&status="+encodeURIComponent(status):""));
