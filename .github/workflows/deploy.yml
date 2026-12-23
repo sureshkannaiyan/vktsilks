@@ -439,6 +439,89 @@ jobs:
             echo "Public HTTPS through Cloudflare Tunnel failed. Confirm both public hostnames route to http://127.0.0.1:8080 in Cloudflare Zero Trust."
             exit 1
           fi
+          # Retain the five newest release/venv pairs plus every release still in use.
+          # This runs only after both local and public HTTPS health checks pass.
+          python3 - <<'PY'
+          import os
+          import re
+          import shutil
+          import subprocess
+          from pathlib import Path
+
+          app = Path("/var/www/vktsilks")
+          releases_dir = app / "releases"
+          venvs_dir = app / "venvs"
+          hash_re = re.compile(r"^[0-9a-f]{40}$")
+          keep_count = 5
+          protected = set()
+
+          def protect_target(target):
+              match = re.search(r"/releases/([0-9a-f]{40})$", target or "")
+              if match:
+                  protected.add(match.group(1))
+
+          protect_target(os.path.realpath(app / "current"))
+          rollback = app / "current.rollback"
+          if rollback.is_symlink():
+              protect_target(os.path.realpath(rollback))
+
+          releases = [p for p in releases_dir.iterdir()
+                      if p.is_dir() and not p.is_symlink() and hash_re.fullmatch(p.name)]
+          releases.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+          protected.update(p.name for p in releases[:keep_count])
+
+          for service in ("vktsilks-api.service", "vktsilks-tryon-worker.service",
+                          "vktsilks-tryon-cleanup.service"):
+              try:
+                  value = subprocess.check_output(
+                      ["systemctl", "show", service, "-p", "ExecStart", "--value"],
+                      text=True, stderr=subprocess.DEVNULL)
+                  protected.update(re.findall(r"/venvs/([0-9a-f]{40})(?:/|\\s|$)", value))
+              except Exception:
+                  pass
+
+          for proc in Path("/proc").iterdir():
+              if not proc.name.isdigit():
+                  continue
+              try:
+                  cmd = (proc / "cmdline").read_bytes().decode(errors="ignore")
+                  cwd = os.readlink(proc / "cwd")
+                  protected.update(re.findall(
+                      r"/(?:releases|venvs)/([0-9a-f]{40})(?:/|\\s|$)", cmd + " " + cwd))
+              except Exception:
+                  continue
+
+          removed = 0
+          freed_estimate = 0
+          for release in releases:
+              sha = release.name
+              venv = venvs_dir / sha
+              if sha in protected or not venv.is_dir() or venv.is_symlink():
+                  continue
+              if release.parent != releases_dir or venv.parent != venvs_dir:
+                  continue
+              # Recheck live protections immediately before deletion.
+              if sha == os.path.basename(os.path.realpath(app / "current")):
+                  continue
+              if rollback.is_symlink() and sha == os.path.basename(os.path.realpath(rollback)):
+                  continue
+              for path in (venv, release):
+                  for root, dirs, files in os.walk(path, followlinks=False):
+                      for name in files:
+                          try:
+                              freed_estimate += (Path(root) / name).lstat().st_size
+                          except OSError:
+                              pass
+              shutil.rmtree(venv)
+              shutil.rmtree(release)
+              removed += 1
+              print(f"Removed old release and venv: {sha}")
+
+          print(f"Release retention complete: removed {removed} pair(s); "
+                f"estimated reclaimed {freed_estimate / (1024**3):.2f} GiB; "
+                f"kept at least {keep_count} newest plus active/in-use releases.")
+          PY
+
           echo "VKT release $SHA deployed and health-checked."
           REMOTE
 
