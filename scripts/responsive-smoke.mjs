@@ -36,7 +36,7 @@ try {
     await page.waitForTimeout(350);
     const layout = await page.evaluate(() => {
       const grid = document.querySelector(".products");
-      const columns = grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length : 0;
+      const columns = grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(" ").length : 0;
       const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
       const hero = document.querySelector(".hero");
       const heroRect = hero?.getBoundingClientRect();
