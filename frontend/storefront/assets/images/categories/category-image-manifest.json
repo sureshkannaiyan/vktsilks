@@ -1,0 +1,108 @@
+{
+  "asset_directory": "frontend/storefront/assets/images/categories/",
+  "format": "WebP, optimized to max 1200x800, quality 78",
+  "category_images": [
+    {
+      "category": "Handloom Sarees",
+      "file": "handloom-sarees.webp"
+    },
+    {
+      "category": "Cotton Sarees",
+      "file": "cotton-sarees.webp"
+    },
+    {
+      "category": "Silk Cotton Sarees",
+      "file": "silk-cotton-sarees.webp"
+    },
+    {
+      "category": "Soft Silk Sarees",
+      "file": "soft-silk-sarees.webp"
+    },
+    {
+      "category": "Original Silk Sarees",
+      "file": "original-silk-sarees.webp"
+    },
+    {
+      "category": "Venkatagiri Silk Sarees",
+      "file": "vengadagiri-silk-sarees.webp"
+    },
+    {
+      "category": "Gadwal Silk Sarees",
+      "file": "gadwal-silk-sarees.webp"
+    },
+    {
+      "category": "Pure Silk Sarees",
+      "file": "pure-silk-sarees.webp"
+    },
+    {
+      "category": "Bridal Silk Sarees",
+      "file": "bridal-silk-sarees.webp"
+    },
+    {
+      "category": "Fancy Sarees",
+      "file": "fancy-sarees.webp",
+      "note": "Temporary image mapping; dedicated sample not supplied."
+    },
+    {
+      "category": "Mulmul Sarees",
+      "file": "mulmul-sarees.webp"
+    },
+    {
+      "category": "Hand Printed Sarees",
+      "file": "hand-printed-sarees.webp"
+    },
+    {
+      "category": "Banarasi Silk Sarees",
+      "file": "banarasi-silk-sarees.webp"
+    },
+    {
+      "category": "Surat Sarees",
+      "file": "surat-sarees.webp"
+    },
+    {
+      "category": "Jaipur Cotton Sarees",
+      "file": "jaipur-cotton-sarees.webp"
+    },
+    {
+      "category": "Khadi Sarees",
+      "file": "khadi-sarees.webp"
+    },
+    {
+      "category": "Chudidhar and Materials",
+      "file": "chudidhar-and-materials.webp"
+    },
+    {
+      "category": "Salwar Materials",
+      "file": "salwar-materials.webp"
+    },
+    {
+      "category": "Stitched Salwars",
+      "file": "stitched-salwars.webp"
+    },
+    {
+      "category": "Aari Work Blouses",
+      "file": "aari-work-blouses.webp"
+    },
+    {
+      "category": "Stitched and Semi-Stitched",
+      "file": "stitched-and-semi-stitched.webp",
+      "note": "Uses the semi-stitched blouse sample as a temporary category visual."
+    },
+    {
+      "category": "Cotton Blouses",
+      "file": "cotton-blouses.webp"
+    },
+    {
+      "category": "Ajrakh Printed Shirts",
+      "file": "ajrakh-printed-shirts.webp"
+    },
+    {
+      "category": "9 Yards and 10 Yards Sarees",
+      "file": "9-yards-10-yards-sarees.webp"
+    },
+    {
+      "category": "Pochampalli Sarees",
+      "file": "pochampalli-sarees.webp"
+    }
+  ]
+}

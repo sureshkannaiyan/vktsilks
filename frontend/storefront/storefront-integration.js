@@ -173,16 +173,18 @@ async function load(reset=true){
  finally{catalogueLoading=false;}
 }
 async function loadCategories(){
- try{
-  categories=await api('/products/categories');
-  const select=$('#vkt-filter-category');
-  if(select){const current=select.value;select.innerHTML='<option value="">All collections</option>'+categories.map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+'</option>').join('');select.value=current;}
- }catch(e){categories=[];}
- $$('.cat').forEach(b=>b.addEventListener('click',()=>{
+ const configured=["Handloom Sarees","Cotton Sarees","Silk Cotton Sarees","Soft Silk Sarees","Original Silk Sarees","Venkatagiri Silk Sarees","Gadwal Silk Sarees","Pure Silk Sarees","Bridal Silk Sarees","Fancy Sarees","Mulmul Sarees","Hand Printed Sarees","Banarasi Silk Sarees","Surat Sarees","Jaipur Cotton Sarees","Khadi Sarees","Chudidhar and Materials","Salwar Materials","Stitched Salwars","Aari Work Blouses","Stitched and Semi-Stitched","Cotton Blouses","Ajrakh Printed Shirts","9 Yards and 10 Yards Sarees","Pochampalli Sarees"];
+ let serverCategories=[];
+ try{serverCategories=await api('/products/categories');}catch(e){serverCategories=[];}
+ const names=[...new Set([...configured,...(Array.isArray(serverCategories)?serverCategories.map(c=>String(c.name||c).trim()).filter(Boolean):[])])];
+ categories=names.map(name=>({name}));
+ const select=$('#vkt-filter-category');
+ if(select){const current=select.value;select.innerHTML='<option value="">All collections</option>'+categories.map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+'</option>').join('');select.value=current;}
+ $('.cat').forEach(b=>b.addEventListener('click',()=>{
   const label=(b.dataset.filter||b.textContent).trim().toLowerCase();
-  const match=categories.find(c=>String(c.name).trim().toLowerCase()===label)||categories.find(c=>String(c.name).trim().toLowerCase().includes(label)||label.includes(String(c.name).trim().toLowerCase()));
+  const match=categories.find(c=>String(c.name).trim().toLowerCase()===label);
   window.vktCategory=match?match.name:'';
-  const select=$('#vkt-filter-category');if(select)select.value=window.vktCategory;
+  const filter=$('#vkt-filter-category');if(filter)filter.value=window.vktCategory;
   load(true);
  }));
 }
