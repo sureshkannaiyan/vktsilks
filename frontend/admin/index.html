@@ -376,10 +376,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
         <button data-tab="shipping">Delivery & Shipping</button>
         <button data-tab="reports">Reports & Analytics</button>
         <button data-tab="emails">Email Centre</button>
-        <button data-tab="customers">CRM Customers</button>
+        <button data-tab="customers">CRM & Customers</button>
         <button data-tab="liveUsers">Live Users Activity</button>
         <button data-tab="chatHistory">AI Chat History</button>
-        <button data-tab="crmReports">CRM Reports</button>
         <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="cms" id="cmsTab">CMS Design Studio</button>
@@ -598,6 +597,16 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
             <div class="row"><select id="customerLifecycle"><option value="">All lifecycle stages</option><option value="new">New</option><option value="active">Active</option><option value="repeat">Repeat</option><option value="inactive">Inactive</option></select><select id="customerSourceFilter"><option value="">All sources</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select><select id="customerConsentFilter"><option value="">All consent states</option><option value="true">Marketing consent</option><option value="false">No marketing consent</option></select></div>
             <div id="customerList" class="list"></div><div class="row"><button class="secondary" id="loadMoreCustomers" type="button">Load more customers</button><span id="customerPageInfo" class="muted"></span></div><h3>Customer 360 profile</h3><div id="customer360" class="hint">Select a customer to view their CRM activity.</div></div>
         </div>
+
+        <div class="panel" style="margin-top:16px" id="crmReportsPanel">
+          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM insights & reminders</h2><p class="muted">Acquisition, lead pipeline, engagement and follow-up workload — all in one workspace.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh insights</button></div>
+
+          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM Reports & Reminders</h2><p class="muted">Customer acquisition, lead pipeline, engagement and follow-up workload.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh reports</button></div>
+          <div id="crmReportCards" class="grid" style="margin-top:14px"></div>
+          <div class="grid" style="margin-top:14px"><div class="panel"><h3>Lead pipeline</h3><div id="crmLeadReport" class="list"></div></div><div class="panel"><h3>Customers by source</h3><div id="crmSourceReport" class="list"></div></div><div class="panel"><h3>Most viewed products · 30 days</h3><div id="crmProductReport" class="list"></div></div><div class="panel"><h3>Customer activity · 30 days</h3><div id="crmActivityReport" class="list"></div></div><div class="panel wide"><h3>Follow-up reminders · overdue and due within 24 hours</h3><div id="crmDueReminders" class="list"></div></div></div>
+          <p id="crmReportMessage" class="muted" aria-live="polite"></p>
+
+        </div>
       </section>
 
       <section id="liveUsers" class="section">
@@ -620,6 +629,11 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           <div id="chatHistorySummary" class="muted" style="margin:12px 0"></div>
           <div id="chatHistoryList" class="list"><p class="muted">Select AI Chat History to load records.</p></div>
           <div class="row"><button class="secondary" id="chatHistoryPrevious" type="button" disabled>Previous</button><button class="secondary" id="chatHistoryNext" type="button" disabled>Next</button></div>
+          <p class="muted" style="font-size:11px">AI-generated content may occasionally be inaccurate. Staff should verify product, pricing and offer details before advising customers.</p>
+        </div>
+      </section>
+
+button class="secondary" id="chatHistoryNext" type="button" disabled>Next</button></div>
           <p class="muted" style="font-size:11px">AI-generated content may occasionally be inaccurate. Staff should verify product, pricing and offer details before advising customers.</p>
         </div>
       </section>
@@ -880,7 +894,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     if(btn.dataset.tab==="campaigns"){loadCampaigns().catch(e=>message("campaignMessage",e.message));loadCoupons().catch(e=>message("couponMessage",e.message));}
     if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
     if(btn.dataset.tab==="chatHistory")loadChatHistory().catch(e=>message("chatHistorySummary",e.message));
-    if(btn.dataset.tab==="crmReports")loadCrmReports().catch(e=>message("crmReportMessage",e.message));
+    if(btn.dataset.tab==="customers"){loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
     if(btn.dataset.tab==="tryonHistory"&&user?.role==="super_admin")loadSuperAdminTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
