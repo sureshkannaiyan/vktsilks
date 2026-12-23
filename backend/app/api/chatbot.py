@@ -110,8 +110,8 @@ def _redact_personal_data(value: str) -> str:
     value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[email redacted]", value)
     value = re.sub(r"(?<!\w)(?:\+?91[-\s]?)?[6-9]\d{9}(?!\w)", "[phone redacted]", value)
     value = re.sub(r"\b\d{12,19}\b", "[number redacted]", value)
-    value = re.sub(r"(?i)\\b[A-Z]{5}\\d{4}[A-Z]\\b", "[tax id redacted]", value)
-    value = re.sub(r"(?i)\\b[A-Z0-9._-]{2,}@(upi|ybl|okaxis|okhdfcbank|oksbi|paytm)\\b", "[UPI id redacted]", value)
+    value = re.sub(r"(?i)\b[A-Z]{5}\d{4}[A-Z]\b", "[tax id redacted]", value)
+    value = re.sub(r"(?i)\b[A-Z0-9._-]{2,}@(upi|ybl|okaxis|okhdfcbank|oksbi|paytm)\b", "[UPI id redacted]", value)
     return value[:500]
 
 
@@ -208,7 +208,7 @@ def _product_details(db: Session, args: dict) -> dict:
         load_only(Product.id, Product.slug, Product.name, Product.category, Product.description,
                   Product.price, Product.sale_price, Product.retail_price, Product.wholesale_price,
                   Product.retail_min_order_qty, Product.wholesale_min_order_qty, Product.bulk_min_quantity,
-                  Product.stock_quantity, Product.is_active),
+                  Product.bulk_discount_type, Product.bulk_discount_value, Product.stock_quantity, Product.is_active),
         selectinload(Product.variants).load_only(ProductVariant.id, ProductVariant.product_id,
             ProductVariant.variant_type, ProductVariant.variant_value, ProductVariant.stock_quantity,
             ProductVariant.additional_price)
