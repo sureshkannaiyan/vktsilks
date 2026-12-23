@@ -4,7 +4,7 @@ import json
 import httpx
 from decimal import Decimal
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session, selectinload
@@ -19,6 +19,7 @@ from ..models_platform import (
 )
 from ..security import require_roles
 from ..services.email import send_order_email, send_order_status_email
+from .auth_otp import _issue as issue_email_otp, _consume as consume_email_otp
 from ..services.ai_credits import provider_credits_low, credits_message
 
 router = APIRouter(prefix="/admin", tags=["administration"])
@@ -1741,6 +1742,7 @@ class OrderStatusIn(BaseModel):
 
 class OrderPaymentStatusIn(BaseModel):
     payment_status: Literal["paid"]
+    otp: str = Field(pattern=r"^[0-9]{6}$")
 
 
 @router.get("/orders")
@@ -1858,6 +1860,21 @@ def admin_update_order_status(
     return {"id": order.id, "order_number": order.order_number, "status": order.status}
 
 
+@router.post("/orders/{order_id}/payment-status/request-otp")
+def request_payment_reconciliation_otp(
+    order_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    order = db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.payment_method != "cod" or order.payment_status == "paid":
+        raise HTTPException(status_code=409, detail="OTP reconciliation is only available for an unpaid COD order.")
+    return issue_email_otp(db, actor.email.lower(), "payment_reconciliation", request)
+
+
 @router.patch("/orders/{order_id}/payment-status")
 def admin_update_order_payment_status(
     order_id: int,
@@ -1872,6 +1889,7 @@ def admin_update_order_payment_status(
         raise HTTPException(status_code=409, detail="Only a Cash on Delivery payment can be manually marked as paid. Online refunds and payment states are gateway-verified.")
     if order.payment_status == "paid":
         return {"id": order.id, "payment_status": "paid"}
+    consume_email_otp(db, actor.email.lower(), "payment_reconciliation", payload.otp)
     previous = order.payment_status
     order.payment_status = "paid"
     payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()

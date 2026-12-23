@@ -35,8 +35,12 @@ def _fingerprint(request: Request) -> str | None:
 
 
 def _send_otp(db: Session, email: str, code: str, purpose: str) -> None:
-    action = "complete your account creation" if purpose == "register" else "reset your password"
-    subject = "Verify your VKT Silks account" if purpose == "register" else "VKT Silks password reset"
+    if purpose == "register":
+        action, subject = "complete your account creation", "Verify your VKT Silks account"
+    elif purpose == "payment_reconciliation":
+        action, subject = "authorize a COD payment reconciliation", "VKT Silks payment reconciliation verification"
+    else:
+        action, subject = "reset your password", "VKT Silks password reset"
     text_body = (
         f"Your VKT Silks verification code is {code}. "
         f"Use it to {action}. It expires in {OTP_TTL_MINUTES} minutes. "
