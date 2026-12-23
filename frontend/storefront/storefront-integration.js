@@ -429,7 +429,7 @@ function tryOn(product, preferredVariantId=null){
   if(file.size>10*1024*1024){setStatus('Each photo must be smaller than 10 MB.',true);return;}
   if(type==='person')personFile=file;else garmentFile=file;
   if(previewUrl)URL.revokeObjectURL(previewUrl);
-  previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.hidden=false;video.hidden=true;empty.hidden=true;
+  previewUrl=URL.createObjectURL(file);preview.src=previewUrl;if(stream){preview.hidden=true;video.hidden=false;}else{preview.hidden=false;video.hidden=true;}empty.hidden=true;
   if(type==='person')setStatus('Your photo is ready.');else setStatus('Your cloth reference is ready.');
   photoState();
  }
