@@ -15,6 +15,8 @@
     #vkt-chat-input{min-width:0;flex:1;border:1px solid #d7c4a7;border-radius:22px;padding:10px 13px}
     #vkt-chat-send{border:0;border-radius:22px;padding:0 16px;background:#8e174b;color:#fff;font-weight:700}
     #vkt-chat-send:disabled{opacity:.5}
+    #vkt-chat-guidance{padding:0 14px 9px;color:#75624f;font-size:11px}
+    #vkt-chat-input.vkt-chat-offtopic{border-color:#b42318;background:#fff5f4}
     @media(max-width:560px){#vkt-chat-launch{right:12px;bottom:12px}#vkt-chat-panel{right:10px;bottom:70px}}
   `;
   document.head.append(style);
@@ -22,17 +24,36 @@
   launch.id = "vkt-chat-launch"; launch.type = "button"; launch.textContent = "Chat with VKT";
   const panel = document.createElement("section");
   panel.id = "vkt-chat-panel";
-  panel.innerHTML = '<div id="vkt-chat-head"><div><strong>VKT Store Assistant</strong><small>Products · Offers · Order help</small></div><button id="vkt-chat-close" aria-label="Close chat">×</button></div><div id="vkt-chat-log" aria-live="polite"><div class="vkt-chat-bubble vkt-chat-assistant">Vanakkam! How can I help you explore VKT collections today?</div></div><form id="vkt-chat-form"><input id="vkt-chat-input" maxlength="2000" placeholder="Ask about sarees, prices or offers…" autocomplete="off" required><button id="vkt-chat-send" type="submit">Send</button></form>';
+  panel.innerHTML = '<div id="vkt-chat-head"><div><strong>VKT Store Assistant</strong><small>Products · Offers · Order help</small></div><button id="vkt-chat-close" aria-label="Close chat">×</button></div><div id="vkt-chat-log" aria-live="polite"><div class="vkt-chat-bubble vkt-chat-assistant">Vanakkam! How can I help you explore VKT collections today?</div></div><form id="vkt-chat-form"><input id="vkt-chat-input" maxlength="500" placeholder="Ask about VKT sarees, fabrics, prices or orders…" aria-label="Ask a VKT product or service question" autocomplete="off" required><button id="vkt-chat-send" type="submit">Send</button></form><div id="vkt-chat-guidance" aria-live="polite">VKT topics only · 500 characters maximum</div>';
   document.body.append(launch, panel);
   const log = panel.querySelector("#vkt-chat-log"), form = panel.querySelector("#vkt-chat-form");
   const input = panel.querySelector("#vkt-chat-input"), send = panel.querySelector("#vkt-chat-send");
   const history = [];
+  const guidance = panel.querySelector("#vkt-chat-guidance");
+  const topicTerms = ["vkt","silk","saree","sari","salwar","kurti","dress","blouse","textile","fabric","cotton","kanchipuram","banarasi","handloom","weaving","colour","color","red","blue","green","pink","gold","maroon","wedding","bridal","bride","engagement","festival","function","party","occasion","gift","collection","product","price","budget","discount","offer","wholesale","retail","bulk","quantity","minimum order","stock","available","size","variant","delivery","shipping","courier","tracking","order","payment","refund","return","exchange","cancel","cart","checkout","purchase","buy","store","shop","address","contact","support","tryon","try-on","measurement","recommend","suggest","looking for","need","want","show me","compare","hi","hello","vanakkam","thanks","thank you","bye","help"];
+  const followupTerms = ["it","that","this","those","them","more","cheaper","similar","another","yes","no","please","colour","color","price","size","available","show","recommend","budget"];
+  const isVktRelated = value => {
+    const text = value.trim().toLowerCase();
+    if (topicTerms.some(term => text.includes(term))) return true;
+    const recent = history.map(item => item.content.toLowerCase()).join(" ");
+    return text.split(/\\s+/).length <= 8 && topicTerms.some(term => recent.includes(term)) &&
+      text.split(/\\s+/).some(term => followupTerms.includes(term));
+  };
+  const validateTopic = () => {
+    const value = input.value.trim();
+    const valid = !value || isVktRelated(value);
+    input.classList.toggle("vkt-chat-offtopic", !valid);
+    guidance.textContent = valid ? "VKT topics only · 500 characters maximum" : "Please keep your message related to VKT products, collections, orders or store services.";
+    send.disabled = !valid;
+    return valid;
+  };
+  input.addEventListener("input", validateTopic);
   const add = (role, text) => { const el = document.createElement("div"); el.className = "vkt-chat-bubble " + (role === "user" ? "vkt-chat-user" : "vkt-chat-assistant"); el.textContent = text; log.append(el); log.scrollTop = log.scrollHeight; };
   launch.addEventListener("click", () => { panel.classList.add("open"); input.focus(); });
   panel.querySelector("#vkt-chat-close").addEventListener("click", () => panel.classList.remove("open"));
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    const message = input.value.trim(); if (!message || send.disabled) return;
+    const message = input.value.trim(); if (!message || !validateTopic() || send.disabled) return;
     add("user", message); input.value = ""; send.disabled = true; send.textContent = "…";
     try {
       const token = localStorage.getItem("vkt_access_token") || "";
