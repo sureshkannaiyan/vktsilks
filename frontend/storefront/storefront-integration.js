@@ -663,14 +663,14 @@ async function launchRazorpay(order,box,button){
    showPaymentRecovery(reason);
   });
   checkout.open();
- }catch(e){note(e.message||'Unable to start online payment.');if(button){button.disabled=false;button.textContent='Retry Online Payment';}}
+ }catch(e){showPaymentRecovery(e.message||'Unable to start online payment. Your cart has been kept unchanged.');}
 }
 async function showCheckout(){
  try{
-  const addresses=await api('/account/addresses'),box=$('#cart .modal');if(!box)return;
+  const [addresses,initialCart]=await Promise.all([api('/account/addresses'),api('/cart')]),box=$('#cart .modal');if(!box)return;
   const options=addresses.map(x=>'<option value="'+x.id+'" '+(x.is_default?'selected':'')+'>'+esc(x.full_name)+' — '+esc(x.address_line1)+', '+esc(x.city)+' '+esc(x.postal_code)+'</option>').join('');
   const hasSaved=addresses.length>0;
-  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & Payment</h2><form id="vkt-checkout-form">'+
+  box.innerHTML='<button class="x" onclick="hideModal(\'cart\')">×</button><h2>Delivery & Payment</h2><section id="vkt-checkout-items" class="vkt-checkout-items"></section><form id="vkt-checkout-form">'+
    (hasSaved?'<section class="vkt-saved-address-choice"><h3>Choose delivery address</h3><label>Saved addresses<select id="vkt-checkout-address" name="address_id" required>'+options+'</select></label></section>':'<p class="vkt-checkout-hint">Add your delivery address to continue. You can save it to your account for next time.</p>')+
    '<button class="vkt-add-new-address" id="vkt-add-new-address" type="button">'+(hasSaved?'＋ Add another delivery address':'＋ Enter delivery address')+'</button>'+
    '<section id="vkt-new-address-wrap" '+(hasSaved?'hidden':'')+'>'+addressForm()+(hasSaved?'<button class="vkt-cancel-new-address" id="vkt-cancel-new-address" type="button">Use saved address instead</button>':'')+'</section>'+
@@ -678,6 +678,19 @@ async function showCheckout(){
    '<div class="vkt-coupon-box"><label for="vkt-coupon-code">Coupon code</label><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" placeholder="Enter coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
+  const checkoutItems=$('#vkt-checkout-items');
+  const renderCheckoutItems=cart=>{
+   const rows=cart.items||[];
+   checkoutItems.innerHTML='<h3>Order items ('+rows.length+')</h3>'+(rows.length?rows.map(item=>'<article class="vkt-checkout-item">'+(item.image?'<img src="'+esc(cartImageUrl(item.image))+'" alt="'+esc(item.name)+'">':'<div class="vkt-checkout-item-image">VKT</div>')+'<div><strong>'+esc(item.name)+'</strong><small>'+esc(item.pricing_mode||'retail').toUpperCase()+' · '+money(item.final_unit_price)+' each</small><div class="vkt-checkout-quantity"><button type="button" data-checkout-qty="'+item.id+'" data-next="'+Math.max(1,Number(item.quantity)-1)+'">−</button><input type="number" min="1" value="'+Number(item.quantity)+'" data-checkout-input="'+item.id+'"><button type="button" data-checkout-qty="'+item.id+'" data-next="'+(Number(item.quantity)+1)+'">+</button></div></div><b>'+money(item.line_total)+'</b></article>').join(''):'<p>Your cart is empty.</p>')+'<p>Items total: <strong>'+money(cart.grand_total)+'</strong></p>';
+   checkoutItems.querySelectorAll('[data-checkout-qty]').forEach(button=>button.addEventListener('click',()=>changeCheckoutQuantity(button.dataset.checkoutQty,button.dataset.next,button)));
+   checkoutItems.querySelectorAll('[data-checkout-input]').forEach(input=>input.addEventListener('change',()=>changeCheckoutQuantity(input.dataset.checkoutInput,input.value,input)));
+  };
+  const changeCheckoutQuantity=async(id,value,control)=>{
+   const quantity=Number(value);if(!Number.isInteger(quantity)||quantity<1){note('Quantity must be at least 1.');return;}control.disabled=true;
+   try{await api('/cart/items/'+id,{method:'PATCH',body:JSON.stringify({quantity})});renderCheckoutItems(await api('/cart'));await refreshCartBadge();note('Checkout quantity updated.');}
+   catch(error){note(error.message||'Unable to update checkout quantity.');control.disabled=false;}
+  };
+  renderCheckoutItems(initialCart);
   const form=$('#vkt-checkout-form'),newWrap=$('#vkt-new-address-wrap'),addressSelect=$('#vkt-checkout-address');let cachedNewAddress=null;
   let appliedCoupon=null;
   const couponInput=$('#vkt-coupon-code'),couponMessage=$('#vkt-coupon-message'),couponButton=$('#vkt-apply-coupon');
