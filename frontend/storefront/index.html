@@ -773,17 +773,46 @@ img,svg,video,canvas{max-width:100%}
  #account.vkt-page-overlay .vkt-wishlist-product-copy h3{font-size:15px}
  #account.vkt-page-overlay .vkt-fullpage-footer{flex-wrap:wrap}
 }
+</style><style id="vkt-catalog-navigation-refresh">
+/* Product discovery lives with the catalogue, not in the sticky site header. */
+.head .headmain{grid-template-columns:minmax(150px,260px) 1fr;min-height:94px}
+.head .tools{grid-column:2;justify-self:end}
+.head .nav{justify-content:center;flex-wrap:wrap;gap:clamp(8px,1.8vw,25px);padding:8px 0}
+.head .nav>a{padding:10px 13px}
+.head .nav-signin{border:1px solid #d9c8b4;border-radius:22px;background:#fff8ef;color:#76153f;padding:10px 18px;font-weight:700}
+.head .nav-signin:hover{background:#9d124c;color:#fff}
+.vkt-catalog-toolbar{display:grid;grid-template-columns:minmax(260px,2fr) repeat(4,minmax(130px,1fr)) auto auto;align-items:end;gap:12px;padding:18px;margin:22px 0 14px;border:1px solid #ead9c1;border-radius:18px;background:linear-gradient(120deg,#fffaf0,#f7eddf);box-shadow:0 8px 24px rgba(91,46,53,.06)}
+.vkt-catalog-toolbar>label{display:grid;gap:7px;min-width:0;color:#64203e;font-size:12px;font-weight:700}
+.vkt-catalog-toolbar>label input,.vkt-catalog-toolbar>label select{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid #d9c8b4;border-radius:10px;background:#fff;color:#392c32}
+.vkt-catalog-search{height:44px;min-width:0;margin:0;border-radius:12px}
+.vkt-catalog-search input{padding:0 12px}
+.vkt-catalog-search button{padding:0 18px}
+.vkt-catalog-toolbar #vkt-apply-filters,.vkt-catalog-toolbar #vkt-clear-filters{height:44px;white-space:nowrap}
+.vkt-contact-section{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:30px;border:1px solid #ead9c1;border-radius:18px;background:#fffaf0}
+.vkt-contact-kicker{font-size:11px;letter-spacing:1.8px;color:#9d124c;font-weight:700}
+.vkt-contact-section h2{margin:9px 0;color:#641a3c;font:30px Georgia,serif}
+.vkt-contact-details{display:grid;gap:12px;align-content:center;color:#5d4350}
+.vkt-contact-details a{color:#8e174b;font-weight:700}
+@media(max-width:1050px){.vkt-catalog-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.vkt-catalog-search{grid-column:1/-1}.head .nav{gap:5px}}
+@media(max-width:700px){
+ .head .headmain{grid-template-columns:minmax(0,1fr) auto;min-height:70px}
+ .head .tools{grid-column:2;grid-row:1}
+ .head .nav{display:flex;justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap;white-space:nowrap;padding:7px 10px;scrollbar-width:thin}
+ .head .nav>a,.head .nav-signin{flex:0 0 auto;font-size:12px}
+ .vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;margin:16px 0}
+ .vkt-catalog-search{grid-column:1/-1}
+ .vkt-catalog-toolbar>label{font-size:11px}
+ .vkt-catalog-toolbar #vkt-apply-filters,.vkt-catalog-toolbar #vkt-clear-filters{width:100%;padding:0 10px}
+ .vkt-contact-section{grid-template-columns:1fr;padding:20px;gap:12px}
+ .vkt-contact-section h2{font-size:24px}
+}
 </style></head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
 <header class="head">
 <div class="headmain">
 <a aria-label="VKT Silks &amp; Sarees home" class="brandmark" href="#"><img alt="VKT Silks &amp; Sarees" class="logo" src="/assets/images/vkt-brand-logo.webp"/></a>
-<form class="search" onsubmit="event.preventDefault();searchSite()" role="search">
-<span aria-hidden="true" class="search-icon">⌕</span>
-<input aria-label="Search products" id="q" placeholder="Search sarees, shirts, towels, brands and more…" type="search"/>
-<button type="submit">Search</button>
-</form>
+
 <div aria-label="Customer shortcuts" class="tools">
 <button aria-label="Sign in to your account" class="tool signin-tool" onclick="showModal('account')" type="button"><i aria-hidden="true">♙</i><span>Sign In</span></button>
 <button aria-label="Open your wishlist" class="tool wishlist-tool" type="button"><i aria-hidden="true">♡</i><span>Wishlist</span></button>
@@ -793,24 +822,12 @@ img,svg,video,canvas{max-width:100%}
 </div>
 <nav aria-label="Main navigation" class="nav" id="primaryNav">
 <a class="nav-home active" href="#">Home</a>
-<div class="nav-group"><button aria-expanded="false" class="nav-trigger" type="button">Women’s Wear <span>⌄</span></button><div class="nav-menu">
-<a href="#shop">Silk Sarees</a><a href="#shop">Cotton Sarees</a><a href="#shop">Chudidhar Sets</a><a href="#shop">Tops &amp; Kurtis</a><a href="#shop">Innerwear</a>
-</div></div>
-<div class="nav-group"><button aria-expanded="false" class="nav-trigger" type="button">Men’s Wear <span>⌄</span></button><div class="nav-menu">
-<a href="#shop">Cotton Shirts</a><a href="#shop">Dhotis &amp; Veshtis</a><a href="#shop">Innerwear</a><a href="#shop">Handkerchiefs</a>
-</div></div>
-<div class="nav-group"><button aria-expanded="false" class="nav-trigger" type="button">Kids’ Wear <span>⌄</span></button><div class="nav-menu">
-<a href="#shop">Kids’ Traditional Wear</a><a href="#shop">Kids’ Everyday Wear</a>
-</div></div>
-<div class="nav-group"><button aria-expanded="false" class="nav-trigger" type="button">Home &amp; Essentials <span>⌄</span></button><div class="nav-menu">
-<a href="#shop">Towels</a><a href="#shop">Bedsheets &amp; Fabrics</a><a href="#shop">Daily Essentials</a>
-</div></div>
-<div class="nav-group"><button aria-expanded="false" class="nav-trigger" type="button">Brands <span>⌄</span></button><div class="nav-menu">
-<a href="#shop">Shop All Brands</a><a href="#shop">Handloom Collection</a><a href="#shop">Powerloom Collection</a>
-</div></div>
+<a href="#silk-journey">About Us</a>
+<a href="#contact">Contact</a>
 <a href="#bulk">Bulk Orders</a>
 <a href="#virtual-tryon">Virtual Try-On</a>
-<a class="nav-try" href="#shop">Shop All <span>→</span></a>
+<a href="#shop">Shop All <span aria-hidden="true">→</span></a>
+<button class="nav-signin" type="button" onclick="openAccount()">Sign In</button>
 </nav>
 </header>
 <main>
@@ -902,6 +919,11 @@ img,svg,video,canvas{max-width:100%}
 </section>
 <section class="lower" id="shop"><h2>Shop by Category</h2><p>Explore traditional clothing and everyday textile essentials for the whole family.</p>
 <div class="vkt-catalog-toolbar" aria-label="Product catalogue filters">
+ <form class="search vkt-catalog-search" onsubmit="event.preventDefault();searchSite()" role="search">
+  <span aria-hidden="true" class="search-icon">⌕</span>
+  <input aria-label="Search products" id="q" placeholder="Search products, categories and brands…" type="search"/>
+  <button type="submit">Search</button>
+ </form>
  <label>Category<select id="vkt-filter-category"><option value="">All collections</option></select></label>
  <label>Minimum price<input id="vkt-min-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Min"></label>
  <label>Maximum price<input id="vkt-max-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Max"></label>
@@ -914,7 +936,7 @@ img,svg,video,canvas{max-width:100%}
 <article class="product"><img alt="Cotton shirt" src="/assets/images/vkt-image-25.webp"/><h3>Cotton Shirts</h3><p>Classic essentials for men.</p></article>
 <article class="product"><img alt="Cotton towels" src="/assets/images/vkt-image-26.webp"/><h3>Towels &amp; Essentials</h3><p>Useful everyday textile essentials.</p></article>
 </div></section>
-<section class="lower" id="bulk"><h2>Bulk &amp; Corporate Orders</h2><p>Retailer, reseller and institutional enquiries are welcome. Contact our store for product availability and quotations.</p><a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=2+Nawab+Thottam+Main+Road+Woraiyur+Tiruchirappalli+Tamil+Nadu+620003" rel="noopener" target="_blank">Visit our store →</a></section>
+<section class="lower" id="bulk"><h2>Bulk &amp; Corporate Orders</h2><p>Retailer, reseller and institutional enquiries are welcome. Contact our store for product availability and quotations.</p><a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=2+Nawab+Thottam+Main+Road+Woraiyur+Tiruchirappalli+Tamil+Nadu+620003" rel="noopener" target="_blank">Visit our store →</a></section><section class="lower vkt-contact-section" id="contact"><div><span class="vkt-contact-kicker">WE WOULD LOVE TO HEAR FROM YOU</span><h2>Visit or Contact VKT Silks &amp; Sarees</h2><p>For product enquiries, orders and assistance, reach our team.</p></div><div class="vkt-contact-details"><a href="tel:+919515518080">Call: +91 95155 18080</a><a href="mailto:contact@vktsilksandsarees.in">Email: contact@vktsilksandsarees.in</a><span>#2, Nawab Thottam Main Rd, Woraiyur, Tiruchirappalli, Tamil Nadu 620003</span></div></section>
 <section class="vkt-story-section" id="silk-journey"><div class="vkt-story-head"><span class="vkt-story-kicker">From nature to heirloom</span><h2>The journey of a silk saree</h2><p>Every silk saree carries a journey of patient hands and practiced skill. Follow the craft from cocoon and thread to the loom, the finished drape and the moment it is worn.</p></div><div aria-label="Animated silk saree making journey" class="vkt-cinema" id="vkt-cinema"><div aria-live="off" class="vkt-cinema-visual"><div class="vkt-cinema-scene is-active" data-scene="0"><img alt="Silkworm cocoons" loading="lazy" src="/assets/images/vkt-image-27.webp"/><div class="vkt-cinema-shade"></div></div><div class="vkt-cinema-scene" data-scene="1"><img alt="Silk reeling" loading="lazy" src="/assets/images/vkt-image-28.webp"/><div class="vkt-cinema-shade"></div></div><div class="vkt-cinema-scene" data-scene="2"><img alt="Silk yarn drying" loading="lazy" src="/assets/images/vkt-image-29.webp"/><div class="vkt-cinema-shade"></div></div><div class="vkt-cinema-scene" data-scene="3"><img alt="Silk yarn spools" loading="lazy" src="/assets/images/vkt-image-30.webp"/><div class="vkt-cinema-shade"></div></div><div class="vkt-cinema-scene" data-scene="4"><img alt="Loom preparation" loading="lazy" src="/assets/images/vkt-image-31.webp"/><div class="vkt-cinema-shade"></div></div><div class="vkt-cinema-scene" data-scene="5"><img alt="Handloom weaving" loading="lazy" src="/assets/images/vkt-image-32.webp"/><div class="vkt-cinema-shade"></div></div><div class="vkt-cinema-scene" data-scene="6"><img alt="Woven silk saree with zari" loading="lazy" src="/assets/images/vkt-image-33.webp"/><div class="vkt-cinema-shade"></div></div><div class="vkt-cinema-scene" data-scene="7"><img alt="Customer wearing silk saree" loading="lazy" src="/assets/images/vkt-image-34.webp"/><div class="vkt-cinema-shade"></div></div></div><div class="vkt-cinema-copy"><span class="vkt-cinema-kicker">THE MAKING OF A SILK SAREE</span><h3 class="vkt-cinema-title">From cocoon to silk</h3><p class="vkt-cinema-description">Silk begins with the silkworm cocoon. Carefully selected cocoons are softened so the fine filament can be reeled into continuous silk.</p><div class="vkt-cinema-controls"><button aria-label="Previous stage" class="vkt-cinema-btn" data-cinema-prev="1" type="button">←</button><button aria-label="Pause story" class="vkt-cinema-btn vkt-cinema-play" data-cinema-play="1" type="button">Ⅱ</button><button aria-label="Next stage" class="vkt-cinema-btn" data-cinema-next="1" type="button">→</button><span class="vkt-cinema-counter">01 / 08</span></div><div aria-hidden="true" class="vkt-cinema-progress"><span class="vkt-cinema-progress-fill"></span></div></div><div aria-label="Journey stages" class="vkt-cinema-dots"><button aria-label="Go to stage 1: From cocoon to silk" class="vkt-cinema-dot is-active" data-cinema-go="0" type="button"></button><button aria-label="Go to stage 2: Reeling the silk filament" class="vkt-cinema-dot" data-cinema-go="1" type="button"></button><button aria-label="Go to stage 3: Cleaning &amp; drying" class="vkt-cinema-dot" data-cinema-go="2" type="button"></button><button aria-label="Go to stage 4: Winding the yarn" class="vkt-cinema-dot" data-cinema-go="3" type="button"></button><button aria-label="Go to stage 5: Preparing the loom" class="vkt-cinema-dot" data-cinema-go="4" type="button"></button><button aria-label="Go to stage 6: The art of weaving" class="vkt-cinema-dot" data-cinema-go="5" type="button"></button><button aria-label="Go to stage 7: Flowers, motifs &amp; borders" class="vkt-cinema-dot" data-cinema-go="6" type="button"></button><button aria-label="Go to stage 8: Folding, gifting &amp; wearing" class="vkt-cinema-dot" data-cinema-go="7" type="button"></button></div></div><p class="vkt-cinema-note">A continuous visual journey — from the first silk filament to the saree draped and cherished.</p></section><section class="vkt-story-section vkt-blouse-section" id="blouse-studio"><div class="vkt-story-head"><span class="vkt-story-kicker">The finishing touch</span><h2>Blouse design &amp; boutique studio</h2><p>A beautiful saree deserves a blouse that feels just as special. Discover front and back design inspiration, detailed stitching and boutique styling.</p>
 <div class="vkt-boutique-service" aria-label="VKT blouse matching and stitching services">
   <div class="vkt-boutique-service-copy"><span class="vkt-boutique-eyebrow">A perfect match for every saree</span><h3>Blouse Matching &amp; Custom Stitching</h3><p>VKT offers blouse matching and blouse stitching to complete your saree look. Explore coordinated colours, fabrics, borders and zari details, then choose a design and fit that reflects your personal style.</p></div>
