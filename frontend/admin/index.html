@@ -999,6 +999,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
     if(btn.dataset.tab==="campaigns"){loadCampaigns().catch(e=>message("campaignMessage",e.message));loadCoupons().catch(e=>message("couponMessage",e.message));}
+    if(btn.dataset.tab==="reports" && ["admin","super_admin"].includes(user?.role))loadProductActivity().catch(e=>message("productActivityNote",e.message));
     if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
     if(btn.dataset.tab==="chatHistory")loadChatHistory().catch(e=>message("chatHistorySummary",e.message));
     if(btn.dataset.tab==="customers"){loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
