@@ -212,12 +212,21 @@ async function restoreStorefrontSession(){
   const user=await response.json();updateStorefrontAccountButton(user);
  }catch(_){/* Keep the stored session during temporary network failures. */}
 }
+function setCustomerCatalogueMode(enabled){
+ document.body.classList.toggle('vkt-customer-catalogue-mode',Boolean(enabled));
+ if(enabled){
+  document.querySelector('main')?.setAttribute('data-vkt-customer-view','catalogue');
+ }else{
+  document.querySelector('main')?.removeAttribute('data-vkt-customer-view');
+ }
+}
 async function openCustomerShoppingDashboard(authenticatedUser){
  const shop=$('#shop');
  if(!shop)throw new Error('The VKT product catalogue is unavailable.');
  let profile=authenticatedUser||{};
  try{profile=await api('/account/profile');}catch(_){}
  updateStorefrontAccountButton(profile);
+ setCustomerCatalogueMode(true);
  hideModal('account');
  let banner=document.getElementById('vkt-customer-shopping-dashboard');
  if(!banner){
@@ -233,7 +242,7 @@ async function openCustomerShoppingDashboard(authenticatedUser){
  }));
  if(!products.length)await load(true);
  else if(!document.querySelector('#shop .product[data-id]'))await load(true);
- banner.scrollIntoView({behavior:'smooth',block:'start'});
+ shop.scrollIntoView({behavior:'smooth',block:'start'});
  note('Welcome to VKT. Your shopping dashboard is ready.');
 }
 function login(){
@@ -358,7 +367,7 @@ async function showCustomerDashboard(user){
   box.querySelectorAll('.vkt-message-open').forEach(button=>button.addEventListener('click',async()=>{const reader=box.querySelector('#vkt-message-reader');reader.innerHTML='<p class="vkt-account-empty">Opening message…</p>';try{const message=await api('/account/messages/'+button.dataset.messageId);reader.innerHTML='<article class="vkt-account-card" style="display:block"><h4>'+esc(message.subject||'VKT message')+'</h4><small>'+esc(message.sent_at?new Date(message.sent_at).toLocaleString():'')+'</small><p style="white-space:pre-wrap;line-height:1.7">'+esc(message.body||'')+'</p></article>';}catch(error){reader.textContent=error.message||'Unable to open this message.';}}));
   box.querySelector('#vkt-support-form')?.addEventListener('submit',async ev=>{ev.preventDefault();const form=ev.currentTarget;const button=form.querySelector('button[type=submit]');button.disabled=true;button.textContent='Submitting…';try{const result=await api('/account/issues',{method:'POST',body:JSON.stringify({subject:form.elements.subject.value,message:form.elements.message.value})});box.querySelector('#vkt-support-message').textContent='Your request #'+result.id+' has been sent to VKT Support.';form.reset();}catch(error){box.querySelector('#vkt-support-message').textContent=error.message||'Unable to submit your request.';}finally{button.disabled=false;button.textContent='Submit support request';}});
   box.querySelector('#vkt-start-password-reset')?.addEventListener('click',()=>{hideModal('account');login();$('#vkt-auth-links [data-auth-action="forgot"]')?.click();const emailInput=$('#vkt-auth')?.elements?.email;if(emailInput)emailInput.value=profile.email||user?.email||'';});
-  $('#vkt-account-logout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);hideModal('account');note('You have been signed out.');});
+  $('#vkt-account-logout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');note('You have been signed out.');});
   note('Signed in successfully.');
  }catch(e){
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Welcome back</h2><p>Signed in, but account details could not be loaded.</p><p>'+esc(e.message||'Please try again.')+'</p><button class="btn" id="vkt-account-retry">Retry</button><button class="btn" onclick="hideModal(\'account\')">Continue Shopping</button>';
@@ -373,7 +382,7 @@ async function openAccount(){
   const box=$('#account .modal');if(!box)return;
   showModal('account');
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Use the dedicated portal for administration.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-storefront-signout">Sign out</button>';
-  box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);hideModal('account');});
+  box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');});
  }catch(_){
   token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();
  }
