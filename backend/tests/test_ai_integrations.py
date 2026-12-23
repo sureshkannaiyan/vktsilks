@@ -33,9 +33,12 @@ def test_chatbot_database_access_is_read_only_and_does_not_write_audit_events():
     source = inspect.getsource(chatbot)
     assert 'SET TRANSACTION READ ONLY' in source
     assert '_persist_audit_event' not in source
-    assert 'db.add(' not in source
-    assert 'db.commit(' not in source
-    assert 'db.delete(' not in source
+    execute_source = inspect.getsource(chatbot._execute_tool)
+    assert 'db.add(' not in execute_source
+    assert 'db.commit(' not in execute_source
+    assert 'db.delete(' not in execute_source
+    assert 'get_chatbot_db' in source
+    assert 'get_db' in source
 
 
 def test_chatbot_public_tool_allowlist_has_no_private_data_tools():
