@@ -322,7 +322,7 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
     products = [db.get(Product, row.product_id) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="Your cart contains an unavailable product.")
-    quotes = quote_product_prices(db, products)
+    quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     subtotal = Decimal("0.00")
     eligible_total = Decimal("0.00")
     for row, product in zip(rows, products):
@@ -466,7 +466,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
     products = [db.scalar(select(Product).where(Product.id == row.product_id).with_for_update()) for row in rows]
     if any(product is None or not product.is_active for product in products):
         raise HTTPException(status_code=409, detail="One or more cart products are unavailable.")
-    quotes = quote_product_prices(db, products)
+    quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     order_items = []
     subtotal = Decimal("0.00")
     discount_total = Decimal("0.00")
