@@ -291,15 +291,15 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 
     /* Compact, professional analytics dashboard */
     #dashboardSummary{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:10px!important;margin-top:14px!important}
-    #dashboardSummary>.panel{min-width:0;min-height:82px;padding:12px 14px;border-radius:12px;background:linear-gradient(145deg,#fffefa,#fff9f0);border:1px solid #eadfcf;box-shadow:0 3px 10px #5a193008}
-    #dashboardSummary>.panel .muted{font-size:11px;line-height:1.3;letter-spacing:.01em}
-    #dashboardSummary>.panel h2{font-size:clamp(16px,1.2vw,20px);line-height:1.25;margin-top:6px!important;font-weight:750;overflow-wrap:anywhere}
+    #dashboardSummary>.panel{min-width:0;min-height:66px;padding:9px 11px;border-radius:10px;background:linear-gradient(145deg,#fffefa,#fff9f0);border:1px solid #eadfcf;box-shadow:0 2px 7px #5a193008}
+    #dashboardSummary>.panel .muted{font-size:10px;line-height:1.25;letter-spacing:.01em}
+    #dashboardSummary>.panel h2{font-size:clamp(14px,1vw,17px);line-height:1.2;margin-top:4px!important;font-weight:750;overflow-wrap:anywhere}
     #dashboardAnalytics{
       display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));
-      gap:14px!important;margin-top:14px!important;align-items:stretch;
+      gap:10px!important;margin-top:10px!important;align-items:stretch;
     }
     #dashboardAnalytics>.panel{
-      min-width:0;padding:17px 18px;border-radius:14px;
+      min-width:0;padding:12px 13px;border-radius:12px;
       border:1px solid #eadfcf;box-shadow:0 4px 14px #5a193008;
       display:flex;flex-direction:column;gap:8px;
     }
@@ -308,18 +308,18 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     #dashboardAnalytics .item{padding:9px 11px;min-height:38px;border-radius:9px;background:#fffefa}
     #dashboardAnalytics .item strong{font-size:12px;font-weight:650}
     #dashboardAnalytics .item span{font-size:12px;font-weight:650;color:#65183a}
-    #dashboardAnalytics .dashboard-chart{height:138px;padding-top:10px}
+    #dashboardAnalytics .dashboard-chart{height:112px;padding-top:8px}
     #dashboardAnalytics .dashboard-bar{max-width:30px}
-    #dashboardAnalytics [style*="height:170px"]{height:138px!important}
-    #dashboardAnalytics svg{max-height:138px}
+    #dashboardAnalytics [style*="height:170px"]{height:112px!important}
+    #dashboardAnalytics svg{max-height:112px}
     #dashboardAnalytics .panel>p.muted{font-size:11px;line-height:1.45;margin:5px 0 0}
     #dashboardAnalytics .panel:nth-child(1),
     #dashboardAnalytics .panel:nth-child(2){grid-column:span 1}
     #dashboardAnalytics .panel:nth-child(9),
     #dashboardAnalytics .panel:nth-child(10){grid-column:span 1}
-    .section[data-tab="dashboard"]>.panel:first-child{padding:20px;border-radius:16px}
-    .dashboard-panel-heading{margin-bottom:10px}
-    .dashboard-panel-heading h2{font-size:19px}
+    .section[data-tab="dashboard"]>.panel:first-child{padding:14px;border-radius:14px}
+    .dashboard-panel-heading{margin-bottom:8px}
+    .dashboard-panel-heading h2{font-size:17px}
     @media(max-width:1250px){
       #dashboardSummary{grid-template-columns:repeat(4,minmax(0,1fr))!important}
       #dashboardAnalytics{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -327,8 +327,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     @media(max-width:980px){#dashboardSummary{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
     @media(max-width:680px){
       #dashboardSummary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
-      #dashboardSummary>.panel{min-height:72px;padding:10px}
-      #dashboardSummary>.panel h2{font-size:16px}
+      #dashboardSummary>.panel{min-height:62px;padding:8px}
+      #dashboardSummary>.panel h2{font-size:14px}
       #dashboardSummary>.panel .muted{font-size:10px}
       #dashboardAnalytics{grid-template-columns:1fr;gap:10px!important}
       #dashboardAnalytics>.panel{padding:14px}
@@ -630,20 +630,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
           <div id="chatHistoryList" class="list"><p class="muted">Select AI Chat History to load records.</p></div>
           <div class="row"><button class="secondary" id="chatHistoryPrevious" type="button" disabled>Previous</button><button class="secondary" id="chatHistoryNext" type="button" disabled>Next</button></div>
           <p class="muted" style="font-size:11px">AI-generated content may occasionally be inaccurate. Staff should verify product, pricing and offer details before advising customers.</p>
-        </div>
-      </section>
-
-button class="secondary" id="chatHistoryNext" type="button" disabled>Next</button></div>
-          <p class="muted" style="font-size:11px">AI-generated content may occasionally be inaccurate. Staff should verify product, pricing and offer details before advising customers.</p>
-        </div>
-      </section>
-
-      <section id="crmReports" class="section">
-        <div class="panel">
-          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM Reports & Reminders</h2><p class="muted">Customer acquisition, lead pipeline, engagement and follow-up workload.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh reports</button></div>
-          <div id="crmReportCards" class="grid" style="margin-top:14px"></div>
-          <div class="grid" style="margin-top:14px"><div class="panel"><h3>Lead pipeline</h3><div id="crmLeadReport" class="list"></div></div><div class="panel"><h3>Customers by source</h3><div id="crmSourceReport" class="list"></div></div><div class="panel"><h3>Most viewed products · 30 days</h3><div id="crmProductReport" class="list"></div></div><div class="panel"><h3>Customer activity · 30 days</h3><div id="crmActivityReport" class="list"></div></div><div class="panel wide"><h3>Follow-up reminders · overdue and due within 24 hours</h3><div id="crmDueReminders" class="list"></div></div></div>
-          <p id="crmReportMessage" class="muted" aria-live="polite"></p>
         </div>
       </section>
 
