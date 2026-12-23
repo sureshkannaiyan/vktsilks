@@ -290,6 +290,9 @@ def update_cart_item(item_id: int, payload: QuantityIn, db: Session = Depends(ge
     if product is None or (item.variant_id and variant is None):
         raise HTTPException(status_code=409, detail="This cart item is no longer available.")
     stock = variant.stock_quantity if variant else product.stock_quantity
+    minimum = product.wholesale_min_order_qty if item.pricing_mode == "wholesale" else product.retail_min_order_qty
+    if payload.quantity < minimum:
+        raise HTTPException(status_code=422, detail=f"Minimum {item.pricing_mode} order quantity for this product is {minimum}.")
     if payload.quantity > stock:
         raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
     item.quantity = payload.quantity
