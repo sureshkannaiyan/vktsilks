@@ -57,31 +57,43 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
             raise FileNotFoundError("The private customer image is no longer available.")
         person = input_path.read_bytes()
 
-        product = db.scalar(
-            select(Product)
-            .options(selectinload(Product.images))
-            .where(Product.id == job.product_id, Product.is_active.is_(True))
-        )
-        if product is None:
-            raise RuntimeError("The selected product is no longer available.")
-        image = next((item for item in product.images if item.is_primary), None) or (
-            product.images[0] if product.images else None
-        )
-        if image is None:
-            raise RuntimeError("The selected product has no approved image.")
-        if image.image_path.startswith("/media/"):
-            product_path = Path(settings.public_media_root).resolve() / image.image_path.removeprefix("/media/")
-        elif image.image_path.startswith(("http://", "https://")):
-            raise RuntimeError("The selected product image is not stored on the VKT media server.")
+        if job.product_id is not None:
+            product = db.scalar(
+                select(Product)
+                .options(selectinload(Product.images))
+                .where(Product.id == job.product_id, Product.is_active.is_(True))
+            )
+            if product is None:
+                raise RuntimeError("The selected product is no longer available.")
+            image = next((item for item in product.images if item.is_primary), None) or (
+                product.images[0] if product.images else None
+            )
+            if image is None:
+                raise RuntimeError("The selected product has no approved image.")
+            if image.image_path.startswith("/media/"):
+                product_path = Path(settings.public_media_root).resolve() / image.image_path.removeprefix("/media/")
+            elif image.image_path.startswith(("http://", "https://")):
+                raise RuntimeError("The selected product image is not stored on the VKT media server.")
+            else:
+                product_path = Path(settings.public_media_root).resolve() / image.image_path.lstrip("/")
+            product_path = product_path.resolve()
+            public_root = Path(settings.public_media_root).resolve()
+            if public_root not in product_path.parents or not product_path.is_file():
+                raise RuntimeError("The selected product image is unavailable.")
+            garment = product_path.read_bytes()
+            garment_filename = product_path.name
+            garment_label = product.name
+        elif job.garment_image_path:
+            garment_path = _private_path(job.garment_image_path)
+            if not garment_path.is_file():
+                raise FileNotFoundError("The private garment reference image is no longer available.")
+            garment = garment_path.read_bytes()
+            garment_filename = garment_path.name
+            garment_label = job.garment_name or "Customer supplied garment"
         else:
-            product_path = Path(settings.public_media_root).resolve() / image.image_path.lstrip("/")
-        product_path = product_path.resolve()
-        public_root = Path(settings.public_media_root).resolve()
-        if public_root not in product_path.parents or not product_path.is_file():
-            raise RuntimeError("The selected product image is unavailable.")
-        garment = product_path.read_bytes()
+            raise RuntimeError("The Try-On job has no garment reference.")
 
-        result, provider_used = _run_tryon_with_fallback(person, garment, product_path.name, product.name)
+        result, provider_used = _run_tryon_with_fallback(person, garment, garment_filename, garment_label)
 
         result = _normalise_image(
             result, max(settings.max_upload_mb * 4, 20) * 1024 * 1024
@@ -124,6 +136,8 @@ def cleanup_failed_tryon_job(job, connection, exc_type, exc_value, traceback) ->
         record = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
         if record is not None:
             _private_path(record.input_image_path).unlink(missing_ok=True)
+            if record.garment_image_path:
+                _private_path(record.garment_image_path).unlink(missing_ok=True)
             if record.status != "completed":
                 record.status = "failed"
                 if isinstance(exc_value, AICreditsLow):

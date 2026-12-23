@@ -142,49 +142,82 @@ def provider_status():
 
 
 @router.post("/jobs", status_code=202)
-def create_tryon_job(product_id: int = Form(...), variant_id: int | None = Form(None), consent: bool = Form(False),
-    person_image: UploadFile = File(...), db: Session = Depends(get_db),
-    user: User = Depends(get_current_user)):
+def create_tryon_job(
+    product_id: int | None = Form(None),
+    variant_id: int | None = Form(None),
+    consent: bool = Form(False),
+    person_image: UploadFile = File(...),
+    garment_image: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     if not consent:
         raise HTTPException(status_code=400, detail="Explicit consent is required to process your photograph.")
+    if (product_id is None) == (garment_image is None):
+        raise HTTPException(status_code=422, detail="Choose one catalogue product or upload a separate garment photograph.")
     customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
     if customer is None:
         raise HTTPException(status_code=403, detail="A customer account is required for Virtual Try-On.")
-    product = db.scalar(select(Product).options(selectinload(Product.images)).where(
-        Product.id == product_id, Product.is_active.is_(True)))
-    if product is None:
-        raise HTTPException(status_code=404, detail="Product not found.")
+
+    product = None
     selected_variant = None
-    if variant_id is not None:
-        selected_variant = db.scalar(select(ProductVariant).where(
-            ProductVariant.id == variant_id,
-            ProductVariant.product_id == product.id,
-            ProductVariant.stock_quantity > 0,
-        ))
-        if selected_variant is None:
-            raise HTTPException(status_code=422, detail="Select an available size or colour for this product.")
-    garment, _ = _product_image(product)
-    raw = person_image.file.read(settings.max_upload_mb * 1024 * 1024 + 1)
+    garment_bytes = None
+    garment_name = None
+    if product_id is not None:
+        product = db.scalar(select(Product).options(selectinload(Product.images)).where(
+            Product.id == product_id, Product.is_active.is_(True)))
+        if product is None:
+            raise HTTPException(status_code=404, detail="Product not found.")
+        if variant_id is not None:
+            selected_variant = db.scalar(select(ProductVariant).where(
+                ProductVariant.id == variant_id, ProductVariant.product_id == product.id,
+                ProductVariant.stock_quantity > 0))
+            if selected_variant is None:
+                raise HTTPException(status_code=422, detail="Select an available size or colour for this product.")
+        _product_image(product)
+    elif variant_id is not None:
+        raise HTTPException(status_code=422, detail="A size or colour can only be selected for a catalogue product.")
+
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    raw_person = person_image.file.read(max_bytes + 1)
     person_image.file.close()
-    person = _normalise_image(raw, settings.max_upload_mb * 1024 * 1024)
+    person = _normalise_image(raw_person, max_bytes)
+    if garment_image is not None:
+        raw_garment = garment_image.file.read(max_bytes + 1)
+        garment_image.file.close()
+        garment_bytes = _normalise_image(raw_garment, max_bytes)
+        garment_name = "Customer supplied garment"
 
     job_key = uuid.uuid4().hex
     relative_input = f"tryon/{job_key}/person.jpg"
     input_path = _private_path(relative_input)
     input_path.parent.mkdir(parents=True, exist_ok=True)
     input_path.write_bytes(person)
+    relative_garment = None
+    if garment_bytes is not None:
+        relative_garment = f"tryon/{job_key}/garment.jpg"
+        _private_path(relative_garment).write_bytes(garment_bytes)
 
-    job = TryOnJob(customer_id=customer.id, product_id=product.id, status="queued",
-        input_image_path=relative_input, consent_recorded_at=datetime.utcnow())
+    job = TryOnJob(
+        customer_id=customer.id, product_id=product.id if product else None,
+        garment_image_path=relative_garment, garment_name=garment_name,
+        status="queued", input_image_path=relative_input,
+        consent_recorded_at=datetime.utcnow(),
+    )
     db.add(job)
     db.flush()
-    activity_details = {"product_id": product.id, "product_name": product.name}
+    activity_details = {
+        "product_id": product.id if product else None,
+        "product_name": product.name if product else "Customer supplied garment",
+        "garment_source": "catalogue" if product else "customer_upload",
+    }
     if selected_variant is not None:
         activity_details.update({
             "variant_id": selected_variant.id,
             "variant": f"{selected_variant.variant_type}: {selected_variant.variant_value}",
         })
-    db.add(CustomerActivity(customer_id=customer.id, activity_type="try_on_started", reference_type="tryon_job", reference_id=job.id, details=activity_details))
+    db.add(CustomerActivity(customer_id=customer.id, activity_type="try_on_started",
+        reference_type="tryon_job", reference_id=job.id, details=activity_details))
     db.commit()
     db.refresh(job)
 
@@ -193,14 +226,11 @@ def create_tryon_job(product_id: int = Form(...), variant_id: int | None = Form(
         queue = Queue("tryon", connection=connection, default_timeout=max(300, settings.tryon_timeout_seconds * 3))
         from ..jobs import cleanup_failed_tryon_job
         queue.enqueue(
-            "app.jobs.process_tryon_job",
-            job.id,
+            "app.jobs.process_tryon_job", job.id,
             job_timeout=max(300, settings.tryon_timeout_seconds * 3),
-            result_ttl=86400,
-            failure_ttl=604800,
+            result_ttl=86400, failure_ttl=604800,
             retry=Retry(max=2, interval=[30, 120]),
-            on_failure=cleanup_failed_tryon_job,
-            job_id=f"vkt-tryon-{job.id}",
+            on_failure=cleanup_failed_tryon_job, job_id=f"vkt-tryon-{job.id}",
         )
         connection.close()
     except Exception as exc:
@@ -209,11 +239,12 @@ def create_tryon_job(product_id: int = Form(...), variant_id: int | None = Form(
         job.error_message = f"queue_unavailable:{type(exc).__name__}"[:500]
         db.commit()
         input_path.unlink(missing_ok=True)
+        if relative_garment:
+            _private_path(relative_garment).unlink(missing_ok=True)
         raise HTTPException(status_code=503, detail="Virtual Try-On is temporarily busy. Please retry shortly.") from exc
 
     return {
-        "job_id": job.id,
-        "status": "queued",
+        "job_id": job.id, "status": "queued",
         "status_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}",
         "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result",
         "message": "Your photo is queued. You can continue browsing while it is being processed.",
@@ -256,11 +287,12 @@ def get_tryon_history(
     ).all()
     items = []
     for job in jobs:
-        product = db.get(Product, job.product_id)
+        product = db.get(Product, job.product_id) if job.product_id is not None else None
         item = {
             "job_id": job.id,
             "product_id": job.product_id,
-            "product_name": product.name if product else "VKT product",
+            "product_name": product.name if product else (job.garment_name or "Customer supplied garment"),
+            "garment_source": "catalogue" if job.product_id is not None else "customer_upload",
             "status": job.status,
             "provider": job.provider,
             "created_at": job.created_at,
@@ -319,7 +351,7 @@ def delete_tryon_history_item(job_id: int, db: Session = Depends(get_db), user: 
     _authorise_tryon_job(db, job, user)
     if job.status in {"queued", "processing", "retrying"}:
         raise HTTPException(status_code=409, detail="This Try-On is still processing. Delete it after processing finishes.")
-    for relative in (job.input_image_path, job.result_image_path):
+    for relative in (job.input_image_path, job.garment_image_path, job.result_image_path):
         if not relative:
             continue
         try:
@@ -328,6 +360,7 @@ def delete_tryon_history_item(job_id: int, db: Session = Depends(get_db), user: 
             raise HTTPException(status_code=500, detail="Unable to securely delete the Try-On image files.") from exc
     job.status = "deleted"
     job.input_image_path = ""
+    job.garment_image_path = None
     job.result_image_path = None
     job.error_message = None
     db.commit()
