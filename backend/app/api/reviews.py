@@ -98,7 +98,7 @@ def create_product_review(
     review = ProductReview(
         product_id=product_id, customer_id=customer.id, order_id=delivered_order.id,
         rating=payload.rating, title=payload.title.strip(), body=payload.body.strip(),
-        status="pending",
+        status="approved",
     )
     db.add(review)
     db.add(AuditEvent(
@@ -111,7 +111,7 @@ def create_product_review(
         db.rollback()
         raise HTTPException(status_code=409, detail="A review for this product already exists.")
     db.refresh(review)
-    return {"id": review.id, "status": review.status, "message": "Thank you. Your review is awaiting approval."}
+    return {"id": review.id, "status": review.status, "message": "Thank you. Your review is now published."}
 
 
 @router.put("/api/v1/products/{product_id}/reviews/{review_id}")
@@ -134,7 +134,7 @@ def update_product_review(
     review.rating = payload.rating
     review.title = payload.title.strip()
     review.body = payload.body.strip()
-    review.status = "pending"
+    review.status = "approved"
     review.admin_note = ""
     review.moderated_by = None
     review.moderated_at = None
@@ -142,12 +142,12 @@ def update_product_review(
     db.add(AuditEvent(actor_user_id=user.id, action="product.review_updated",
         entity_type="product_review", entity_id=str(review.id), details={"product_id": product_id}))
     db.commit()
-    return {"id": review.id, "status": review.status, "message": "Your updated review is awaiting approval."}
+    return {"id": review.id, "status": review.status, "message": "Your updated review is now published."}
 
 
 @router.get("/api/v1/admin/reviews")
 def admin_list_product_reviews(
-    status: str = Query(default="pending", pattern="^(pending|approved|rejected|all)$"),
+    status: str = Query(default="all", pattern="^(pending|approved|hidden|rejected|all)$"),
     limit: int = Query(default=100, ge=1, le=200),
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin")),
@@ -174,7 +174,7 @@ def moderate_product_review(
     review_id: int,
     payload: ReviewModerationIn,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin", "admin")),
+    actor: User = Depends(require_roles("super_admin")),
 ):
     review = db.get(ProductReview, review_id)
     if review is None:
@@ -221,3 +221,42 @@ def list_landing_customer_reviews(db: Session = Depends(get_db)):
             "product_name": product.name,
         })
     return {"items": items, "count": len(items)}
+
+class SuperAdminReviewEditIn(BaseModel):
+    title: str = Field(default="", max_length=140)
+    body: str = Field(min_length=10, max_length=3000)
+
+class SuperAdminReviewVisibilityIn(BaseModel):
+    hidden: bool
+
+@router.patch("/api/v1/admin/reviews/{review_id}/content")
+def super_admin_edit_review(review_id: int, payload: SuperAdminReviewEditIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+    review = db.get(ProductReview, review_id)
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    review.title, review.body, review.updated_at = payload.title.strip(), payload.body.strip(), datetime.utcnow()
+    db.add(AuditEvent(actor_user_id=actor.id, action="product.review_content_edited", entity_type="product_review", entity_id=str(review.id), details={"product_id": review.product_id}))
+    db.commit()
+    return {"id": review.id, "updated": True}
+
+@router.patch("/api/v1/admin/reviews/{review_id}/visibility")
+def super_admin_set_review_visibility(review_id: int, payload: SuperAdminReviewVisibilityIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+    review = db.get(ProductReview, review_id)
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    previous = review.status
+    review.status = "hidden" if payload.hidden else "approved"
+    review.moderated_by, review.moderated_at = actor.id, datetime.utcnow()
+    db.add(AuditEvent(actor_user_id=actor.id, action="product.review_visibility_changed", entity_type="product_review", entity_id=str(review.id), details={"from": previous, "to": review.status, "product_id": review.product_id}))
+    db.commit()
+    return {"id": review.id, "status": review.status}
+
+@router.delete("/api/v1/admin/reviews/{review_id}")
+def super_admin_delete_review(review_id: int, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+    review = db.get(ProductReview, review_id)
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    db.add(AuditEvent(actor_user_id=actor.id, action="product.review_deleted", entity_type="product_review", entity_id=str(review.id), details={"product_id": review.product_id, "rating": review.rating}))
+    db.delete(review)
+    db.commit()
+    return {"id": review_id, "deleted": True}

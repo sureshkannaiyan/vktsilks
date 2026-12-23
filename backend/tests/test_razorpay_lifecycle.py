@@ -556,28 +556,11 @@ def test_product_reviews_require_delivered_purchase_and_admin_approval(lifecycle
     _create_delivered_review_purchase(ctx)
     submitted = ctx["client"].post(url, headers=headers, json=payload)
     assert submitted.status_code == 201, submitted.text
-    assert submitted.json()["status"] == "pending"
+    assert submitted.json()["status"] == "approved"
+    assert submitted.json()["message"] == "Thank you. Your review is now published."
 
     duplicate = ctx["client"].post(url, headers=headers, json=payload)
     assert duplicate.status_code == 409
-
-    public_before = ctx["client"].get(url)
-    assert public_before.status_code == 200
-    assert public_before.json()["review_count"] == 0
-    assert public_before.json()["items"] == []
-
-    admin_headers = {"Authorization": f"Bearer {ctx['admin_token']}"}
-    pending = ctx["client"].get("/api/v1/admin/reviews?status=pending", headers=admin_headers)
-    assert pending.status_code == 200
-    assert len(pending.json()) == 1
-    review_id = pending.json()[0]["id"]
-
-    approved = ctx["client"].patch(
-        f"/api/v1/admin/reviews/{review_id}", headers=admin_headers,
-        json={"status": "approved", "admin_note": "Verified order and content."},
-    )
-    assert approved.status_code == 200
-    assert approved.json()["status"] == "approved"
 
     public_after = ctx["client"].get(url)
     assert public_after.status_code == 200

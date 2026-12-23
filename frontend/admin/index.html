@@ -641,8 +641,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
 
       <section id="reviews" class="section">
         <div class="panel">
-          <div class="row" style="align-items:center;justify-content:space-between"><h2>Product Reviews & Ratings</h2><div class="row"><select id="reviewStatusFilter"><option value="pending">Pending approval</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All reviews</option></select><button id="refreshReviews" class="secondary" type="button">Refresh</button></div></div>
-          <p class="muted">Only reviews linked to delivered customer orders are accepted. Approve a review before it appears on the public product page.</p>
+          <div class="row" style="align-items:center;justify-content:space-between"><h2>Product Reviews & Ratings</h2><div class="row"><select id="reviewStatusFilter"><option value="all">All reviews</option><option value="approved">Published</option><option value="hidden">Hidden</option><option value="rejected">Rejected</option></select><button id="refreshReviews" class="secondary" type="button">Refresh</button></div></div>
+          <p class="muted">Verified-purchase reviews publish immediately. Super Admin can edit, hide, restore or permanently remove review text.</p>
           <div id="reviewList" class="list"></div>
           <p id="reviewMessage" class="muted" aria-live="polite"></p>
         </div>
@@ -1036,11 +1036,14 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       noteInput.maxLength=500;noteInput.placeholder="Internal moderation note (optional)";noteInput.setAttribute("aria-label","Internal moderation note");
       info.append(title,meta,body,noteInput);card.append(info);
       const actions=document.createElement("div");actions.className="row";
-      for(const [state,label] of [["approved","Approve"],["rejected","Reject"]]){
-        if(row.status===state)continue;
-        const button=document.createElement("button");button.className=state==="approved"?"":"secondary";button.type="button";button.textContent=label;
-        button.onclick=async()=>{try{button.disabled=true;await request("/admin/reviews/"+row.id,{method:"PATCH",body:JSON.stringify({status:state,admin_note:noteInput.value})});message("reviewMessage","Review "+state+".",true);await loadReviews();}catch(e){message("reviewMessage",e.message);button.disabled=false;}};
-        actions.append(button);
+      if(user?.role==="super_admin"){
+        const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Edit text";
+        edit.onclick=async()=>{const titleText=window.prompt("Edit review title",row.title||"");if(titleText===null)return;const bodyText=window.prompt("Edit review text",row.body||"");if(bodyText===null)return;try{await request("/admin/reviews/"+row.id+"/content",{method:"PATCH",body:JSON.stringify({title:titleText,body:bodyText})});message("reviewMessage","Review text updated.",true);await loadReviews();}catch(e){message("reviewMessage",e.message);}};
+        const visibility=document.createElement("button");visibility.type="button";visibility.className="secondary";visibility.textContent=row.status==="hidden"?"Restore to public":"Hide from public";
+        visibility.onclick=async()=>{try{await request("/admin/reviews/"+row.id+"/visibility",{method:"PATCH",body:JSON.stringify({hidden:row.status!=="hidden"})});message("reviewMessage",row.status==="hidden"?"Review restored.":"Review hidden from public.",true);await loadReviews();}catch(e){message("reviewMessage",e.message);}};
+        const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="Permanently remove";
+        remove.onclick=async()=>{if(!confirm("Permanently remove this review? This cannot be undone."))return;try{await request("/admin/reviews/"+row.id,{method:"DELETE"});message("reviewMessage","Review permanently removed.",true);await loadReviews();}catch(e){message("reviewMessage",e.message);}};
+        actions.append(edit,visibility,remove);
       }
       card.append(actions);list.append(card);
     });
