@@ -578,7 +578,8 @@ async function launchRazorpay(order,box,button){
      const verified=await api('/payments/verify',{method:'POST',body:JSON.stringify(response)});
      box.innerHTML='<h2>Payment submitted successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Payment verification is being completed securely. Your order status will update automatically after gateway confirmation.</p><p>Reference: '+esc(response.razorpay_payment_id)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
      note(verified.status==='paid'?'Payment received.':'Payment verification pending. Please check My Orders shortly.');
-     updateCartBadge(0);
+     // Cart rows are cleared by the capture webhook; refresh only after it has had time to process.
+     setTimeout(()=>refreshCartBadge(),2500);
     }catch(err){box.innerHTML='<h2>Payment verification pending</h2><p>We received a payment response, but could not confirm it yet. Do not pay again immediately.</p><p>Order: '+esc(order.order_number)+'</p><p>'+esc(err.message)+'</p><button class="btn" id="vkt-payment-status">Check My Orders</button>';$('#vkt-payment-status').onclick=()=>{hideModal('cart');note('Open My Account → My Orders to check the latest payment status.');};}
    },
    modal:{ondismiss:()=>{showPaymentRecovery('Payment window closed before payment was completed. Your products remain saved.');}},
