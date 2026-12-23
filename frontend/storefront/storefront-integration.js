@@ -551,6 +551,21 @@ async function ensureRazorpay(){
  if(!window.Razorpay)throw Error('Online payment window is unavailable.');
 }
 async function launchRazorpay(order,box,button){
+ const showPaymentRecovery=(reason)=>{
+  box.innerHTML='<h2>Payment was not completed</h2><p>'+esc(reason||'Your payment could not be completed.')+'</p><p>Your products are still saved in your cart. You can retry online payment or switch this order to Cash on Delivery.</p><button class="btn" id="vkt-retry-online">Retry Online Payment</button><button class="btn" id="vkt-switch-cod" type="button">Continue with Cash on Delivery</button><button class="btn" id="vkt-return-cart" type="button">Return to Cart</button>';
+  const retry=$('#vkt-retry-online'),cod=$('#vkt-switch-cod');
+  retry?.addEventListener('click',()=>launchRazorpay(order,box,retry));
+  cod?.addEventListener('click',async()=>{
+   cod.disabled=true;cod.textContent='Updating order…';
+   try{
+    const result=await api('/payments/orders/'+order.order_id+'/cod',{method:'POST'});
+    refreshCartBadge();
+    box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(result.order_number)+'</strong></p><p>Cash on Delivery · '+money(result.grand_total)+'</p><p>Your order is confirmed. You can track it from My Account → My Orders.</p><button class="btn" id="vkt-cod-close">Continue shopping</button>';
+    $('#vkt-cod-close')?.addEventListener('click',()=>hideModal('cart'));
+   }catch(error){note(error.message||'Unable to switch this order to Cash on Delivery.');cod.disabled=false;cod.textContent='Continue with Cash on Delivery';}
+  });
+  $('#vkt-return-cart')?.addEventListener('click',()=>showCart());
+ };
  try{
   await ensureRazorpay();
   const gateway=await api('/payments/orders/'+order.order_id+'/razorpay',{method:'POST'});
@@ -566,16 +581,15 @@ async function launchRazorpay(order,box,button){
      updateCartBadge(0);
     }catch(err){box.innerHTML='<h2>Payment verification pending</h2><p>We received a payment response, but could not confirm it yet. Do not pay again immediately.</p><p>Order: '+esc(order.order_number)+'</p><p>'+esc(err.message)+'</p><button class="btn" id="vkt-payment-status">Check My Orders</button>';$('#vkt-payment-status').onclick=()=>{hideModal('cart');note('Open My Account → My Orders to check the latest payment status.');};}
    },
-   modal:{ondismiss:()=>{if(button){button.disabled=false;button.textContent='Retry Online Payment';}note('Payment window closed. Your order is saved for a short time; you can retry payment from this checkout.');}},
+   modal:{ondismiss:()=>{showPaymentRecovery('Payment window closed before payment was completed. Your products remain saved.');}},
    prefill:{name:order.shipping_address?.full_name||'',contact:order.shipping_address?.phone||''},
    notes:{order_number:order.order_number},
    theme:{color:'#8e174b'}
   };
   const checkout=new window.Razorpay(options);
   checkout.on('payment.failed',response=>{
-   const reason=response.error?.description||'Payment was not completed.';
-   note(reason+' You can retry online payment while the order reservation is active.');
-   if(button){button.disabled=false;button.textContent='Retry Online Payment';}
+   const reason=response.error?.description||response.error?.reason||'Payment was not completed.';
+   showPaymentRecovery(reason);
   });
   checkout.open();
  }catch(e){note(e.message||'Unable to start online payment.');if(button){button.disabled=false;button.textContent='Retry Online Payment';}}
@@ -615,7 +629,7 @@ async function showCheckout(){
     const order=await api(method==='cod'?'/checkout/cod':'/checkout/razorpay',{method:'POST',body:JSON.stringify(payload)});
     if(method==='cod'){
      box.innerHTML='<h2>Order placed successfully</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Cash on Delivery · '+money(order.grand_total)+'</p><button class="btn" onclick="hideModal(\'cart\')">Continue shopping</button>';
-     const n=$('#count');if(n)n.textContent='0';return;
+     // Keep cart badge until payment capture is confirmed by the webhook.return;
     }
     box.innerHTML='<h2>Order created</h2><p>Order number: <strong>'+esc(order.order_number)+'</strong></p><p>Total: '+money(order.grand_total)+'</p><p id="vkt-payment-help" role="status">Preparing secure payment…</p><button class="btn" id="vkt-pay-now">Pay Securely with Razorpay</button><button class="btn" id="vkt-cancel-pay" type="button">Close</button>';
     const pay=$('#vkt-pay-now');pay.onclick=()=>launchRazorpay({...order,shipping_address:deliveryAddress},box,pay);
