@@ -258,3 +258,44 @@ def test_worker_marks_transient_provider_failure_as_retrying(tryon_context, monk
         jobs.process_tryon_job(job_id)
     with ctx["Session"]() as db:
         assert db.get(TryOnJob, job_id).status == "retrying"
+
+def test_customer_can_delete_own_completed_tryon_images_and_history(tryon_context):
+    ctx = tryon_context
+    job_id = ctx["jobs"][0]
+    headers = ctx["headers"]("customer-one@example.test")
+    input_path = ctx["media_root"] / f"tryon/1/person.jpg"
+    result_path = ctx["media_root"] / f"tryon/1/result.jpg"
+    assert input_path.is_file() and result_path.is_file()
+
+    deleted = ctx["client"].delete(f"/api/v1/virtual-tryon/jobs/{job_id}", headers=headers)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["deleted"] is True
+    assert not input_path.exists()
+    assert not result_path.exists()
+
+    history = ctx["client"].get("/api/v1/virtual-tryon/history", headers=headers)
+    assert history.status_code == 200
+    assert history.json()["total"] == 0
+
+
+def test_customer_cannot_delete_another_customers_or_active_tryon(tryon_context):
+    ctx = tryon_context
+    other_customer = ctx["client"].delete(
+        f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][0]}",
+        headers=ctx["headers"]("customer-two@example.test"),
+    )
+    active = ctx["client"].delete(
+        f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][1]}",
+        headers=ctx["headers"]("customer-two@example.test"),
+    )
+    assert other_customer.status_code == 404
+    assert active.status_code == 409
+
+
+def test_admin_cannot_delete_customer_tryon_images(tryon_context):
+    ctx = tryon_context
+    response = ctx["client"].delete(
+        f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][0]}",
+        headers=ctx["headers"]("admin@example.test"),
+    )
+    assert response.status_code == 403
