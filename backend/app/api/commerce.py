@@ -389,7 +389,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         order_items.append({
             "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
             "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
-            "line_total": line_total, "campaign_id": quote.campaign_id,
+            "bulk_discount": quote.bulk_discount_amount, "line_total": line_total, "campaign_id": quote.campaign_id,
         })
 
     coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
@@ -420,7 +420,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
             unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
-            discount_amount=data["discount"], line_total=data["line_total"],
+            discount_amount=data["discount"], bulk_discount_amount=data["bulk_discount"], line_total=data["line_total"],
         ))
         if variant:
             variant.stock_quantity -= row.quantity
@@ -496,7 +496,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         order_items.append({
             "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
             "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
-            "line_total": line_total, "campaign_id": quote.campaign_id,
+            "bulk_discount": quote.bulk_discount_amount, "line_total": line_total, "campaign_id": quote.campaign_id,
         })
 
     coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
@@ -527,7 +527,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
             unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
-            discount_amount=data["discount"], line_total=data["line_total"],
+            discount_amount=data["discount"], bulk_discount_amount=data["bulk_discount"], line_total=data["line_total"],
         ))
         if variant:
             variant.stock_quantity -= row.quantity
