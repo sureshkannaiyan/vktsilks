@@ -1416,6 +1416,13 @@ class ProductManageIn(BaseModel):
     description: str = ""
     price: Decimal = Field(gt=0)
     sale_price: Decimal | None = Field(default=None, ge=0)
+    retail_price: Decimal | None = Field(default=None, gt=0)
+    wholesale_price: Decimal | None = Field(default=None, gt=0)
+    retail_min_order_qty: int = Field(default=1, ge=1, le=100000)
+    wholesale_min_order_qty: int = Field(default=1, ge=1, le=100000)
+    bulk_min_quantity: int = Field(default=0, ge=0, le=100000)
+    bulk_discount_type: Literal["percentage", "fixed"] | None = None
+    bulk_discount_value: Decimal | None = Field(default=None, gt=0)
     cost_price: Decimal | None = Field(default=None, ge=0)
     stock_quantity: int = Field(default=0, ge=0)
     is_active: bool = False
@@ -1436,6 +1443,12 @@ class ProductBulkStatusIn(BaseModel):
 def _validate_product_payload(payload: ProductManageIn):
     if payload.sale_price is not None and payload.sale_price > payload.price:
         raise HTTPException(status_code=422, detail="Sale price cannot exceed the regular price.")
+    if payload.bulk_min_quantity == 0 and (payload.bulk_discount_type is not None or payload.bulk_discount_value is not None):
+        raise HTTPException(status_code=422, detail="Set a bulk minimum quantity to enable a bulk discount.")
+    if payload.bulk_min_quantity > 0 and (payload.bulk_discount_type is None or payload.bulk_discount_value is None):
+        raise HTTPException(status_code=422, detail="Bulk minimum quantity requires a percentage or flat discount value.")
+    if payload.bulk_discount_type == "percentage" and payload.bulk_discount_value is not None and payload.bulk_discount_value > 100:
+        raise HTTPException(status_code=422, detail="Bulk percentage discount cannot exceed 100%.")
     if sum(1 for image in payload.images if image.is_primary) > 1:
         raise HTTPException(status_code=422, detail="Only one product image can be marked as primary.")
     if any(not image.image_path.startswith("/media/") for image in payload.images):
@@ -1482,6 +1495,10 @@ def _admin_product_payload(p: Product):
         "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
         "category": p.category, "description": p.description,
         "price": p.price, "sale_price": p.sale_price, "cost_price": p.cost_price,
+        "retail_price": p.retail_price, "wholesale_price": p.wholesale_price,
+        "retail_min_order_qty": p.retail_min_order_qty, "wholesale_min_order_qty": p.wholesale_min_order_qty,
+        "bulk_min_quantity": p.bulk_min_quantity, "bulk_discount_type": p.bulk_discount_type,
+        "bulk_discount_value": p.bulk_discount_value,
         "stock_quantity": p.stock_quantity, "is_active": p.is_active, "is_new_arrival": p.is_new_arrival,
         "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
         "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
