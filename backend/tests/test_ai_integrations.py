@@ -1,5 +1,5 @@
 from app.main import app
-from app.api.chatbot import _my_orders, _sales_summary, _tool_definitions
+from app.api.chatbot import _redact_personal_data, _tool_definitions
 from app.api.tryon import _normalise_image
 from fastapi import HTTPException
 from PIL import Image
@@ -19,19 +19,27 @@ def test_chatbot_tools_are_explicitly_allowlisted():
     names = {tool["name"] for tool in _tool_definitions()}
     assert names == {
         "search_products", "get_product_details", "get_active_offers",
-        "get_my_orders", "get_store_sales_summary", "recommend_products",
+        "recommend_products",
     }
 
 
-def test_chatbot_customer_orders_require_authenticated_customer():
-    result = _my_orders(None, None, None, {})
-    assert "error" in result
-    assert "orders" not in result
+def test_chatbot_public_tool_allowlist_has_no_private_data_tools():
+    from app.api.chatbot import chat
+    import inspect
+    source = inspect.getsource(chat)
+    assert "oauth2_scheme" not in source
+    assert "get_my_orders" not in source
+    assert "get_store_sales_summary" not in source
 
 
-def test_chatbot_sales_summary_denies_non_admin():
-    result = _sales_summary(None, "customer")
-    assert "error" in result
+def test_chatbot_redacts_contact_and_payment_like_identifiers():
+    safe = _redact_personal_data("Email person@example.com or call +91 9876543210, card 1234567890123456")
+    assert "person@example.com" not in safe
+    assert "9876543210" not in safe
+    assert "1234567890123456" not in safe
+    assert "[email redacted]" in safe
+    assert "[phone redacted]" in safe
+    assert "[number redacted]" in safe
 
 
 def test_tryon_image_normalisation_returns_jpeg():
