@@ -182,6 +182,7 @@ class CartItem(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
     variant_id: Mapped[int | None] = mapped_column(ForeignKey("product_variants.id", ondelete="RESTRICT"), nullable=True)
     quantity: Mapped[int] = mapped_column(Integer, default=1)
+    pricing_mode: Mapped[str] = mapped_column(String(20), default="retail")
 
 
 class Order(Base):
@@ -214,6 +215,7 @@ class OrderItem(Base):
     sku_snapshot: Mapped[str] = mapped_column(String(80))
     variant_snapshot: Mapped[str] = mapped_column(String(180), default="")
     quantity: Mapped[int] = mapped_column(Integer)
+    pricing_mode: Mapped[str] = mapped_column(String(20), default="retail")
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     unit_cost_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     campaign_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
