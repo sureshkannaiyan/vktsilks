@@ -39,6 +39,39 @@
     @media(max-width:1050px){#products.grid{grid-template-columns:minmax(0,1fr)}}
     @media(max-width:760px){#products>.grid>.panel{padding:12px}#products .row>div{flex:1 1 130px}#products .row{gap:7px}}
     @media(max-width:420px){#products .row>div{flex-basis:100%}#products #productSearch~button{flex:1 1 100%}}
+    /* Consistent tactile button system across admin, staff and retailer dashboards */
+    button{
+      display:inline-flex;align-items:center;justify-content:center;gap:7px;
+      width:auto;max-width:100%;min-width:0;min-height:35px;
+      padding:8px 13px;border:1px solid #8d174b;border-radius:9px;
+      background:linear-gradient(180deg,#a51b57 0%,#83113f 100%);
+      color:#fff;font-size:12px;font-weight:700;line-height:1.2;
+      letter-spacing:.01em;white-space:normal;text-align:center;
+      box-shadow:0 2px 0 rgba(76,10,40,.16),0 3px 8px rgba(76,10,40,.10);
+      transition:background .16s ease,box-shadow .16s ease,transform .16s ease,border-color .16s ease;
+    }
+    button.secondary{
+      border:1px solid #ddc9a8;background:linear-gradient(180deg,#fffaf0 0%,#f4e8d3 100%);
+      color:#74143a;box-shadow:0 2px 0 rgba(113,70,34,.10),0 3px 7px rgba(113,70,34,.07)
+    }
+    button.danger{border-color:#922b39;background:linear-gradient(180deg,#c84a59 0%,#a52e40 100%);color:#fff}
+    button:not(:disabled):hover{transform:translateY(-1px);box-shadow:0 3px 0 rgba(76,10,40,.15),0 6px 12px rgba(76,10,40,.14);filter:brightness(1.035)}
+    button:not(:disabled):active{transform:translateY(1px);box-shadow:0 1px 2px rgba(76,10,40,.12)}
+    button:focus-visible{outline:3px solid rgba(190,126,42,.45);outline-offset:2px}
+    button:disabled{cursor:not-allowed;opacity:.52;box-shadow:none;transform:none}
+    .nav button{box-shadow:none;border-color:transparent}
+    .nav button:not(.active){background:transparent}
+    .nav button:hover{box-shadow:none;transform:none;background:rgba(255,255,255,.12)}
+    .nav button.active{background:#fff5e7;color:#841443;border-color:#f0dfc7;box-shadow:0 2px 7px rgba(38,8,22,.12)}
+    .profile-menu button{width:100%;justify-content:flex-start}
+    .icon-btn,.sidebar-toggle,.dashboard-refresh-icon{width:36px;min-width:36px;height:36px;min-height:36px;padding:7px;border-radius:10px}
+    .row>button{flex:0 1 auto;min-width:82px}
+    @media(max-width:760px){
+      button{min-height:34px;padding:8px 11px;font-size:11px;border-radius:8px}
+      .row>button{min-width:0;max-width:100%}
+      .nav button{min-height:38px}
+    }
+    @media(max-width:380px){button{padding:7px 9px;font-size:10px}}
     /* Admin workspace layout */
     #appPanel{padding-left:258px;min-height:100vh}
     .top{position:sticky;top:0;z-index:20;background:#fff;margin:0 -24px 22px;padding:14px 24px;border-bottom:1px solid #e2eaf1;box-shadow:0 3px 14px #173f5b08}
