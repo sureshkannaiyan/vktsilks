@@ -101,7 +101,7 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
         db.rollback()
         job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
         if job is not None:
-            job.status = "failed"
+            job.status = "retrying"
             if isinstance(exc, AICreditsLow):
                 job.error_message = "ai_credits_low:" + ",".join(exc.providers)
             else:
@@ -109,14 +109,8 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
             db.commit()
         raise
     finally:
-        # Keep the private input available while RQ may retry this failed job.
-        # Successful jobs delete it immediately; terminal failures use the RQ failure callback.
-        try:
-            current = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id))
-            if current is not None and current.status == "completed":
-                _private_path(current.input_image_path).unlink(missing_ok=True)
-        except Exception:
-            pass
+        # Keep both private input and generated result available for the customer's
+        # and Super Admin's history until the configured retention cleanup expires them.
         db.close()
 
 

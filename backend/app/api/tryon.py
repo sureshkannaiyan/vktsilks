@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 from redis import Redis
 from rq import Queue, Retry
@@ -204,29 +204,133 @@ def create_tryon_job(product_id: int = Form(...), consent: bool = Form(False),
         "message": "Your photo is queued. You can continue browsing while it is being processed.",
     }
 
+def _authorise_tryon_job(db: Session, job: TryOnJob, user: User) -> None:
+    if user.role == "super_admin":
+        return
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="You are not permitted to view Virtual Try-On images.")
+    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+    if customer is None or job.customer_id != customer.id:
+        raise HTTPException(status_code=404, detail="Try-On job not found.")
+
+
+@router.get("/history")
+def get_tryon_history(
+    limit: int = 20,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    limit = min(max(limit, 1), 100)
+    offset = max(offset, 0)
+    if user.role == "super_admin":
+        conditions = [TryOnJob.status != "deleted"]
+    elif user.role == "customer":
+        customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+        if customer is None:
+            raise HTTPException(status_code=403, detail="A customer account is required.")
+        conditions = [TryOnJob.customer_id == customer.id, TryOnJob.status != "deleted"]
+    else:
+        raise HTTPException(status_code=403, detail="Virtual Try-On history is restricted to customers and Super Admin.")
+
+    total = db.scalar(select(func.count(TryOnJob.id)).where(*conditions)) or 0
+    jobs = db.scalars(
+        select(TryOnJob).where(*conditions)
+        .order_by(TryOnJob.created_at.desc(), TryOnJob.id.desc())
+        .offset(offset).limit(limit)
+    ).all()
+    items = []
+    for job in jobs:
+        product = db.get(Product, job.product_id)
+        item = {
+            "job_id": job.id,
+            "product_id": job.product_id,
+            "product_name": product.name if product else "VKT product",
+            "status": job.status,
+            "provider": job.provider,
+            "created_at": job.created_at,
+            "input_available": bool(job.input_image_path and _private_path(job.input_image_path).is_file()),
+            "result_available": bool(job.result_image_path and _private_path(job.result_image_path).is_file()),
+            "input_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/input",
+            "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result",
+        }
+        if user.role == "super_admin":
+            customer = db.get(Customer, job.customer_id) if job.customer_id else None
+            item["customer_name"] = customer.full_name if customer else "Unknown customer"
+            item["customer_email"] = customer.email if customer else None
+        items.append(item)
+    return {"items": items, "total": int(total), "limit": limit, "offset": offset}
+
+
 @router.get("/jobs/{job_id}")
 def get_tryon_job(job_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
-    job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id, TryOnJob.customer_id == customer.id)) if customer else None
+    job = db.get(TryOnJob, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Try-On job not found.")
+    _authorise_tryon_job(db, job, user)
     message = None
     if job.status == "failed" and (job.error_message or "").startswith("ai_credits_low:"):
         providers = [name for name in job.error_message.split(":", 1)[1].split(",") if name]
         message = AICreditsLow(providers).args[0]
+    elif job.status == "retrying":
+        message = "A provider is temporarily unavailable. VKT is retrying your try-on automatically."
     elif job.status == "failed":
         message = "Virtual Try-On could not complete. Please try again."
     return {"job_id": job.id, "status": job.status, "message": message}
 
 
+@router.get("/jobs/{job_id}/input")
+def get_tryon_input(job_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    job = db.get(TryOnJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Try-On job not found.")
+    _authorise_tryon_job(db, job, user)
+    if job.status == "deleted" or not job.input_image_path:
+        raise HTTPException(status_code=404, detail="Uploaded customer photograph is no longer available.")
+    path = _private_path(job.input_image_path)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Uploaded customer photograph is no longer available.")
+    return FileResponse(
+        path, media_type="image/jpeg", filename=f"vkt-tryon-input-{job.id}.jpg",
+        headers={"Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.delete("/jobs/{job_id}")
+def delete_tryon_history_item(job_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    job = db.get(TryOnJob, job_id)
+    if job is None or job.status == "deleted":
+        raise HTTPException(status_code=404, detail="Try-On job not found.")
+    _authorise_tryon_job(db, job, user)
+    if job.status in {"queued", "processing", "retrying"}:
+        raise HTTPException(status_code=409, detail="This Try-On is still processing. Delete it after processing finishes.")
+    for relative in (job.input_image_path, job.result_image_path):
+        if not relative:
+            continue
+        try:
+            _private_path(relative).unlink(missing_ok=True)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail="Unable to securely delete the Try-On image files.") from exc
+    job.status = "deleted"
+    job.input_image_path = ""
+    job.result_image_path = None
+    job.error_message = None
+    db.commit()
+    return {"job_id": job.id, "deleted": True}
+
+
 @router.get("/jobs/{job_id}/result")
 def get_tryon_result(job_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
-    job = db.scalar(select(TryOnJob).where(TryOnJob.id == job_id, TryOnJob.customer_id == customer.id,
-        TryOnJob.status == "completed")) if customer else None
-    if job is None or not job.result_image_path:
+    job = db.get(TryOnJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Try-On job not found.")
+    _authorise_tryon_job(db, job, user)
+    if job.status != "completed" or not job.result_image_path:
         raise HTTPException(status_code=404, detail="Try-On result not found.")
     path = _private_path(job.result_image_path)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Try-On result is no longer available.")
-    return FileResponse(path, media_type="image/jpeg", filename=f"vkt-tryon-{job.id}.jpg")
+    return FileResponse(
+        path, media_type="image/jpeg", filename=f"vkt-tryon-{job.id}.jpg",
+        headers={"Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff"},
+    )
