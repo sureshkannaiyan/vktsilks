@@ -1928,7 +1928,7 @@ def admin_list_shipments(
 ):
     stmt = select(Order).order_by(Order.created_at.desc()).limit(min(max(limit, 1), 300))
     if status:
-        stmt = stmt.where(Order.status == status)
+        stmt = stmt.join(Shipment, Shipment.order_id == Order.id).where(Shipment.status == status)
     orders = db.scalars(stmt).all()
     order_ids = [order.id for order in orders]
     shipments = db.scalars(select(Shipment).where(Shipment.order_id.in_(order_ids))).all() if order_ids else []
@@ -2035,16 +2035,23 @@ def update_order_shipment_status(
         "from": previous, "to": payload.status, "order_id": order_id,
         "location": payload.location.strip(),
     })
+    db.add(CustomerActivity(
+        customer_id=order.customer_id, activity_type="shipment_status_updated",
+        reference_type="order", reference_id=order.id,
+        details={"order_number": order.order_number, "shipment_status": payload.status,
+                 "description": payload.description.strip() or payload.status.replace("_", " ").title(),
+                 "location": payload.location.strip()},
+    ))
     db.commit()
-    if order.status != previous_order_status:
-        try:
-            send_order_status_email(
-                db, order.id, previous_status=previous_order_status,
-                new_status=order.status, created_by=actor.id,
-            )
-        except Exception:
-            # Shipment progression must not be rolled back by a notification provider.
-            pass
+    # Every shipment milestone gets its own deduplicated transactional email/SMS.
+    try:
+        send_order_status_email(
+            db, order.id, previous_status=f"shipment_{previous}",
+            new_status=f"shipment_{payload.status}", created_by=actor.id,
+        )
+    except Exception:
+        # Shipment progression must not be rolled back by a notification provider.
+        pass
     db.refresh(shipment)
     events = db.scalars(select(ShipmentEvent).where(
         ShipmentEvent.shipment_id == shipment.id
@@ -2065,6 +2072,53 @@ def admin_get_order_shipment(
         ShipmentEvent.shipment_id == shipment.id
     ).order_by(ShipmentEvent.event_time.desc(), ShipmentEvent.id.desc())).all()
     return _shipment_payload(shipment, events)
+
+
+@router.get("/shipping/reports")
+def shipping_delivery_report(
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if start_date and end_date and end_date < start_date:
+        raise HTTPException(status_code=422, detail="End date must be on or after start date.")
+    stmt = select(Shipment, Order).join(Order, Order.id == Shipment.order_id)
+    if start_date:
+        stmt = stmt.where(Shipment.created_at >= datetime.combine(start_date, datetime.min.time()))
+    if end_date:
+        stmt = stmt.where(Shipment.created_at < datetime.combine(end_date + timedelta(days=1), datetime.min.time()))
+    rows = db.execute(stmt.order_by(Shipment.created_at.desc())).all()
+    statuses = {}
+    couriers = {}
+    delivered_durations = []
+    for shipment, order in rows:
+        statuses[shipment.status] = statuses.get(shipment.status, 0) + 1
+        courier = shipment.courier_name.strip() or "Unassigned"
+        couriers[courier] = couriers.get(courier, 0) + 1
+        if shipment.shipped_at and shipment.delivered_at and shipment.delivered_at >= shipment.shipped_at:
+            delivered_durations.append((shipment.delivered_at - shipment.shipped_at).total_seconds() / 3600)
+    total = len(rows)
+    delivered = statuses.get("delivered", 0)
+    pending = sum(statuses.get(key, 0) for key in ("packed", "dispatched", "in_transit", "out_for_delivery"))
+    exceptions = statuses.get("failed_delivery", 0) + statuses.get("returned", 0)
+    return {
+        "period": {"start_date": start_date, "end_date": end_date},
+        "summary": {
+            "total_shipments": total, "delivered": delivered, "pending": pending,
+            "delivery_exceptions": exceptions,
+            "delivery_rate_pct": round(delivered / total * 100, 2) if total else 0,
+            "average_delivery_hours": round(sum(delivered_durations) / len(delivered_durations), 2) if delivered_durations else None,
+        },
+        "by_status": [{"status": key, "shipments": value} for key, value in sorted(statuses.items())],
+        "by_courier": [{"courier": key, "shipments": value} for key, value in sorted(couriers.items(), key=lambda item: (-item[1], item[0]))],
+        "recent_shipments": [{
+            "order_id": order.id, "order_number": order.order_number,
+            "courier_name": shipment.courier_name, "awb_number": shipment.awb_number,
+            "status": shipment.status, "shipped_at": shipment.shipped_at,
+            "delivered_at": shipment.delivered_at, "created_at": shipment.created_at,
+        } for shipment, order in rows[:100]],
+    }
 
 
 @router.get("/notifications/sms")
