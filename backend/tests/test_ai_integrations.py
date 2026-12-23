@@ -19,7 +19,7 @@ def test_chatbot_tools_are_explicitly_allowlisted():
     names = {tool["name"] for tool in _tool_definitions()}
     assert names == {
         "search_products", "get_product_details", "get_active_offers",
-        "get_my_orders", "get_store_sales_summary",
+        "get_my_orders", "get_store_sales_summary", "recommend_products",
     }
 
 
