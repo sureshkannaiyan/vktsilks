@@ -479,20 +479,23 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         if row.variant_id and (variant is None or variant.product_id != product.id):
             raise HTTPException(status_code=409, detail="A selected variant is no longer available.")
         available = variant.stock_quantity if variant else product.stock_quantity
+        minimum = product.wholesale_min_order_qty if row.pricing_mode == "wholesale" else product.retail_min_order_qty
+        if row.quantity < minimum:
+            raise HTTPException(status_code=422, detail=f"Minimum {row.pricing_mode} order quantity for {product.name} is {minimum}.")
         if available < row.quantity:
             raise HTTPException(status_code=409, detail=f"Insufficient stock for {product.name}.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
         quote = quotes[product.id]
         unit_base = quote.base_price + extra
         unit_final = quote.final_price + extra
-        discount = quote.discount_amount * row.quantity
+        discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = unit_final * row.quantity
         subtotal += unit_base * row.quantity
         discount_total += discount
         grand_total += line_total
         order_items.append({
-            "row": row, "product": product, "variant": variant,
-            "unit_base": unit_base, "discount": quote.discount_amount,
+            "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
+            "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
             "line_total": line_total, "campaign_id": quote.campaign_id,
         })
 
