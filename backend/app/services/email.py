@@ -335,6 +335,13 @@ def send_order_status_email(
         "cancelled": "Order cancelled",
         "payment_review": "Payment requires review",
         "payment_failed": "Payment failed",
+        "shipment_packed": "Shipment packed",
+        "shipment_dispatched": "Shipment dispatched",
+        "shipment_in_transit": "Shipment in transit",
+        "shipment_out_for_delivery": "Shipment out for delivery",
+        "shipment_delivered": "Shipment delivered",
+        "shipment_failed_delivery": "Delivery attempt unsuccessful",
+        "shipment_returned": "Shipment returned",
     }
     if new_status not in labels or previous_status == new_status:
         return None

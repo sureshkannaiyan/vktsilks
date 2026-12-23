@@ -172,3 +172,48 @@ def test_sales_report_includes_retail_wholesale_bulk_repeat_and_period_metrics(a
     assert len(payload["period_comparison"]["weekly"]) >= 1
     assert len(payload["period_comparison"]["monthly"]) >= 1
     assert len(payload["period_comparison"]["yearly"]) >= 1
+
+
+def test_delivery_report_tracks_courier_and_shipment_progression(analytics_client):
+    client, headers = analytics_client
+    saved = client.put(
+        "/api/v1/admin/orders/1/shipment",
+        headers=headers,
+        json={"courier_name": "VKT Logistics", "awb_number": "VKT-AWB-1001",
+              "tracking_url": "https://courier.example/track/VKT-AWB-1001", "notes": "Handle with care"},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["status"] == "packed"
+
+    dispatched = client.patch(
+        "/api/v1/admin/orders/1/shipment/status", headers=headers,
+        json={"status": "dispatched", "description": "Handed to courier", "location": "Trichy"},
+    )
+    assert dispatched.status_code == 200, dispatched.text
+    in_transit = client.patch(
+        "/api/v1/admin/orders/1/shipment/status", headers=headers,
+        json={"status": "in_transit", "description": "Moving to destination hub", "location": "Chennai"},
+    )
+    assert in_transit.status_code == 200, in_transit.text
+    assert len(in_transit.json()["events"]) == 3
+
+    report = client.get("/api/v1/admin/shipping/reports", headers=headers)
+    assert report.status_code == 200, report.text
+    payload = report.json()
+    assert payload["summary"]["total_shipments"] == 1
+    assert payload["summary"]["pending"] == 1
+    assert payload["by_status"] == [{"status": "in_transit", "shipments": 1}]
+    assert payload["by_courier"][0]["courier"] == "VKT Logistics"
+    assert payload["recent_shipments"][0]["awb_number"] == "VKT-AWB-1001"
+
+    invalid = client.patch(
+        "/api/v1/admin/orders/1/shipment/status", headers=headers,
+        json={"status": "packed"},
+    )
+    assert invalid.status_code == 409
+
+
+def test_shipment_report_requires_admin_authentication(analytics_client):
+    client, _ = analytics_client
+    response = client.get("/api/v1/admin/shipping/reports")
+    assert response.status_code == 401

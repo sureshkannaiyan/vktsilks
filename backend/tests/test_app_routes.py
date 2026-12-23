@@ -52,6 +52,7 @@ def test_expected_platform_routes_are_registered():
         "/api/v1/account/addresses/{address_id}",
         "/api/v1/admin/orders",
         "/api/v1/admin/shipping",
+        "/api/v1/admin/shipping/reports",
         "/api/v1/admin/orders/{order_id}/shipment",
         "/api/v1/admin/orders/{order_id}/shipment/status",
         "/api/v1/admin/dashboard/summary",
