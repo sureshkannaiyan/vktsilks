@@ -14,7 +14,7 @@ from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegis
 from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
-    AuditEvent, Campaign, CampaignCategory, CampaignProduct, Coupon, Customer, CustomerActivity,
+    AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
 )
 from ..security import require_roles
@@ -2530,3 +2530,36 @@ def admin_virtual_tryon_queue(
     finally:
         if connection is not None:
             connection.close()
+
+
+@router.get("/chat-interactions")
+def list_chat_interactions(
+    limit: int = 50,
+    offset: int = 0,
+    conversation_id: str | None = None,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    """Read-only access to PII-redacted public GPT chat transcripts."""
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+    stmt = select(ChatInteraction)
+    if conversation_id:
+        stmt = stmt.where(ChatInteraction.conversation_id == conversation_id[:64])
+    total = db.scalar(select(func.count(ChatInteraction.id)).where(
+        ChatInteraction.conversation_id == conversation_id
+    )) if conversation_id else db.scalar(select(func.count(ChatInteraction.id)))
+    rows = db.scalars(stmt.order_by(ChatInteraction.created_at.desc()).offset(offset).limit(limit)).all()
+    return {
+        "total": int(total or 0),
+        "items": [{
+            "id": item.id,
+            "conversation_id": item.conversation_id,
+            "user_message": item.user_message,
+            "assistant_response": item.assistant_response,
+            "model_name": item.model_name,
+            "tool_names": item.tool_names or [],
+            "created_at": item.created_at.isoformat() if item.created_at else None,
+        } for item in rows],
+    }
+
