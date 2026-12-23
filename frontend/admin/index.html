@@ -464,6 +464,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
       </section>
       <section id="orders" class="section">
         <div class="panel"><h2>Order management</h2><div class="row"><select id="orderStatusFilter"><option value="">All statuses</option><option>placed</option><option>confirmed</option><option>processing</option><option>shipped</option><option>delivered</option><option>cancelled</option></select><button id="refreshOrders" class="secondary">Refresh orders</button></div><div id="orderList" class="list"></div><pre id="orderDetails" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select an order to view details.</pre></div>
+        <div class="panel" style="margin-top:14px"><h2>Payment reconciliation & refunds</h2><p class="muted">Review Razorpay refund requests and refresh their latest gateway status. Refund actions are restricted to Admin and Super Admin.</p><div class="row"><select id="refundStatusFilter"><option value="">All refund statuses</option><option value="pending">Pending</option><option value="processed">Processed</option><option value="failed">Failed</option></select><button id="refreshRefunds" class="secondary" type="button">Refresh reconciliation</button></div><p id="refundMessage" class="muted" role="status"></p><div id="refundList" class="list"></div></div>
       </section>
 
 
@@ -1362,9 +1363,36 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
     }catch(e){message("shippingMessage",e.message);}
   };
   document.querySelector('[data-tab="shipping"]').addEventListener("click",()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message)));
+  async function loadRefunds(){
+    const status=$("refundStatusFilter").value;
+    const rows=await request("/admin/payments/refunds?limit=100"+(status?"&status="+encodeURIComponent(status):""));
+    const root=$("refundList");root.innerHTML="";
+    if(!rows.length){root.textContent="No Razorpay refunds found for this filter.";return;}
+    rows.forEach(refund=>{
+      const item=document.createElement("div");item.className="item";
+      const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
+      title.textContent=(refund.order_number||("Order #"+refund.order_id))+" · ₹"+Number(refund.amount||0).toLocaleString("en-IN",{minimumFractionDigits:2});
+      meta.className="muted";
+      meta.textContent=[refund.status,refund.gateway_refund_id||"Gateway reference pending",refund.reason,refund.created_at?new Date(refund.created_at).toLocaleString():""].filter(Boolean).join(" · ");
+      info.append(title,meta);item.append(info);
+      if(refund.status==="pending"||!refund.gateway_refund_id){
+        const refresh=document.createElement("button");refresh.className="secondary";refresh.type="button";refresh.textContent="Refresh gateway status";
+        refresh.onclick=async()=>{
+          refresh.disabled=true;refresh.textContent="Checking…";
+          try{await request("/admin/payments/refunds/"+refund.id+"/refresh",{method:"POST"});message("refundMessage","Refund status refreshed.",true);await loadRefunds();await loadOrders();}
+          catch(e){message("refundMessage",e.message);}
+          finally{refresh.disabled=false;refresh.textContent="Refresh gateway status";}
+        };
+        item.append(refresh);
+      }
+      root.append(item);
+    });
+  }
+  $("refreshRefunds").onclick=()=>loadRefunds().catch(e=>message("refundMessage",e.message.includes("403")?"Only Admin and Super Admin can access refund reconciliation.":e.message));
+  $("refundStatusFilter").onchange=()=>loadRefunds().catch(e=>message("refundMessage",e.message.includes("403")?"Only Admin and Super Admin can access refund reconciliation.":e.message));
   async function loadOrders(){
     const status=$("orderStatusFilter").value;const rows=await request("/admin/orders?limit=200"+(status?"&status="+encodeURIComponent(status):""));$("orderList").innerHTML="";
-    rows.forEach(o=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=o.order_number;const sub=document.createElement("div");sub.className="muted";sub.textContent="₹"+o.grand_total+" · "+o.status+" · "+o.payment_status;info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const detail=document.createElement("button");detail.className="secondary";detail.textContent="Details";detail.onclick=async()=>{try{const d=await request("/admin/orders/"+o.id);$("orderDetails").textContent=JSON.stringify(d,null,2);}catch(e){alert(e.message)}};actions.append(detail);if(o.payment_method==="cod"&&o.payment_status==="pending"){const paid=document.createElement("button");paid.className="secondary";paid.textContent="Mark COD paid";paid.onclick=async()=>{try{await request("/admin/orders/"+o.id+"/payment-status",{method:"PATCH",body:JSON.stringify({payment_status:"paid"})});await loadOrders();}catch(e){alert(e.message)}};actions.append(paid);}if(!["delivered","cancelled"].includes(o.status)){const next={placed:["confirmed","cancelled"],confirmed:["processing","cancelled"],processing:["shipped","cancelled"],shipped:["delivered"]}[o.status]||[];if(next.length){const select=document.createElement("select");next.forEach(s=>{const option=document.createElement("option");option.value=s;option.textContent=s;select.append(option)});const update=document.createElement("button");update.textContent="Update";update.onclick=async()=>{try{await request("/admin/orders/"+o.id+"/status",{method:"PATCH",body:JSON.stringify({status:select.value})});await loadOrders();}catch(e){alert(e.message)}};actions.append(select,update);}}el.append(info,actions);$("orderList").append(el);});
+    rows.forEach(o=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=o.order_number;const sub=document.createElement("div");sub.className="muted";sub.textContent="₹"+o.grand_total+" · "+o.status+" · "+o.payment_status;info.append(strong,sub);const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const detail=document.createElement("button");detail.className="secondary";detail.textContent="Details";detail.onclick=async()=>{try{const d=await request("/admin/orders/"+o.id);$("orderDetails").textContent=JSON.stringify(d,null,2);}catch(e){alert(e.message)}};actions.append(detail);if(o.payment_method==="cod"&&o.payment_status==="pending"){const paid=document.createElement("button");paid.className="secondary";paid.textContent="Mark COD paid";paid.onclick=async()=>{try{await request("/admin/orders/"+o.id+"/payment-status",{method:"PATCH",body:JSON.stringify({payment_status:"paid"})});await loadOrders();}catch(e){alert(e.message)}};actions.append(paid);}if(o.payment_method==="razorpay"&&["paid","partially_refunded"].includes(o.payment_status)){const refund=document.createElement("button");refund.className="secondary";refund.textContent="Initiate refund";refund.onclick=async()=>{const reason=window.prompt("Enter the refund reason (required):");if(!reason||reason.trim().length<3)return;const amountText=window.prompt("Refund amount in ₹. Leave blank to refund the remaining refundable balance.");if(amountText===null)return;const payload={reason:reason.trim(),request_key:crypto.randomUUID().replaceAll("-","")};if(amountText.trim()){const amount=Number(amountText);if(!Number.isFinite(amount)||amount<=0){alert("Enter a valid refund amount.");return;}payload.amount=amount;}if(!window.confirm("Submit this Razorpay refund request for "+o.order_number+"?"))return;refund.disabled=true;try{const result=await request("/admin/orders/"+o.id+"/refund",{method:"POST",body:JSON.stringify(payload)});message("refundMessage","Refund request "+result.status+" · ₹"+Number(result.amount||0).toLocaleString("en-IN",{minimumFractionDigits:2}),true);await loadRefunds();await loadOrders();}catch(e){alert(e.message);}finally{refund.disabled=false;}};actions.append(refund);}if(!["delivered","cancelled"].includes(o.status)){const next={placed:["confirmed","cancelled"],confirmed:["processing","cancelled"],processing:["shipped","cancelled"],shipped:["delivered"]}[o.status]||[];if(next.length){const select=document.createElement("select");next.forEach(s=>{const option=document.createElement("option");option.value=s;option.textContent=s;select.append(option)});const update=document.createElement("button");update.textContent="Update";update.onclick=async()=>{try{await request("/admin/orders/"+o.id+"/status",{method:"PATCH",body:JSON.stringify({status:select.value})});await loadOrders();}catch(e){alert(e.message)}};actions.append(select,update);}}el.append(info,actions);$("orderList").append(el);});
   }
   $("refreshOrders").onclick=()=>loadOrders().catch(e=>alert(e.message));
   document.querySelector('[data-tab="orders"]').addEventListener("click",()=>loadRefunds().catch(e=>alert(e.message)));
