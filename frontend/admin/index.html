@@ -485,7 +485,20 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       <input id="apiBase" type="hidden" value="/api/v1">
       <label for="email">Email</label><input id="email" type="email" autocomplete="username">
       <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
-      <div style="margin-top:16px"><button id="loginBtn">Sign in</button></div><p id="loginMessage" class="muted"></p>
+      <div style="margin-top:16px"><button id="loginBtn">Sign in</button></div>
+      <p style="margin:10px 0 0"><button type="button" class="vkt-auth-link" id="forgotPasswordToggle" style="padding:0;border:0;background:transparent;color:#8d1749;box-shadow:none;min-height:0">Forgot password?</button></p>
+      <section id="forgotPasswordPanel" class="hidden" style="margin-top:14px;padding:14px;border:1px solid #eadbc5;border-radius:12px;background:#fff8ef">
+        <strong id="forgotPasswordTitle">Reset your password</strong>
+        <p class="muted" style="margin:6px 0 10px">Enter your account email. We will send a 6-digit verification code.</p>
+        <label for="forgotPasswordEmail">Email address</label><input id="forgotPasswordEmail" type="email" autocomplete="email">
+        <div id="forgotPasswordVerifyFields" class="hidden">
+          <label for="forgotPasswordOtp">Email verification code</label><input id="forgotPasswordOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
+          <label for="forgotPasswordNew">New password</label><input id="forgotPasswordNew" type="password" minlength="8" maxlength="12" autocomplete="new-password" placeholder="8–12 characters">
+        </div>
+        <div class="row" style="margin-top:12px"><button type="button" id="forgotPasswordSubmit">Send reset code</button><button type="button" class="secondary" id="forgotPasswordCancel">Cancel</button></div>
+        <p id="forgotPasswordMessage" class="muted" role="status" aria-live="polite"></p>
+      </section>
+      <p id="loginMessage" class="muted"></p>
     </section>
 
     <section id="appPanel" class="hidden">
@@ -999,6 +1012,48 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       const data = await request("/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});
       await activateAdminWorkspace(data.access_token,data.user);
     } catch(e){message("loginMessage",e.message);}
+  };
+  let forgotPasswordStep="request";
+  $("forgotPasswordToggle").onclick=()=>{
+    $("forgotPasswordPanel").classList.toggle("hidden");
+    $("forgotPasswordEmail").value=$("email").value.trim();
+    $("forgotPasswordMessage").textContent="";
+    $("forgotPasswordStep")?.classList.add("hidden");
+  };
+  $("forgotPasswordCancel").onclick=()=>{
+    $("forgotPasswordPanel").classList.add("hidden");
+    $("forgotPasswordVerifyFields").classList.add("hidden");
+    $("forgotPasswordMessage").textContent="";
+    forgotPasswordStep="request";
+    $("forgotPasswordSubmit").textContent="Send reset code";
+  };
+  $("forgotPasswordSubmit").onclick=async()=>{
+    const email=$("forgotPasswordEmail").value.trim().toLowerCase();
+    const messageEl=$("forgotPasswordMessage");
+    if(!email){messageEl.textContent="Enter your registered email address.";return;}
+    const button=$("forgotPasswordSubmit");button.disabled=true;
+    try{
+      if(forgotPasswordStep==="request"){
+        await request("/auth/password/forgot",{method:"POST",body:JSON.stringify({email})});
+        forgotPasswordStep="verify";
+        $("forgotPasswordVerifyFields").classList.remove("hidden");
+        $("forgotPasswordTitle").textContent="Verify and set a new password";
+        $("forgotPasswordSubmit").textContent="Update password";
+        messageEl.textContent="If an active account exists, a 6-digit code has been sent. The code expires in 10 minutes.";
+      }else{
+        const otp=$("forgotPasswordOtp").value.trim(),newPassword=$("forgotPasswordNew").value;
+        if(!/^[0-9]{6}$/.test(otp)){messageEl.textContent="Enter the 6-digit email verification code.";return;}
+        if(newPassword.length<8||newPassword.length>12){messageEl.textContent="New password must be 8–12 characters.";return;}
+        await request("/auth/password/reset",{method:"POST",body:JSON.stringify({email,otp,new_password:newPassword})});
+        $("forgotPasswordPanel").classList.add("hidden");
+        $("forgotPasswordVerifyFields").classList.add("hidden");
+        $("email").value=email;$("password").value=newPassword;
+        $("loginMessage").textContent="Password updated. Sign in with your new password.";
+        $("loginMessage").className="success";
+        forgotPasswordStep="request";$("forgotPasswordSubmit").textContent="Send reset code";
+      }
+    }catch(e){messageEl.textContent=e.message||"Unable to reset password. Please try again.";}
+    finally{button.disabled=false;}
   };
   const handoffToken=sessionStorage.getItem("vkt_admin_handoff_token");
   if(handoffToken) {
