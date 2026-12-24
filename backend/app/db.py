@@ -3,8 +3,12 @@ from fastapi import HTTPException
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from .config import settings
 
-connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-engine = create_engine(settings.database_url, pool_pre_ping=True, connect_args=connect_args)
+if not settings.database_url:
+    raise RuntimeError("DATABASE_URL must be configured with a PostgreSQL connection URL.")
+if not settings.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+    raise RuntimeError("VKT requires PostgreSQL. SQLite database URLs are not supported.")
+
+engine = create_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 # Isolated connection pool for the public GPT catalogue. Production must use

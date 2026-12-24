@@ -12,7 +12,7 @@ from redis import Redis
 from rq import Queue
 from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
-from ..models import Product, ProductVariant
+from ..models import Product, ProductVariant, ProductCategory
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
@@ -1560,6 +1560,10 @@ class ProductManageIn(BaseModel):
     variants: list[ProductVariantIn] = Field(default_factory=list)
 
 
+class ProductCategoryCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+
+
 class ProductStatusIn(BaseModel):
     is_active: bool
 
@@ -1672,6 +1676,26 @@ def seed_demo_products(
             "message": "Demo drafts created. They are unpublished, have zero stock and cannot appear in the public storefront until reviewed and deliberately published."}
 
 
+@router.post("/product-categories", status_code=201)
+def create_product_category(
+    payload: ProductCategoryCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    name = " ".join(payload.name.strip().split())
+    if len(name) < 2:
+        raise HTTPException(status_code=422, detail="Category name must contain at least 2 characters.")
+    existing = db.scalar(select(ProductCategory).where(func.lower(ProductCategory.name) == name.lower()))
+    if existing:
+        return {"id": existing.id, "name": existing.name, "created": False}
+    category = ProductCategory(name=name)
+    db.add(category)
+    db.flush()
+    _audit(db, actor, "product_category.created", "product_category", str(category.id), {"name": name})
+    db.commit()
+    return {"id": category.id, "name": category.name, "created": True}
+
+
 @router.get("/products/catalogue")
 def admin_product_catalogue(
     q: str | None = None,
@@ -1728,7 +1752,9 @@ def admin_product_catalogue(
         selectinload(Product.images), selectinload(Product.variants)
     ).where(*conditions).order_by(orderings[sort], Product.id.desc())
     products = db.scalars(stmt.offset(max(skip, 0)).limit(min(max(limit, 1), 100))).all()
-    categories = db.scalars(select(Product.category).distinct().order_by(Product.category.asc())).all()
+    category_names = set(db.scalars(select(Product.category).distinct()).all())
+    category_names.update(db.scalars(select(ProductCategory.name)).all())
+    categories = sorted(name for name in category_names if name)
     published_total = db.scalar(select(func.count(Product.id)).where(Product.is_active.is_(True))) or 0
     draft_total = db.scalar(select(func.count(Product.id)).where(Product.is_active.is_(False))) or 0
     return {
