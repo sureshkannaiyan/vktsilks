@@ -88,7 +88,7 @@ def _email_content_fragment(value: str) -> str:
 def _vkt_branded_email_html(*, subject: str, content_html: str) -> str:
     """Wrap every transactional/customer HTML email in the responsive VKT brand shell."""
     safe_subject = html.escape(subject)
-    logo_url = "https://vktsilksandsarees.in/assets/images/vkt-brand-logo.png"
+    logo_url = "https://vktsilksandsarees.in/assets/images/vkt-brand-logo.webp"
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
