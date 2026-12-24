@@ -1129,4 +1129,4 @@ const vktBrandStyle=document.createElement('style');vktBrandStyle.textContent=".
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();refreshCartBadge();},{once:true});else{bind();refreshCartBadge();}
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();
-const vktChatScript=document.createElement('script');vktChatScript.src='/chatbot-widget.js';vktChatScript.defer=true;document.head.append(vktChatScript);
+(()=>{if(document.querySelector('script[data-vkt-chatbot-loader]'))return;const script=document.createElement('script');script.src='/chatbot-widget.js';script.defer=true;script.dataset.vktChatbotLoader='true';document.head.append(script);})();
