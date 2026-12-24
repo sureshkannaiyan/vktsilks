@@ -741,16 +741,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       </section>
 
       <section id="shipping" class="section">
-        <div class="panel" style="margin-bottom:14px">
-          <h2>Delivery fee configuration</h2>
-          <p class="muted">Set the delivery charge applied to each product quantity at checkout. For example, ₹40 per product × 3 units = ₹120 delivery fee. The fee is calculated securely on the server for both online payment and Cash on Delivery.</p>
-          <div class="row" style="align-items:end;max-width:640px">
-            <label style="flex:1">Delivery fee per product (₹)<input id="deliveryFeeAmount" type="number" min="0" max="100000" step="0.01" value="0" required></label>
-            <button id="saveDeliveryFee" type="button">Save delivery fee</button>
-            <button id="refreshDeliveryFee" class="secondary" type="button">Refresh</button>
-          </div>
-          <p id="deliveryFeeMessage" class="muted" role="status" aria-live="polite"></p>
-        </div>
         <div class="grid">
           <div class="panel">
             <h2>Shipment queue</h2>
@@ -1844,24 +1834,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     const csv=rows.map(row=>row.map(value=>'"'+String(value??"").replaceAll('"','""')+'"').join(",")).join("\r\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="vkt-delivery-report.csv";link.click();URL.revokeObjectURL(url);
   };
-  async function loadDeliveryFee(){
-    const data=await request("/admin/delivery-fee");
-    $("deliveryFeeAmount").value=Number(data.amount||0).toFixed(2);
-    message("deliveryFeeMessage","Current delivery fee: ₹"+Number(data.amount||0).toFixed(2)+" per product quantity.",true);
-  }
-  $("refreshDeliveryFee").onclick=()=>loadDeliveryFee().catch(e=>message("deliveryFeeMessage",e.message));
-  $("saveDeliveryFee").onclick=async()=>{
-    const button=$("saveDeliveryFee");
-    try{
-      const raw=$("deliveryFeeAmount").value;
-      if(raw===""||!Number.isFinite(Number(raw))||Number(raw)<0)throw new Error("Enter a valid delivery fee of ₹0 or more.");
-      button.disabled=true;
-      const data=await request("/admin/delivery-fee",{method:"PUT",body:JSON.stringify({amount:Number(raw)})});
-      message("deliveryFeeMessage","Delivery fee saved: ₹"+Number(data.amount).toFixed(2)+" per product quantity. It will apply to new checkouts.",true);
-    }catch(e){message("deliveryFeeMessage",e.message);}
-    finally{button.disabled=false;}
-  };
-  loadDeliveryFee().catch(e=>message("deliveryFeeMessage",e.message));
   $("refreshShipping").onclick=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
   $("shippingFilter").onchange=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
   $("saveShipmentDetails").onclick=async()=>{
