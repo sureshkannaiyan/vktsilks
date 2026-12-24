@@ -605,9 +605,9 @@ function showCart(){
 
    $$('[data-cart-close]',box).forEach(b=>b.addEventListener('click',()=>hideModal('cart')));
   const updateCartQuantity=async(id,quantity,control)=>{const n=Number(quantity);if(!Number.isInteger(n)||n<1){note('Enter a quantity of at least 1.');return;}control.disabled=true;try{await api('/cart/items/'+id,{method:'PATCH',body:JSON.stringify({quantity:n})});note('Cart quantity updated.');await refreshCartBadge();showCart();}catch(error){note(error.message||'Unable to update quantity.');control.disabled=false;}};
-  $('.vkt-qty-change',box).forEach(b=>b.onclick=()=>updateCartQuantity(b.dataset.id,b.dataset.quantity,b));
-  $('.vkt-qty-input',box).forEach(input=>input.addEventListener('change',()=>updateCartQuantity(input.dataset.id,input.value,input)));
-  $('.vkt-remove',box).forEach(b=>b.onclick=async()=>{if(!confirmStoreAction('Remove this product from your cart?'))return;try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
+  box.querySelectorAll('.vkt-qty-change').forEach(b=>b.onclick=()=>updateCartQuantity(b.dataset.id,b.dataset.quantity,b));
+  box.querySelectorAll('.vkt-qty-input').forEach(input=>input.addEventListener('change',()=>updateCartQuantity(input.dataset.id,input.value,input)));
+  box.querySelectorAll('.vkt-remove').forEach(b=>b.onclick=async()=>{if(!confirmStoreAction('Remove this product from your cart?'))return;try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
   $('#vkt-checkout')?.addEventListener('click',()=>{if(confirmStoreAction('Continue to checkout with the items in your cart?'))showCheckout();});showModal('cart');
  }).catch(e=>note(e.message)).finally(()=>setBusy(cartButton,false));
 }
