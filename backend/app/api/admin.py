@@ -1912,7 +1912,7 @@ class OrderStatusIn(BaseModel):
 
 
 class OrderPaymentStatusIn(BaseModel):
-    payment_status: Literal["paid"]
+    payment_status: Literal["paid", "pending"]
     otp: str = Field(pattern=r"^[0-9]{6}$")
 
 
@@ -2076,23 +2076,25 @@ def admin_update_order_payment_status(
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.payment_method != "cod" or payload.payment_status != "paid":
-        raise HTTPException(status_code=409, detail="Only a Cash on Delivery payment can be manually marked as paid. Online refunds and payment states are gateway-verified.")
-    if order.payment_status == "paid":
-        return {"id": order.id, "payment_status": "paid"}
+    if order.payment_method != "cod":
+        raise HTTPException(status_code=409, detail="Only Cash on Delivery payments can be manually reconciled. Online payment states are gateway-verified.")
+    target = payload.payment_status
+    if order.payment_status == target:
+        return {"id": order.id, "payment_status": target}
     consume_email_otp(db, actor.email.lower(), "payment_reconciliation", payload.otp)
     previous = order.payment_status
-    order.payment_status = "paid"
+    order.payment_status = target
     payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
     for payment in payments:
         if payment.gateway == "cod":
-            payment.status = "paid"
-    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": "paid"})
+            payment.status = target
+    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": target})
     db.commit()
-    try:
-        send_order_email(db, order.id, invoice=True, created_by=actor.id)
-    except Exception:
-        pass
+    if target == "paid":
+        try:
+            send_order_email(db, order.id, invoice=True, created_by=actor.id)
+        except Exception:
+            pass
     return {"id": order.id, "payment_status": order.payment_status}
 
 
