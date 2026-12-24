@@ -1016,6 +1016,9 @@ document.head.append(vktKioskResponsiveStyle);
 const vktKioskFinalLayout=document.createElement('style');vktKioskFinalLayout.textContent=`
 #vkt-kiosk-mode .vkt-workspace-head{min-height:44px!important;height:44px!important;padding:3px clamp(10px,2vw,24px)!important}
 #vkt-kiosk-mode .vkt-kiosk-brandline img{height:36px!important;width:clamp(76px,12vw,150px)!important}
+#vkt-kiosk-mode .vkt-camera-switch,#vkt-kiosk-mode .vkt-camera-consent,#vkt-kiosk-mode .vkt-admin-customer-fields,#vkt-kiosk-mode [id^="vkt-customer-"]{display:none!important}
+#vkt-kiosk-mode .vkt-live-stage video{object-fit:contain!important}
+
 #vkt-kiosk-mode .vkt-kiosk-brandline{gap:10px!important;font-size:clamp(15px,2vw,25px)!important}
 #vkt-kiosk-mode .vkt-kiosk-titleline{font-size:clamp(15px,2vw,25px)!important}
 #vkt-kiosk-mode .vkt-workspace-body{height:calc(100dvh - 44px)!important}
