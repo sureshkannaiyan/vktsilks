@@ -525,10 +525,16 @@ function tryOn(product, preferredVariantId=null){
    if(request!==cameraRequest){nextStream.getTracks().forEach(t=>t.stop());return;}
    stream=nextStream;video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;await video.play();
    if(request!==cameraRequest)return;
-   $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;  
+   if(video.readyState<2||!video.videoWidth){
+    await new Promise(resolve=>{
+     let settled=false;const finish=()=>{if(settled)return;settled=true;video.removeEventListener('loadeddata',finish);video.removeEventListener('canplay',finish);resolve();};
+     video.addEventListener('loadeddata',finish);video.addEventListener('canplay',finish);setTimeout(finish,2500);
+    });
+   }
+   if(request!==cameraRequest)return;
+   $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;
    $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
    setStatus('Camera ready. You can generate your try-on.');
-   // Enable the kiosk action only after the webcam has started successfully.
    updateGenerate();
   }catch(error){if(request===cameraRequest){stopCamera(); setStatus(error.name==='NotAllowedError'?'Camera permission was denied. Allow camera access in browser settings.':'Camera connection failed. Check camera permissions or upload a photo.',true);}}
  }
@@ -592,7 +598,9 @@ function tryOn(product, preferredVariantId=null){
  
  $id('vkt-kiosk-history').onclick=async()=>{try{const user=await api('/auth/me');close();await showCustomerDashboard(user);document.querySelector('#account [data-tab="tryon"]')?.click();}catch(error){setStatus(error.message||'Unable to open Try-On History.',true);}};
  $id('vkt-generate').onclick=async()=>{
-  if(busy)return;if(!stream||video.readyState<2||!video.videoWidth){setStatus('Camera is not ready. Allow camera access and try again.',true);return;}
+  if(busy)return;
+  if(!stream||!stream.getVideoTracks().some(track=>track.readyState==='live')){setStatus('Camera is not connected. Allow camera access and try again.',true);await startCamera();return;}
+  if(video.readyState<2||!video.videoWidth){setStatus('Camera is warming up. Please click Generate Try-On again in a moment.',true);updateGenerate();return;}
   busy=true;updateGenerate();
   try{
    for(let seconds=3;seconds>0;seconds--){setStatus('Get ready… capturing your photo in '+seconds+' second'+(seconds===1?'':'s'));await new Promise(resolve=>setTimeout(resolve,1000));}
