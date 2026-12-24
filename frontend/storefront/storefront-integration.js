@@ -738,7 +738,7 @@ async function showCheckout(){
     await launchRazorpay({...order,shipping_address:deliveryAddress},box,pay);
     const n=$('#count');if(n)n.textContent='0';
     $('#vkt-cancel-pay').onclick=()=>hideModal('cart');
-   }catch(err){note(err.message||'Unable to place order.');if(button){button.disabled=false;button.textContent='Try Again';}}
+   }catch(err){const message=err.message||'Unable to place order.';if(typeof setCheckoutStatus==='function')setCheckoutStatus(message,true);note(message);if(button){button.disabled=false;button.textContent='Try Again';}}
   };
   let checkoutSubmitting=false;
   const submitButton=$('#vkt-place-order');
