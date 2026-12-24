@@ -678,8 +678,8 @@ async function showCheckout(){
    (hasSaved?'<section class="vkt-saved-address-choice"><h3>Choose delivery address</h3><label>Saved addresses<select id="vkt-checkout-address" name="address_id" required>'+options+'</select></label></section>':'<p class="vkt-checkout-hint">Add your delivery address to continue. You can save it to your account for next time.</p>')+
    '<button class="vkt-add-new-address" id="vkt-add-new-address" type="button">'+(hasSaved?'＋ Add another delivery address':'＋ Enter delivery address')+'</button>'+
    '<section id="vkt-new-address-wrap" '+(hasSaved?'hidden':'')+'>'+addressForm()+(hasSaved?'<button class="vkt-cancel-new-address" id="vkt-cancel-new-address" type="button">Use saved address instead</button>':'')+'</section>'+
-   '<div class="vkt-checkout-extras"><label class="vkt-checkout-notes">Order notes (optional)<textarea name="customer_notes" maxlength="1000" placeholder="Any delivery instructions?"></textarea></label>'+
-   '<div class="vkt-coupon-box"><label for="vkt-coupon-code">Coupon code</label><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" placeholder="Enter coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div></div>'+
+   '<div class="vkt-checkout-extras"><label class="vkt-checkout-notes"><textarea name="customer_notes" maxlength="1000" aria-label="Order notes (optional)" placeholder="Order notes (optional) — delivery instructions"></textarea></label>'+
+   '<div class="vkt-coupon-box"><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div></div>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
   const checkoutItems=$('#vkt-checkout-items');
@@ -742,6 +742,11 @@ async function showCheckout(){
   };
   let checkoutSubmitting=false;
   const submitButton=$('#vkt-place-order');
+  const selectedPaymentMethod=()=>form.querySelector('input[name="payment_method"]:checked')?.value||'razorpay';
+  const checkoutButtonLabel=()=>selectedPaymentMethod()==='cod'?'Order Now':'Continue to Payment';
+  const syncCheckoutButtonLabel=()=>{if(submitButton&&!checkoutSubmitting){submitButton.textContent=checkoutButtonLabel();}};
+  form.querySelectorAll('input[name="payment_method"]').forEach(radio=>radio.addEventListener('change',syncCheckoutButtonLabel));
+  syncCheckoutButtonLabel();
   const checkoutStatus=document.createElement('p');
   checkoutStatus.id='vkt-checkout-status';
   checkoutStatus.setAttribute('role','status');
@@ -772,9 +777,9 @@ async function showCheckout(){
     if(activeAddressField&&(newWrap.hidden||!activeAddressField.contains(field)))return false;
     return field.willValidate&&!field.checkValidity()&&field.getClientRects().length>0;
    });
-   if(invalid){checkoutSubmitting=false;setCheckoutStatus('Please complete the highlighted delivery details.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}invalid.reportValidity();invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});return;}
+   if(invalid){checkoutSubmitting=false;setCheckoutStatus('Please complete the highlighted delivery details.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}invalid.reportValidity();invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});return;}
    const paymentChoice=form.querySelector('input[name="payment_method"]:checked');
-   if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('Please choose Online Payment or Cash on Delivery.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}return;}
+   if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('Please choose Online Payment or Cash on Delivery.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
    let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
@@ -797,7 +802,7 @@ async function showCheckout(){
     setCheckoutStatus(method==='cod'?'Placing your Cash on Delivery order…':'Creating your order and opening secure payment…');
     await placeOrder(payload,method,deliveryAddress);
    }catch(err){const message=err.message||'Unable to continue checkout.';setCheckoutStatus(message,true);note(message);const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
-   finally{checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent='Continue to Payment';}}
+   finally{checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent=checkoutButtonLabel();}}
   });
  }catch(e){note(e.message);}
 }
