@@ -968,11 +968,7 @@ vktReferenceKioskStyle.textContent=`
 #vkt-kiosk-mode #vkt-capture-person{display:inline-flex!important;position:fixed;left:-9999px}
 #vkt-kiosk-mode #vkt-person-upload{display:none}
 #vkt-kiosk-mode .vkt-upload-photo{min-height:64px;border:1px solid #d8c5ef;border-radius:40px;padding:12px 20px;background:#fff;color:#4b1687;font-weight:800;cursor:pointer}
-#vkt-kiosk-mode .vkt-admin-customer-fields{display:flex;gap:10px;align-items:end;flex-wrap:wrap;background:#fff;border-radius:12px;padding:10px}
-#vkt-kiosk-mode .vkt-admin-customer-fields[hidden]{display:none}
-#vkt-kiosk-mode .vkt-admin-customer-fields label{flex:1;min-width:160px;margin:0;color:#4a197b;font-size:12px;font-weight:700}
-#vkt-kiosk-mode .vkt-admin-customer-fields input{width:100%;padding:8px;border:1px solid #d8c5ef;border-radius:8px}
-#vkt-kiosk-mode .vkt-generated-result{position:absolute;inset:8px 8px 124px;z-index:4;background:#d8c6e9;border:7px solid #fff;border-radius:25px}
+ #vkt-kiosk-mode .vkt-generated-result{position:absolute;inset:8px 8px 124px;z-index:4;background:#d8c6e9;border:7px solid #fff;border-radius:25px}
 #vkt-kiosk-mode .vkt-generated-result img{max-height:calc(100dvh - 250px);max-width:100%;height:100%;width:auto;object-fit:contain}
 #vkt-kiosk-mode .vkt-result-qr{position:absolute;right:24px;bottom:24px;width:220px;padding:12px;border:5px solid #fff;border-radius:22px;background:#fff;color:#35106c;text-align:center;box-shadow:0 8px 28px #210b3a40}
 #vkt-kiosk-mode .vkt-result-qr img{display:block;width:150px;height:150px;margin:0 auto 8px;object-fit:contain}
