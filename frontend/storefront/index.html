@@ -1674,3 +1674,38 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
   else initVKTNavigation();
 })();
 </script></body></html>
+<style id="vkt-checkout-responsive-refinement">
+/* Keep collapsed address inputs out of native validation and keyboard focus. */
+#cart #vkt-new-address-wrap[hidden]{display:none!important}
+#cart #vkt-checkout-form{min-width:0;gap:10px}
+#cart .vkt-checkout-extras{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+#cart .vkt-checkout-notes textarea{min-height:76px;max-height:120px}
+#cart .vkt-coupon-box{min-width:0;padding:10px;border:1px solid #eadcc8;border-radius:10px;background:#fffdf8}
+#cart .vkt-coupon-box>label{display:block;margin-bottom:7px;font-size:12px;font-weight:700;color:#702342}
+#cart .vkt-coupon-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+#cart .vkt-coupon-row input{width:100%;min-width:0;height:38px;padding:8px 10px;border:1px solid #d9c8b5;border-radius:8px;font-size:13px}
+#cart .vkt-coupon-row button,#cart .vkt-add-new-address,#cart .vkt-cancel-new-address{min-height:36px;padding:7px 12px;font-size:12px;border-radius:18px}
+#cart .vkt-payment-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;min-width:0;padding:12px}
+#cart .vkt-payment-choice legend{font-size:15px}
+#cart .vkt-payment-choice label{display:flex;align-items:center;gap:8px;min-width:0;padding:9px 10px;border:1px solid #eadcc8;border-radius:10px;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+#cart .vkt-payment-choice input{flex:0 0 auto;margin:0;accent-color:#8e174b}
+#cart #vkt-place-order{min-width:0;min-height:40px;padding:9px 18px;font-size:14px;align-self:flex-start}
+#cart .vkt-checkout-item{grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center}
+#cart .vkt-checkout-item>div{min-width:0}
+#cart .vkt-checkout-quantity{display:grid;grid-template-columns:28px minmax(52px,68px) 28px;gap:5px;align-items:center;width:max-content;max-width:100%;margin-top:6px}
+#cart .vkt-checkout-quantity button{width:28px;height:28px;min-width:28px;padding:0;display:grid;place-items:center}
+#cart .vkt-checkout-quantity input{box-sizing:border-box;width:100%;min-width:0;height:30px;padding:2px 4px;text-align:center;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+#cart .vkt-checkout-status{margin:0;font-size:12px;line-height:1.4}
+#cart .vkt-checkout-status[data-state="error"]{color:#a21d36}
+@media(max-width:600px){
+ #cart .vkt-checkout-extras{grid-template-columns:1fr 1fr;gap:8px}
+ #cart .vkt-checkout-notes textarea{min-height:66px;padding:8px;font-size:12px}
+ #cart .vkt-payment-choice{grid-template-columns:1fr;gap:7px;padding:10px}
+ #cart .vkt-payment-choice label{font-size:12px;padding:8px}
+ #cart .vkt-checkout-item{grid-template-columns:48px minmax(0,1fr) auto;gap:7px}
+ #cart .vkt-checkout-item>img,#cart .vkt-checkout-item-image{width:48px;height:62px;object-fit:cover}
+ #cart .vkt-checkout-quantity{grid-template-columns:26px minmax(50px,64px) 26px;gap:4px}
+ #cart .vkt-checkout-quantity button{width:26px;min-width:26px;height:26px}
+}
+@media(max-width:360px){#cart .vkt-checkout-extras{grid-template-columns:1fr}}
+</style>
