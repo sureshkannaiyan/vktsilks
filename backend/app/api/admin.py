@@ -15,7 +15,7 @@ from ..db import get_db
 from ..models import Product, ProductVariant
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
-    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
+    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, Payment, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
 )
 from ..security import require_roles
 from ..services.email import send_email, send_order_email, send_order_status_email
