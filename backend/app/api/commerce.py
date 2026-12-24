@@ -566,7 +566,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
     db.commit()
     return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_method": "razorpay", "payment_status": order.payment_status,
-            "subtotal": subtotal, "discount_total": discount_total, "grand_total": grand_total}
+            "subtotal": subtotal, "discount_total": discount_total, "shipping_fee": shipping, "grand_total": grand_total}
 
 
 @router.get("/api/v1/orders")
