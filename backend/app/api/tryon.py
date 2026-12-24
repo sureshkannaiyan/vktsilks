@@ -325,6 +325,14 @@ def get_tryon_history(
             item["customer_name"] = customer.full_name if customer else "Unknown customer"
             item["customer_email"] = customer.email if customer else None
             item["customer_phone"] = customer.phone if customer else None
+        if user.role == "customer":
+            # Customers retain access to their own uploaded and generated images.
+            item.update({
+                "input_available": bool(job.input_image_path and _private_path(job.input_image_path).is_file()),
+                "result_available": bool(job.result_image_path and _private_path(job.result_image_path).is_file()),
+                "input_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/input",
+                "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result",
+            })
         if user.role == "super_admin":
             item.update({
                 "input_available": bool(job.input_image_path and _private_path(job.input_image_path).is_file()),
