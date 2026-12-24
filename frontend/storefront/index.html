@@ -1709,3 +1709,28 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
 }
 @media(max-width:360px){#cart .vkt-checkout-extras{grid-template-columns:1fr}}
 </style>
+
+<style id="vkt-cart-modal-action-spacing">
+/* Keep the two cart actions visually distinct with a consistent gap. */
+#cart .modal #vkt-checkout,
+#cart .modal [data-cart-close="true"]{
+ display:inline-flex!important;
+ align-items:center!important;
+ justify-content:center!important;
+ box-sizing:border-box!important;
+ width:auto!important;
+ min-width:0!important;
+ max-width:100%!important;
+ margin:8px 10px 0 0!important;
+ vertical-align:middle!important;
+ white-space:normal!important;
+}
+#cart .modal #vkt-checkout + [data-cart-close="true"]{margin-left:0!important}
+@media(max-width:520px){
+ #cart .modal #vkt-checkout,
+ #cart .modal [data-cart-close="true"]{
+  margin:8px 0 0!important;
+  max-width:100%!important;
+ }
+}
+</style>
