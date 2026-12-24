@@ -86,7 +86,7 @@ async def _pruna_upload(client: httpx.AsyncClient, raw: bytes, filename: str) ->
     return url
 
 
-async def _run_pruna(person: bytes, garment: bytes, garment_name: str) -> bytes:
+async def _run_pruna(person: bytes, garment: bytes, garment_name: str, prompt: str | None = None) -> bytes:
     if not settings.tryon_api_key:
         raise RuntimeError("Pruna API key is not configured.")
     async with httpx.AsyncClient(timeout=httpx.Timeout(settings.tryon_timeout_seconds, connect=10)) as client:
@@ -98,7 +98,7 @@ async def _run_pruna(person: bytes, garment: bytes, garment_name: str) -> bytes:
             json={"input": {
                 "person_image": person_url,
                 "garment_images": [garment_url],
-                "prompt": (
+                "prompt": prompt or (
                     "Image 1 is the customer captured by the live camera. This is the ONLY person "
                     "who must appear in the final result. Image 2 is the selected VKT product reference. "
                     "Image 2 may be a flat product-only photo or a lifestyle/catalogue photo showing "
@@ -130,10 +130,20 @@ async def _run_pruna(person: bytes, garment: bytes, garment_name: str) -> bytes:
         return result.content
 
 
-async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str) -> bytes:
+async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str, kiosk_mode: bool = False) -> bytes:
     if not settings.openai_api_key:
         raise RuntimeError("OpenAI fallback API key is not configured.")
-    prompt = ("Create a photorealistic virtual garment try-on edit. The first image is the live-camera person and is the ONLY wearer. "
+    if kiosk_mode:
+        prompt = (
+            "Create a photorealistic VKT saree and garment try-on using ONE live-camera photograph. "
+            "The same photograph is supplied as both inputs. It shows the actual customer and the actual cloth they are holding in their hands, spreading across their front, or draping against their body. "
+            "Identify the visible textile/garment in this photograph and use that exact cloth as the garment reference. Dress the SAME person in the photograph with that cloth as a naturally worn saree or garment, according to the visible fabric and how it is being held or draped. "
+            "If the cloth is spread across the torso, interpret its visible pattern, colour, border, weave, zari and embroidery and realistically wrap/drape it as a saree on that person's body. If the cloth is held in the hands, infer the garment from the visible fabric and apply it to the same person. "
+            "Do not treat the cloth as a second person. Do not invent a different fabric, print, colour, border or embellishment. Preserve the customer's exact identity, face, skin tone, body shape, pose, hands, hair and background. Remove visual obstruction from the cloth only as needed to show the garment worn naturally; keep a realistic, modest blouse and saree drape. "
+            "Do not add text, logos, watermarks, extra people, jewellery or unrelated accessories. Return only the finished photorealistic try-on image."
+        )
+    else:
+        prompt = ("Create a photorealistic virtual garment try-on edit. The first image is the live-camera person and is the ONLY wearer. "
         "The second image is a product photograph and may show only the garment, a mannequin, or a person/model wearing the garment. "
         "Identify and extract ONLY the exact target garment from the second image. Ignore and do not copy any person, face, skin, body, pose, mannequin, accessories, background, text or watermark in that product photograph. "
         "Use the extracted garment as the clothing reference and dress the first-image person with it. Never transfer the product-photo model/person into the result. "
@@ -172,17 +182,26 @@ def create_tryon_job(
     consent: bool = Form(False),
     person_image: UploadFile = File(...),
     garment_image: UploadFile | None = File(None),
+    kiosk_mode: bool = Form(False),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     if not consent:
         raise HTTPException(status_code=400, detail="Explicit consent is required to process your photograph.")
-    if (product_id is None) == (garment_image is None):
+    if kiosk_mode:
+        # Kiosk is a distinct one-photo workflow: the customer's photo also contains the cloth reference.
+        product_id = None
+        variant_id = None
+        garment_image = None
+    elif (product_id is None) == (garment_image is None):
         raise HTTPException(status_code=422, detail="Choose one catalogue product or upload a separate garment photograph.")
     if user.role == "customer":
         customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
         if customer is None:
             raise HTTPException(status_code=403, detail="A customer account is required for Virtual Try-On.")
+    elif user.role in {"super_admin", "admin", "staff"} and kiosk_mode:
+        # Kiosk sessions intentionally do not collect customer identity details.
+        customer = None
     elif user.role in {"super_admin", "admin"}:
         name = (customer_name or "").strip()
         email = (customer_email or "").strip().lower()
@@ -198,6 +217,8 @@ def create_tryon_job(
             customer.full_name = name
             customer.phone = phone
             customer.source = "showroom"
+    elif user.role == "staff" and not kiosk_mode:
+        raise HTTPException(status_code=403, detail="Staff can use Virtual Try-On only in kiosk mode.")
     else:
         raise HTTPException(status_code=403, detail="Virtual Try-On is available to customers and authorized administration accounts.")
 
@@ -224,7 +245,10 @@ def create_tryon_job(
     raw_person = person_image.file.read(max_bytes + 1)
     person_image.file.close()
     person = _normalise_image(raw_person, max_bytes)
-    if garment_image is not None:
+    if kiosk_mode:
+        garment_bytes = person
+        garment_name = "KIOSK_SELF_CAPTURED_CLOTH"
+    elif garment_image is not None:
         raw_garment = garment_image.file.read(max_bytes + 1)
         garment_image.file.close()
         garment_bytes = _normalise_image(raw_garment, max_bytes)
@@ -259,8 +283,9 @@ def create_tryon_job(
             "variant_id": selected_variant.id,
             "variant": f"{selected_variant.variant_type}: {selected_variant.variant_value}",
         })
-    db.add(CustomerActivity(customer_id=customer.id, activity_type="try_on_started",
-        reference_type="tryon_job", reference_id=job.id, details=activity_details))
+    if customer is not None:
+        db.add(CustomerActivity(customer_id=customer.id, activity_type="try_on_started",
+            reference_type="tryon_job", reference_id=job.id, details=activity_details))
     db.commit()
     db.refresh(job)
 
