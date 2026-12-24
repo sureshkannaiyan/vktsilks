@@ -493,7 +493,7 @@ function tryOn(product, preferredVariantId=null){
  let products=[],categories=[];
  const variantsFor=p=>(p?.variants||[]).filter(v=>Number(v.stock_quantity)>0);
  function setStatus(message,error=false){status.textContent=message;status.classList.toggle('is-error',error);}
- function stopCamera(){cameraRequest++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.pause();video.srcObject=null;$id('vkt-capture-person').disabled=true;$id('vkt-capture-garment').disabled=true;$id('vkt-camera-switch').disabled=true;$id('vkt-camera-reconnect').disabled=true;}
+ function stopCamera(){cameraRequest++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.pause();video.srcObject=null;$id('vkt-capture-person').disabled=true;$id('vkt-capture-garment').disabled=true;  }
  function close(){stopCamera();if(previewUrl)URL.revokeObjectURL(previewUrl);overlay.remove();document.removeEventListener('keydown',onKey);}
  function onKey(e){if(e.key==='Escape')close();}
  function updateGenerate(){
@@ -522,16 +522,16 @@ function tryOn(product, preferredVariantId=null){
  async function startCamera(){
   stopCamera();const request=++cameraRequest;
   if(!navigator.mediaDevices?.getUserMedia){setStatus('Camera is unavailable in this browser. Use the upload controls.',true);return;}
-  setStatus('Connecting to camera…');$id('vkt-camera-reconnect').disabled=true;
+  setStatus('Connecting to camera…'); 
   try{
    const nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:1600}}});
    if(request!==cameraRequest){nextStream.getTracks().forEach(t=>t.stop());return;}
    stream=nextStream;video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;await video.play();
    if(request!==cameraRequest)return;
-   $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;$id('vkt-camera-switch').disabled=false;$id('vkt-camera-reconnect').disabled=false;
+   $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;  
    $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
    setStatus(facing==='user'?'Camera ready. Capture your full-length photo.':'Rear camera ready. Capture your cloth when using My cloth mode.');
-  }catch(error){if(request===cameraRequest){stopCamera();$id('vkt-camera-reconnect').disabled=false;setStatus(error.name==='NotAllowedError'?'Camera permission was denied. Allow access in browser settings, then reconnect.':'Camera connection failed. Select Reconnect camera to try again, or upload photos.',true);}}
+  }catch(error){if(request===cameraRequest){stopCamera(); setStatus(error.name==='NotAllowedError'?'Camera permission was denied. Allow camera access in browser settings.':'Camera connection failed. Check camera permissions or upload a photo.',true);}}
  }
  function showGeneratedResult(url){
   const stage=$id('vkt-live-stage'),captureStrip=$id('vkt-capture-strip'),actions=$id('vkt-live-actions');
