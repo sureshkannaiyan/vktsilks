@@ -290,6 +290,8 @@ def send_order_email(
         + f"\\n\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
         + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
         + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
+        + (f"\\nGSTIN: {address.get('gstin')}" if address.get("gstin") else "")
+        + "\\nCustomer support: +91 95155 18080\\nWebsite: https://vktsilksandsarees.in"
         + "\\n\\nThank you for shopping with VKT Silks & Sarees."
     )
     item_rows = "".join(
@@ -310,7 +312,9 @@ def send_order_email(
         f"<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
         f"<p>Payment: {html.escape(order.payment_method)} / {html.escape(order.payment_status)}</p>"
         f"<p>Shipping address: {html.escape(address_text)}</p>"
-        "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
+        + (f"<p>GSTIN: {html.escape(str(address.get('gstin')))}</p>" if address.get("gstin") else "")
+        + "<p>Customer support: <a href='tel:+919515518080'>+91 95155 18080</a><br>Website: <a href='https://vktsilksandsarees.in'>vktsilksandsarees.in</a></p>"
+        + "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
     )
     return send_email(
         db, recipient=customer.email, subject=subject, text_body=text_body,
