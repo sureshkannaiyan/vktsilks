@@ -275,8 +275,8 @@ def create_tryon_job(
     db.flush()
     activity_details = {
         "product_id": product.id if product else None,
-        "product_name": product.name if product else "Customer supplied garment",
-        "garment_source": "catalogue" if product else "customer_upload",
+        "product_name": product.name if product else ("Kiosk camera cloth" if kiosk_mode else "Customer supplied garment"),
+        "garment_source": "catalogue" if product else ("kiosk_camera" if kiosk_mode else "customer_upload"),
     }
     if selected_variant is not None:
         activity_details.update({
@@ -321,8 +321,7 @@ def create_tryon_job(
 def _authorise_tryon_job(db: Session, job: TryOnJob, user: User) -> None:
     if user.role == "super_admin":
         return
-    if user.role == "admin" and job.created_by_user_id == user.id:
-        return
+    # Only Super Admin may inspect uploaded or generated images for other users.
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="You are not permitted to view Virtual Try-On images.")
     customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
@@ -363,8 +362,8 @@ def get_tryon_history(
         item = {
             "job_id": job.id,
             "product_id": job.product_id,
-            "product_name": product.name if product else (job.garment_name or "Customer supplied garment"),
-            "garment_source": "catalogue" if job.product_id is not None else "customer_upload",
+            "product_name": product.name if product else ("Kiosk camera cloth" if job.garment_name == "KIOSK_SELF_CAPTURED_CLOTH" else (job.garment_name or "Customer supplied garment")),
+            "garment_source": "catalogue" if job.product_id is not None else ("kiosk_camera" if job.garment_name == "KIOSK_SELF_CAPTURED_CLOTH" else "customer_upload"),
             "status": job.status,
             "provider": job.provider,
             "created_at": job.created_at,
