@@ -63,9 +63,9 @@ jobs:
           page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
                           'id="primaryNav"', 'id="q"', 'class="products"', 'signin-tool', 'cart-tool']
           # Allow cache-busting query parameters on the integration script URL.
-          integration_script_present = bool(__import__("re").search(
-              r'<script\\b[^>]*src=["\\']/storefront-integration\\.js(?:\\?[^"\\']*)?["\\']',
-              html, __import__("re").I
+          integration_script_present = bool(re.search(
+              r"""<script\b[^>]*src=["']/storefront-integration\.js(?:\?[^"']*)?["']""",
+              html, re.I
           ))
           api_markers = ['/auth/register/request-otp', '/auth/register/verify',
                          '/auth/login', '/products?', '/wishlist', '/checkout/cod', 'campaign_price']
