@@ -26,6 +26,7 @@ class ProductOut(BaseModel):
     category: str
     description: str
     price: Decimal
+    delivery_fee: Decimal = Decimal("0.00")
     sale_price: Decimal | None
     retail_price: Decimal | None = None
     wholesale_price: Decimal | None = None
