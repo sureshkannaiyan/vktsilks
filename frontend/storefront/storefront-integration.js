@@ -496,7 +496,7 @@ function tryOn(product, preferredVariantId=null){
  function updateGenerate(){
   const hasProduct=!!selectedProduct;
   const cameraReady=!!stream&&video.readyState>=2&&video.videoWidth>0;
-  $id('vkt-generate').disabled=!(hasProduct&&cameraReady)||busy;
+  $id('vkt-generate').disabled=!cameraReady||busy;
  }
  function photoState(){
   $id('vkt-person-state').textContent=personFile?'Photo ready':'Required · full-length photo';
@@ -566,7 +566,7 @@ function tryOn(product, preferredVariantId=null){
    const bindTiles=()=>target.querySelectorAll('[data-product-id]').forEach(button=>{if(button.dataset.bound)return;button.dataset.bound='1';button.onclick=()=>{const p=products.find(x=>Number(x.id)===Number(button.dataset.productId));if(!p)return;selectedProduct=p;const available=variantsFor(p);selectedVariantId=available[0]?.id||null;const picker=$id('vkt-picked-variant');picker.innerHTML=available.map(v=>'<option value="'+Number(v.id)+'">'+esc(v.variant_type+': '+v.variant_value)+'</option>').join('');picker.hidden=true;if(selectedVariantId)picker.value=String(selectedVariantId);target.querySelectorAll('.vkt-product-tile').forEach(tile=>tile.classList.toggle('is-selected',tile===button));$id('vkt-picked-label').textContent='Selected: '+p.name;updateGenerate();setStatus(p.name+' selected. Capture your photo to generate the look.');};});
    const renderBatch=()=>{const chunk=products.slice(rendered,rendered+batchSize);if(!chunk.length)return;target.insertAdjacentHTML('beforeend',chunk.map(p=>{const image=(productImages(p)||[])[0]||'';return '<button type="button" class="vkt-product-tile" data-product-id="'+Number(p.id)+'">'+(image?'<img loading="lazy" decoding="async" src="'+escAttr(image)+'" alt="'+escAttr(p.name)+'">':'<span class="vkt-product-no-image">VKT</span>')+'<span>'+esc(p.name)+'</span><small>'+money(productPrice(p))+'</small></button>';}).join(''));rendered+=chunk.length;bindTiles();if(rendered<products.length){const more=document.createElement('button');more.type='button';more.className='vkt-load-more';more.textContent='Load more products';more.onclick=()=>{more.remove();renderBatch();};target.append(more);}};
    renderBatch();
-   {const initial=(product&&products.find(item=>Number(item.id)===Number(product.id)))||products.find(item=>variantsFor(item).length);if(initial){selectedProduct=initial;const available=variantsFor(initial);selectedVariantId=available.find(v=>Number(v.id)===Number(preferredVariantId))?.id||available[0]?.id||null;const picker=$id('vkt-picked-variant');picker.innerHTML=available.map(v=>'<option value="'+Number(v.id)+'">'+esc(v.variant_type+': '+v.variant_value)+'</option>').join('');picker.hidden=!available.length;if(selectedVariantId)picker.value=String(selectedVariantId);$id('vkt-picked-label').textContent='Selected: '+initial.name;target.querySelector('[data-product-id="'+Number(initial.id)+'"]')?.classList.add('is-selected');updateGenerate();}}
+   {const initial=(product&&products.find(item=>Number(item.id)===Number(product.id)))||products.find(item=>variantsFor(item).length)||products[0];if(initial){selectedProduct=initial;const available=variantsFor(initial);selectedVariantId=available.find(v=>Number(v.id)===Number(preferredVariantId))?.id||available[0]?.id||null;const picker=$id('vkt-picked-variant');picker.innerHTML=available.map(v=>'<option value="'+Number(v.id)+'">'+esc(v.variant_type+': '+v.variant_value)+'</option>').join('');picker.hidden=!available.length;if(selectedVariantId)picker.value=String(selectedVariantId);$id('vkt-picked-label').textContent='Selected: '+initial.name;target.querySelector('[data-product-id="'+Number(initial.id)+'"]')?.classList.add('is-selected');updateGenerate();}}
   }catch(error){target.innerHTML='<p class="vkt-drawer-loading">Unable to load products. Please retry.</p>';setStatus(error.message||'Unable to load products.',true);}
  }
  async function loadCatalogue(){
@@ -590,7 +590,7 @@ function tryOn(product, preferredVariantId=null){
  
  $id('vkt-kiosk-history').onclick=async()=>{try{const user=await api('/auth/me');close();await showCustomerDashboard(user);document.querySelector('#account [data-tab="tryon"]')?.click();}catch(error){setStatus(error.message||'Unable to open Try-On History.',true);}};
  $id('vkt-generate').onclick=async()=>{
-  if(busy||!selectedProduct||!stream||video.readyState<2||!video.videoWidth)return;
+  if(busy)return;if(!selectedProduct){setStatus('No available product is configured for Virtual Try-On. Please contact the store. ',true);return;}if(!stream||video.readyState<2||!video.videoWidth){setStatus('Camera is not ready. Allow camera access and try again.',true);return;}
   busy=true;updateGenerate();
   try{
    for(let seconds=3;seconds>0;seconds--){setStatus('Get ready… capturing your photo in '+seconds+' second'+(seconds===1?'':'s'));await new Promise(resolve=>setTimeout(resolve,1000));}
@@ -1023,6 +1023,7 @@ const vktKioskFinalLayout=document.createElement('style');vktKioskFinalLayout.te
 #vkt-kiosk-mode .vkt-camera-switch,#vkt-kiosk-mode .vkt-camera-consent,#vkt-kiosk-mode .vkt-admin-customer-fields,#vkt-kiosk-mode [id^="vkt-customer-"]{display:none!important}
 
 #vkt-kiosk-mode #vkt-picked-variant,#vkt-kiosk-mode .vkt-upload-photo,#vkt-kiosk-mode #vkt-toggle-drawer,#vkt-kiosk-mode #vkt-person-upload{display:none!important}
+#vkt-kiosk-mode #vkt-kiosk-status{display:none!important}
 #vkt-kiosk-mode .vkt-generated-image-overlay{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;background:#ead8c0!important;z-index:8!important}
 #vkt-kiosk-mode .vkt-back-live-overlay{position:absolute!important;right:20px!important;top:20px!important;z-index:9!important;border:0!important;border-radius:999px!important;padding:14px 22px!important;background:#51008d!important;color:#fff!important;font-weight:800!important;box-shadow:0 3px 14px #0003!important;cursor:pointer!important}
 
