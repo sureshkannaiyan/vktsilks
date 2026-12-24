@@ -193,7 +193,7 @@ def test_admin_and_staff_can_view_metadata_but_not_tryon_images(tryon_context, e
         f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][0]}/result", headers=headers
     )
     assert history.status_code == 200, history.text
-    item = history.json()["items"][0]
+    item = next(row for row in history.json()["items"] if row["customer_email"] == "customer-one@example.test")
     assert item["customer_name"] == "Customer 1"
     assert item["customer_email"] == "customer-one@example.test"
     assert item["customer_phone"] == "+919876543211"
