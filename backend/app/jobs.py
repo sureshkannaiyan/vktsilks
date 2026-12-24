@@ -33,7 +33,7 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
                 raise AICreditsLow(["Pruna AI"]) from primary_error
             raise
         try:
-            return asyncio.run(_run_openai_fallback(person, garment, product_name, kiosk_mode=kiosk_mode)), "fallback"
+            return (asyncio.run(_run_openai_fallback(person, garment, product_name, kiosk_mode=True)) if kiosk_mode else asyncio.run(_run_openai_fallback(person, garment, product_name))), "fallback"
         except Exception as fallback_error:
             low_providers = ["Pruna AI"] if primary_low else []
             if provider_credits_low(fallback_error):
@@ -101,7 +101,10 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
             raise RuntimeError("The Try-On job has no garment reference.")
 
         kiosk_mode = job.garment_name == "KIOSK_SELF_CAPTURED_CLOTH"
-        result, provider_used = _run_tryon_with_fallback(person, garment, garment_filename, garment_label, kiosk_mode=kiosk_mode)
+        result, provider_used = (
+            _run_tryon_with_fallback(person, garment, garment_filename, garment_label, kiosk_mode=True)
+            if kiosk_mode else _run_tryon_with_fallback(person, garment, garment_filename, garment_label)
+        )
 
         result = _normalise_image(
             result, max(settings.max_upload_mb * 4, 20) * 1024 * 1024
