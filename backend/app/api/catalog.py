@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session, selectinload
 from ..db import get_db
-from ..models import Product
+from ..models import Product, ProductCategory
 from ..schemas import ProductOut
 from ..services.pricing import quote_product_prices
 
@@ -52,10 +52,11 @@ def list_products(category: str | None = None, q: str | None = None, min_price: 
 
 @router.get("/categories")
 def list_categories(db: Session = Depends(get_db)):
-    rows = db.scalars(select(Product.category).where(
+    names = set(db.scalars(select(ProductCategory.name).order_by(ProductCategory.name.asc())).all())
+    names.update(db.scalars(select(Product.category).where(
         Product.is_active.is_(True)
-    ).distinct().order_by(Product.category.asc())).all()
-    return [{"name": category, "slug": category.lower().replace(" ", "-")} for category in rows]
+    ).distinct()).all())
+    return [{"name": name, "slug": name.lower().replace(" ", "-")} for name in sorted(names) if name]
 
 
 @router.get("/{slug}", response_model=ProductOut)
