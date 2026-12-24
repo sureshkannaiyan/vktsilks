@@ -13,21 +13,37 @@ depends_on = None
 
 
 def upgrade():
-    op.create_table(
-        "product_categories",
-        sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("name", sa.String(length=100), nullable=False, unique=True),
-        sa.Column("created_at", sa.DateTime(), nullable=False),
-    )
-    op.create_index("ix_product_categories_name", "product_categories", ["name"], unique=True)
     bind = op.get_bind()
-    bind.execute(sa.text("""
-        INSERT INTO product_categories (name, created_at)
-        SELECT DISTINCT category, CURRENT_TIMESTAMP
-        FROM products
+    inspector = sa.inspect(bind)
+    # Some test/bootstrap paths create ORM metadata before Alembic runs.
+    # Keep this migration safe in that case while still creating the table
+    # on normal production upgrades.
+    if not inspector.has_table("product_categories"):
+        op.create_table(
+            "product_categories",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("name", sa.String(length=100), nullable=False, unique=True),
+            sa.Column("created_at", sa.DateTime(), nullable=False),
+        )
+    inspector = sa.inspect(bind)
+    indexes = {item["name"] for item in inspector.get_indexes("product_categories")}
+    if "ix_product_categories_name" not in indexes:
+        op.create_index("ix_product_categories_name", "product_categories", ["name"], unique=True)
+    # Backfill legacy product categories without relying on dialect-specific
+    # INSERT ... ON CONFLICT syntax.
+    existing = set(bind.execute(sa.text("SELECT name FROM product_categories")).scalars())
+    legacy = bind.execute(sa.text("""
+        SELECT DISTINCT category FROM products
         WHERE category IS NOT NULL AND TRIM(category) <> ''
-        ON CONFLICT (name) DO NOTHING
-    """))
+    """)).scalars()
+    for raw_name in legacy:
+        name = " ".join(raw_name.strip().split())
+        if name and name.casefold() not in {value.casefold() for value in existing}:
+            bind.execute(
+                sa.text("INSERT INTO product_categories (name, created_at) VALUES (:name, CURRENT_TIMESTAMP)"),
+                {"name": name},
+            )
+            existing.add(name)
 
 
 def downgrade():
