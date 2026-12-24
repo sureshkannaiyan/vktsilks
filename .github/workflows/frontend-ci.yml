@@ -58,15 +58,22 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import re
           html = Path("frontend/storefront/index.html").read_text(encoding="utf-8")
           integration = Path("frontend/storefront/storefront-integration.js").read_text(encoding="utf-8")
           page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
-                          'id="primaryNav"', 'id="q"', 'class="products"', 'signin-tool', 'cart-tool',
-                          'src="/storefront-integration.js"']
+                          'id="primaryNav"', 'id="q"', 'class="products"', 'signin-tool', 'cart-tool']
+          # Allow cache-busting query parameters on the integration script URL.
+          integration_script_present = bool(re.search(
+              r"""<script\b[^>]*src=["']/storefront-integration\.js(?:\?[^"']*)?["']""",
+              html, re.I
+          ))
           api_markers = ['/auth/register/request-otp', '/auth/register/verify',
                          '/auth/login', '/products?', '/wishlist', '/checkout/cod', 'campaign_price']
           missing_page = [item for item in page_markers if item not in html]
           missing_api = [item for item in api_markers if item not in integration]
+          if not integration_script_present:
+              missing_page.append("storefront-integration.js script reference")
           if missing_page or missing_api:
               raise SystemExit("Missing storefront hooks. Page: " + ", ".join(missing_page)
                                + "; integration: " + ", ".join(missing_api))

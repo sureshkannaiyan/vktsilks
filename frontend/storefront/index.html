@@ -1139,7 +1139,7 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 <div id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#102b55;color:white;padding:12px 20px;border-radius:30px;display:none;z-index:90"></div>
 <script>
 function showModal(id){document.getElementById(id).classList.add('show')}function hideModal(id){document.getElementById(id).classList.remove('show')}
-function notify(t){let e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(window.nt);window.nt=setTimeout(()=>e.style.display='none',2500)}
+function notify(t){let e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(window.nt);window.nt=setTimeout(()=>e.style.display='none',2000)}
 function searchSite(){let q=document.getElementById('q').value.toLowerCase();let found=[...document.querySelectorAll('.product')].filter(x=>x.innerText.toLowerCase().includes(q));document.querySelector('#shop').scrollIntoView();notify(q?found.length+' matching collection(s) shown in featured area':'Enter a product to search')}
 document.querySelectorAll('.cat').forEach(a=>a.addEventListener('click',()=>notify('Selected category: '+a.dataset.filter)));
 document.querySelectorAll('.modalbg').forEach(m=>m.addEventListener('click',e=>{if(e.target===m&&m.id!=='account')m.classList.remove('show')}));
@@ -1474,7 +1474,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
 @media(max-width:1000px){#shop .vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}#shop .vkt-catalog-toolbar .btn,#shop .vkt-clear-filter{width:100%}}
 @media(max-width:600px){#shop .vkt-catalog-toolbar{grid-template-columns:1fr 1fr;padding:11px;gap:8px}#shop .vkt-catalog-toolbar label:first-child,#shop .vkt-catalog-toolbar label:nth-child(4){grid-column:1/-1}#shop .vkt-catalog-toolbar input,#shop .vkt-catalog-toolbar select{height:39px;font-size:13px}#shop .vkt-catalog-meta{font-size:11px}#shop .product{padding:7px}#shop .product h3{font-size:14px}#shop .product .vkt-product-description{font-size:11px}#shop .product .vkt-add{font-size:11px;padding:8px 5px}#shop .product .vkt-wish{padding:6px}#shop .product .vkt-tryon{font-size:11px;padding:8px 5px}#vkt-product-viewer .vkt-detail-panel{grid-template-columns:1fr;padding:16px;gap:12px}#vkt-product-viewer .vkt-detail-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}#vkt-product-viewer .vkt-detail-copy h2{font-size:23px}}
 </style>
-<script src="/storefront-integration.js" defer></script>
+<script src="/storefront-integration.js?v=20261224-2" defer></script>
 
 <style id="vkt-live-customer-reviews">
 .vkt-live-reviews{overflow:hidden;padding:clamp(24px,4vw,48px) 0}

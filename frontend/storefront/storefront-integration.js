@@ -795,7 +795,8 @@ function bind(){
  // Capture account/cart actions before legacy inline handlers so all entry points
  // consistently open the live sign-in, OTP registration and cart workflows.
  document.addEventListener('click',e=>{
-  const trigger=e.target.closest('.signin-tool, .wishlist-tool, .cart-tool, [onclick*="showModal"]');
+  const target=e.target instanceof Element?e.target:null;
+   const trigger=target?.closest('.signin-tool, .wishlist-tool, .cart-tool, [onclick*="showModal"]');
   if(!trigger)return;
   const inline=trigger.getAttribute('onclick')||'';
   const isCart=trigger.classList.contains('cart-tool')||inline.includes("'cart'")||inline.includes('"cart"');
