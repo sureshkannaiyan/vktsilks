@@ -18,7 +18,7 @@
     .list{display:grid;gap:10px;margin-top:14px}.item{padding:13px;border:1px solid #e5edf4;border-radius:11px;display:flex;justify-content:space-between;gap:12px;align-items:center}
     .status{font-size:12px;border-radius:20px;padding:4px 9px;background:#edf3f8;color:#45647d}.hint{padding:12px;border-radius:10px;background:#f0f6fb;color:#557087;font-size:13px}
     .error{color:#a52836;font-size:13px}.success{color:#177348;font-size:13px}.hidden{display:none!important}
-    .link-button{background:transparent;color:#8a1746;padding:8px 0;text-decoration:underline;box-shadow:none}
+    .login-forgot-row{display:flex;justify-content:flex-end;align-items:center;margin-top:8px;width:100%}\n    .link-button{appearance:none;background:transparent!important;color:#8a1746;padding:4px 0;border:0!important;border-radius:0!important;outline:none;box-shadow:none!important;text-decoration:underline;text-underline-offset:3px;font:inherit;font-size:13px;font-weight:650;min-height:0}\n    .link-button:hover,.link-button:focus,.link-button:focus-visible{background:transparent!important;border:0!important;outline:none!important;box-shadow:none!important;color:#641236}
     .order-saving{display:inline-flex;align-items:center;gap:7px;margin-left:8px;color:#7c1642;font-size:12px;font-weight:650;white-space:nowrap}
     .order-saving::before{content:"";width:14px;height:14px;border:2px solid #ead4df;border-top-color:#9b1550;border-radius:50%;animation:order-spin .7s linear infinite}
     @keyframes order-spin{to{transform:rotate(360deg)}}
@@ -548,7 +548,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       <label for="email">Email</label><input id="email" type="email" autocomplete="username">
       <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
       <div style="margin-top:16px"><button id="loginBtn">Sign in</button></div><p id="loginMessage" class="muted" role="status" aria-live="polite"></p>
-      <button type="button" class="link-button" id="forgotPasswordBtn">Forgot password?</button>
+      <div class="login-forgot-row"><button type="button" class="link-button" id="forgotPasswordBtn">Forgot password?</button></div>
       <section id="forgotPasswordPanel" class="hidden" style="margin-top:18px;padding-top:16px;border-top:1px solid #eadfce">
         <h3 style="margin:0 0 8px;font-size:16px">Reset your password</h3><p class="muted">We’ll email a verification code to your registered address.</p>
         <label for="resetEmail">Email</label><input id="resetEmail" type="email" autocomplete="email">
