@@ -550,7 +550,7 @@ async def razorpay_webhook(
     db.commit()
     if order and order.payment_status == "paid":
         try:
-            send_order_email(db, order.id, invoice=True)
+            send_order_email(db, order.id, invoice=False)
         except Exception:
             # Do not roll back a verified payment because email delivery is unavailable.
             pass
