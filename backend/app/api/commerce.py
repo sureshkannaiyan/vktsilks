@@ -13,7 +13,7 @@ from ..config import settings
 from ..models import Product, ProductVariant
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
-    Coupon, CouponRedemption, Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent, OutboundEmail,
+    Coupon, CouponRedemption, Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent, OutboundEmail, SiteSetting,
 )
 from ..security import get_current_user
 from ..services.pricing import quote_product_prices
@@ -21,6 +21,15 @@ from ..services.email import send_order_email, decrypt_message
 
 router = APIRouter(tags=["customer-commerce"])
 CENT = Decimal("0.01")
+
+
+def _delivery_fee_per_product(db: Session) -> Decimal:
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "delivery_fee_per_product"))
+    try:
+        fee = Decimal(str(setting.value if setting and setting.value is not None else "0"))
+    except Exception:
+        fee = Decimal("0.00")
+    return max(Decimal("0.00"), fee).quantize(CENT)
 
 
 def _require_razorpay_checkout_ready() -> None:
@@ -395,7 +404,8 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
     grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
     discount_total += coupon_discount
-    shipping = Decimal("0.00")
+    shipping = (_delivery_fee_per_product(db) * sum(row.quantity for row in rows)).quantize(CENT)
+    grand_total = (grand_total + shipping).quantize(CENT)
     order = Order(
         order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
         customer_id=customer.id,
@@ -444,7 +454,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         pass
     return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_method": "cod", "payment_status": order.payment_status,
-            "subtotal": subtotal, "discount_total": discount_total, "grand_total": grand_total}
+            "subtotal": subtotal, "discount_total": discount_total, "shipping_fee": shipping, "grand_total": grand_total}
 
 
 @router.post("/api/v1/checkout/razorpay", status_code=201)
