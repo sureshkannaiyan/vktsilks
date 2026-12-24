@@ -696,6 +696,18 @@ async function showCheckout(){
   };
   renderCheckoutItems(initialCart);
   const form=$('#vkt-checkout-form'),newWrap=$('#vkt-new-address-wrap'),addressSelect=$('#vkt-checkout-address');let cachedNewAddress=null;
+  // Disable hidden required address fields: mobile browsers can otherwise block submit silently.
+  const setNewAddressMode=active=>{
+   newWrap.hidden=!active;
+   newWrap.querySelectorAll('input[name],select[name],textarea[name]').forEach(input=>{
+    if(input.name==='save_address'){input.disabled=!active;return;}
+    input.disabled=!active;
+    if(input.name!=='address_line2')input.required=active;
+   });
+   if(addressSelect)addressSelect.disabled=active;
+  };
+  setNewAddressMode(!hasSaved);
+  form.noValidate=true;
   let appliedCoupon=null;
   const couponInput=$('#vkt-coupon-code'),couponMessage=$('#vkt-coupon-message'),couponButton=$('#vkt-apply-coupon');
   couponInput?.addEventListener('input',()=>{appliedCoupon=null;if(couponMessage)couponMessage.textContent='Apply the edited code to use it.';});
@@ -709,8 +721,8 @@ async function showCheckout(){
    }catch(error){appliedCoupon=null;couponMessage.textContent=error.message;}
    finally{couponButton.disabled=false;}
   });
-  $('#vkt-add-new-address').onclick=()=>{newWrap.hidden=false;if(addressSelect)addressSelect.disabled=true;const button=$('#vkt-add-new-address');button.textContent='Adding a new delivery address';button.disabled=true;};
-  $('#vkt-cancel-new-address')?.addEventListener('click',()=>{newWrap.hidden=true;if(addressSelect)addressSelect.disabled=false;const button=$('#vkt-add-new-address');button.textContent='＋ Add another delivery address';button.disabled=false;});
+  $('#vkt-add-new-address').onclick=()=>{setNewAddressMode(true);const button=$('#vkt-add-new-address');button.textContent='Adding a new delivery address';button.disabled=true;};
+  $('#vkt-cancel-new-address')?.addEventListener('click',()=>{setNewAddressMode(false);const button=$('#vkt-add-new-address');button.textContent='＋ Add another delivery address';button.disabled=false;});
   const placeOrder=async(payload,method,deliveryAddress)=>{
    const button=$('#vkt-place-order');if(button){button.disabled=true;button.textContent='Placing order…';}
    try{
@@ -728,8 +740,15 @@ async function showCheckout(){
     $('#vkt-cancel-pay').onclick=()=>hideModal('cart');
    }catch(err){note(err.message||'Unable to place order.');if(button){button.disabled=false;button.textContent='Try Again';}}
   };
+  let checkoutSubmitting=false;
   form.addEventListener('submit',async e=>{
    e.preventDefault();
+   if(checkoutSubmitting)return;
+   checkoutSubmitting=true;
+   const submitButton=$('#vkt-place-order');
+   if(submitButton){submitButton.disabled=true;submitButton.textContent='Processing…';}
+   const invalid=[...form.querySelectorAll('input,select,textarea')].find(field=>!field.disabled&&!field.checkValidity());
+   if(invalid){checkoutSubmitting=false;if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}invalid.reportValidity();invalid.focus();return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
    let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
@@ -751,6 +770,7 @@ async function showCheckout(){
     }
     await placeOrder(payload,method,deliveryAddress);
    }catch(err){note(err.message||'Unable to save the delivery address.');const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
+   finally{checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent='Continue to Payment';}}
   });
  }catch(e){note(e.message);}
 }
@@ -816,7 +836,7 @@ st.textContent += ".vkt-order-card{align-items:center}.vkt-order-side{display:fl
 st.textContent += "\\n/* Checkout order summary and quantity controls */\\n.vkt-checkout-items{margin:12px 0 16px;padding:14px;border:1px solid #eadcc8;border-radius:14px;background:#fffaf2}.vkt-checkout-items>h3{margin:0 0 10px;color:#702342}.vkt-checkout-item{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #eee2d3}.vkt-checkout-item img,.vkt-checkout-item-image{width:58px;height:68px;object-fit:cover;border-radius:8px;background:#f2e7d7;display:grid;place-items:center}.vkt-checkout-item-copy{display:grid;gap:4px;min-width:0}.vkt-checkout-item-copy small{color:#78695e;font-size:11px}.vkt-checkout-quantity{display:flex;align-items:center;gap:6px}.vkt-checkout-quantity button{width:28px;height:28px;border:1px solid #d8c4a9;border-radius:50%;background:#fff;color:#7a1745;font-weight:700}.vkt-checkout-quantity input{width:48px;height:28px;text-align:center;border:1px solid #d8c4a9;border-radius:7px}.vkt-checkout-items-total{text-align:right;font-weight:700;color:#702342;margin:12px 0 0}@media(max-width:520px){.vkt-checkout-item{grid-template-columns:48px minmax(0,1fr);}.vkt-checkout-item img,.vkt-checkout-item-image{width:48px;height:58px}.vkt-checkout-item>b{grid-column:2;text-align:right}}\\n";
 st.textContent += "\n/* Back-in-stock subscription form */\n.vkt-back-stock-form{margin-top:18px;padding:15px;border:1px solid #eadfce;border-radius:13px;background:#fff8ef}.vkt-back-stock-form h4{margin:0 0 6px;color:#702342}.vkt-back-stock-form p{font-size:13px;color:#75675f}.vkt-back-stock-form label{display:block;margin:10px 0;color:#59213c;font-weight:650}.vkt-back-stock-form input,.vkt-back-stock-form select{display:block;box-sizing:border-box;width:100%;padding:10px;border:1px solid #d9c8b5;border-radius:8px;background:#fff;margin-top:5px;font:inherit}.vkt-back-stock-submit{border:0;border-radius:22px;background:#8e174b;color:#fff;padding:10px 18px;font-weight:700;cursor:pointer}.vkt-back-stock-submit:disabled{opacity:.6}.vkt-back-stock-message{display:block;margin-top:8px;color:#702342;font-size:13px}\n";
 st.textContent += "\n/* VKT checkout coupon entry */\n.vkt-coupon-box{margin:16px 0;padding:14px;border:1px solid #e8d8c4;border-radius:12px;background:#fffaf3}.vkt-coupon-box>label{display:block;font-weight:700;color:#702342;margin-bottom:8px}.vkt-coupon-row{display:flex;gap:8px}.vkt-coupon-row input{min-width:0;flex:1;padding:11px;border:1px solid #d9c8b5;border-radius:8px;font:inherit;text-transform:uppercase}.vkt-coupon-row button{border:0;border-radius:8px;background:#8e174b;color:#fff;padding:10px 16px;font-weight:700}.vkt-coupon-row button:disabled{opacity:.6}.vkt-coupon-box p{margin:8px 0 0;font-size:13px;color:#702342;overflow-wrap:anywhere}\n";
-st.textContent += "\n/* VKT checkout payment choices */\n.vkt-payment-choice{border:1px solid #dfcfb8;border-radius:12px;padding:12px;margin:16px 0;background:#fffaf1}.vkt-payment-choice legend{font-weight:700;color:#102b55;padding:0 6px}.vkt-payment-choice label{display:flex!important;align-items:center;gap:9px;margin:9px 0!important}.vkt-payment-choice input{width:auto!important;max-width:none!important;display:inline-block!important;accent-color:#8e174b}.vkt-payment-choice label:first-of-type{font-weight:600;color:#8e174b}\n";
+st.textContent += "\n/* VKT checkout payment choices */\n#vkt-new-address-wrap[hidden]{display:none!important}.vkt-payment-choice{border:1px solid #dfcfb8;border-radius:12px;padding:12px;margin:16px 0;background:#fffaf1}.vkt-payment-choice legend{font-weight:700;color:#102b55;padding:0 6px}.vkt-payment-choice label{display:flex!important;align-items:center;gap:9px;margin:9px 0!important}.vkt-payment-choice input{width:auto!important;max-width:none!important;display:inline-block!important;accent-color:#8e174b}.vkt-payment-choice label:first-of-type{font-weight:600;color:#8e174b}\n";
 st.textContent += "\n.vkt-account-head{padding:18px;border-radius:16px;background:linear-gradient(120deg,#6f173d,#a91b5b);color:#fff;margin:12px 0}.vkt-account-head span{font-size:11px;letter-spacing:2px}.vkt-account-head h2{margin:7px 0}.vkt-account-head p{margin:0;color:#fff}.vkt-account-nav{display:flex;gap:8px;overflow:auto;margin:14px 0}.vkt-account-nav button{border:1px solid #d9c8b5;background:#fff8ef;border-radius:20px;padding:9px 14px;white-space:nowrap;color:#55203a}.vkt-account-nav button.active{background:#70183e;color:#fff}.vkt-account-section h3{color:#59213c}.vkt-account-card{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px;margin:8px 0;border:1px solid #eadfce;border-radius:12px;background:#fff}.vkt-account-card small{display:block;margin-top:5px;color:#766b64}.vkt-account-empty{padding:16px;background:#fff8ef;border-radius:10px}.vkt-saved-address-choice,.vkt-new-address-fields{padding:12px;border:1px solid #eadfce;border-radius:12px;background:#fffaf2;margin:12px 0}.vkt-new-address-fields label{display:block;margin:10px 0}.vkt-new-address-fields input,.vkt-saved-address-choice select{display:block;width:100%;box-sizing:border-box;padding:10px;border:1px solid #d8c8b7;border-radius:8px}.vkt-save-address-choice{display:flex!important;align-items:center;gap:8px}.vkt-save-address-choice input{width:auto}.vkt-add-new-address,.vkt-cancel-new-address{border:1px solid #8e174b;border-radius:18px;background:#fff8ef;color:#8e174b;padding:9px 14px;margin:8px 0;cursor:pointer}.vkt-add-new-address:disabled{opacity:.7}.vkt-account-footer{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}\n";
 st.textContent += '\n/* Account dashboard: readable tabs and safe viewport scrolling on every screen. */\n#account .modal{width:min(640px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:24px 22px}#account .vkt-account-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible;max-width:100%;padding:2px 0 8px}#account .vkt-account-nav button{min-width:0;white-space:normal;line-height:1.25;text-align:center;padding:10px 8px}#account .vkt-account-section{min-width:0}#account .vkt-account-card{min-width:0;overflow-wrap:anywhere}#account .vkt-account-footer .btn{min-width:0}#account .vkt-account-head h2{overflow-wrap:anywhere}#account .vkt-account-head p{overflow-wrap:anywhere}@media(max-width:600px){#account.modalbg{padding:10px;align-items:center}#account .modal{width:100%;max-height:calc(100dvh - 20px);padding:20px 15px;border-radius:15px}#account .vkt-account-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#account .vkt-account-nav button{font-size:13px;padding:9px 6px}#account .vkt-account-card{align-items:flex-start;flex-wrap:wrap}#account .vkt-account-footer{display:grid;grid-template-columns:1fr 1fr}#account .vkt-account-footer .btn{width:100%;padding:10px 8px;font-size:13px}}\n';
 document.head.append(st);
