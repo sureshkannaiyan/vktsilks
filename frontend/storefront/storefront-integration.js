@@ -481,8 +481,13 @@ function tryOn(product, preferredVariantId=null){
  document.body.append(overlay);
  const $id=id=>overlay.querySelector('#'+id);
  const video=$id('vkt-live-video'),preview=$id('vkt-live-preview'),empty=$id('vkt-live-empty'),status=$id('vkt-kiosk-status');
- let activeUser=null;
- api('/auth/me').then(me=>{activeUser=me;if(['admin','super_admin'].includes(me.role))$id('vkt-admin-customer-fields').hidden=false;updateGenerate();}).catch(()=>{});
+ const captureAction=document.createElement('button');captureAction.type='button';captureAction.className='vkt-camera-switch';captureAction.textContent='◎ Live Camera';captureAction.onclick=()=>capture('person');
+ const uploadAction=document.createElement('button');uploadAction.type='button';uploadAction.className='vkt-upload-photo';uploadAction.textContent='↑ Upload';
+ uploadAction.onclick=()=>$id('vkt-person-upload').click();
+ $id('vkt-live-actions').insertBefore(captureAction,$id('vkt-generate'));
+ $id('vkt-live-actions').insertBefore(uploadAction,$id('vkt-generate'));
+ let activeUser=null,userLoaded=false;
+ api('/auth/me').then(me=>{activeUser=me;userLoaded=true;if(['admin','super_admin'].includes(me.role))$id('vkt-admin-customer-fields').hidden=false;updateGenerate();}).catch(()=>{});
  let stream=null,facing='user',personFile=null,garmentFile=null,selectedProduct=null,selectedVariantId=null,mode='catalogue',previewUrl=null,busy=false,cameraRequest=0,resultView=null;
  let products=[],categories=[];
  const variantsFor=p=>(p?.variants||[]).filter(v=>Number(v.stock_quantity)>0);
@@ -529,7 +534,7 @@ function tryOn(product, preferredVariantId=null){
  }
  function showGeneratedResult(url){
   const stage=$id('vkt-live-stage'),captureStrip=$id('vkt-capture-strip'),actions=$id('vkt-live-actions');
-  if(!resultView){resultView=document.createElement('section');resultView.id='vkt-generated-result';resultView.className='vkt-generated-result';resultView.innerHTML='<div class="vkt-generated-result-head"><strong>✦ Try-On Result</strong><button type="button" id="vkt-result-close" aria-label="Close generated result">×</button></div><img id="vkt-generated-image" alt="Generated Virtual Try-On result"><div class="vkt-result-qr"><img id="vkt-result-qr-image" alt="QR code to open your VKT account"><strong>Scan &amp; Download<br>Your Try-On Photo</strong></div><button type="button" id="vkt-back-live">← Live Camera</button>';stage.parentNode.insertBefore(resultView,stage);$id('vkt-result-close').onclick=returnToLive;$id('vkt-back-live').onclick=returnToLive;}
+  if(!resultView){resultView=document.createElement('section');resultView.id='vkt-generated-result';resultView.className='vkt-generated-result';resultView.innerHTML='<div class="vkt-generated-result-head"><strong>✦ Try-On Result</strong><button type="button" id="vkt-result-close" aria-label="Close generated result">×</button></div><img id="vkt-generated-image" alt="Generated Virtual Try-On result"><div class="vkt-result-qr"><img id="vkt-result-qr-image" alt="QR code to open your VKT account"><strong>Scan to Open<br>Your Try-On History</strong></div><button type="button" id="vkt-back-live">← Live Camera</button>';stage.parentNode.insertBefore(resultView,stage);$id('vkt-result-close').onclick=returnToLive;$id('vkt-back-live').onclick=returnToLive;}
   $id('vkt-generated-image').src=url;$id('vkt-result-qr-image').src='https://api.qrserver.com/v1/create-qr-code/?size=180x180&data='+encodeURIComponent(location.origin+'/#account');resultView.hidden=false;stage.hidden=true;captureStrip.hidden=true;actions.hidden=true;
  }
  async function returnToLive(){
@@ -955,6 +960,9 @@ vktReferenceKioskStyle.textContent=`
 #vkt-kiosk-mode #vkt-generate{background:linear-gradient(110deg,#b700c9,#6300a8);color:#fff}
 #vkt-kiosk-mode .vkt-kiosk-status{font-size:12px;color:#4e2b78;margin:0}
 #vkt-kiosk-mode .vkt-workspace-foot{display:none}
+#vkt-kiosk-mode #vkt-capture-person{display:inline-flex!important;position:fixed;left:-9999px}
+#vkt-kiosk-mode #vkt-person-upload{display:none}
+#vkt-kiosk-mode .vkt-upload-photo{min-height:64px;border:1px solid #d8c5ef;border-radius:40px;padding:12px 20px;background:#fff;color:#4b1687;font-weight:800;cursor:pointer}
 #vkt-kiosk-mode .vkt-admin-customer-fields{display:flex;gap:10px;align-items:end;flex-wrap:wrap;background:#fff;border-radius:12px;padding:10px}
 #vkt-kiosk-mode .vkt-admin-customer-fields[hidden]{display:none}
 #vkt-kiosk-mode .vkt-admin-customer-fields label{flex:1;min-width:160px;margin:0;color:#4a197b;font-size:12px;font-weight:700}
