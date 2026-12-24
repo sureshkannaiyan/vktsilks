@@ -8,7 +8,7 @@
     :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#19314a;background:#f3f7fb;font-synthesis:none}
     *{box-sizing:border-box}body{margin:0}.shell{max-width:1440px;margin:auto;padding:24px}
     .top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}
-    .brand{display:flex;align-items:center;gap:12px}.mark{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#1267a5,#6a7fd2);display:grid;place-items:center;color:white;font-weight:800}.brand-logo{display:block;width:118px;height:58px;object-fit:contain;border-radius:8px;background:#fffaf0}.top .brand-logo{width:112px;height:54px}.login .brand-logo{width:145px;height:78px}@media(max-width:760px){.brand-logo{width:96px;height:48px}.top .brand-logo{width:92px;height:46px}}
+    .brand{display:flex;align-items:center;gap:12px}.mark{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#1267a5,#6a7fd2);display:grid;place-items:center;color:white;font-weight:800}.brand-logo{display:block;width:118px;height:58px;object-fit:contain;border-radius:8px;background:#fffaf0}.top .brand-logo{width:112px;height:54px}#openTryonKiosk{background:linear-gradient(110deg,#8b16ae,#55108e);color:#fff;border:0;white-space:nowrap}.login .brand-logo{width:145px;height:78px}@media(max-width:760px){.brand-logo{width:96px;height:48px}.top .brand-logo{width:92px;height:46px}}
     h1{font-size:22px;margin:0}.muted{color:#6b7d90;font-size:13px}.panel{background:white;border:1px solid #e0e9f1;border-radius:16px;padding:20px;box-shadow:0 8px 24px #173f5b0a}
     .login{max-width:440px;margin:9vh auto}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.wide{grid-column:1/-1}
     label{display:block;font-size:13px;font-weight:650;margin:12px 0 6px}input,select,textarea{width:100%;border:1px solid #d5e0ea;border-radius:9px;padding:11px 12px;font:inherit;background:#fff;color:#19314a}
@@ -563,6 +563,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <div class="brand"><img class="brand-logo" src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><div><h1>VKT Silks & Sarees</h1><div class="muted">Administration workspace</div></div></div>
         <div class="top-actions">
           <button class="profile-trigger" id="profileTrigger" aria-expanded="false" aria-label="Open profile settings"><span class="avatar" id="userAvatar">VK</span><span class="profile-copy"><strong id="profileName">Administrator</strong><small id="profileRole">Admin</small></span><span aria-hidden="true">⌄</span></button>
+          <button class="secondary" id="openTryonKiosk" type="button" title="Open Virtual Try-On Kiosk">✦ Open Kiosk</button>
           <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9M6.2 5.8a9 9 0 1 0 11.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
         </div>
         <div id="profileMenu" class="profile-menu hidden">
@@ -1125,6 +1126,12 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   const mobileMenu=document.createElement("button");mobileMenu.type="button";mobileMenu.className="mobile-menu-trigger";mobileMenu.setAttribute("aria-label","Open navigation");mobileMenu.textContent="☰";$("appPanel").querySelector(".top").prepend(mobileMenu);
   mobileMenu.onclick=()=>document.body.classList.add("mobile-nav-open");
   document.querySelectorAll(".nav [data-tab]").forEach(btn=>btn.addEventListener("click",()=>document.body.classList.remove("mobile-nav-open")));
+  $("openTryonKiosk").onclick=()=>{
+    if(!user||!["super_admin","admin"].includes(user.role)){alert("Virtual Try-On Kiosk is available to Super Admin and Admin accounts.");return;}
+    const kiosk=window.open("/?vktKiosk=1","_blank");
+    if(!kiosk){alert("Please allow pop-ups to open the Virtual Try-On Kiosk.");return;}
+    kiosk.addEventListener("load",()=>kiosk.postMessage({type:"VKT_ADMIN_KIOSK_AUTH",token},location.origin),{once:true});
+  };
   $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;try{sessionStorage.removeItem("vkt_admin_handoff_token");}catch(_){}$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";$("loginMessage").textContent="";$("loginMessage").className="muted";$("loginBtn").disabled=false;$("loginBtn").textContent="Sign in";};
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
