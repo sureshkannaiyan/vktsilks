@@ -17,6 +17,7 @@ from ..config import settings
 from ..db import get_db
 from ..models_platform import Cart, CartItem, Customer, Order, Payment, PaymentRefund, User, InventoryReservation, AuditEvent
 from ..security import get_current_user, require_roles
+from .auth_otp import _consume
 from ..services.email import send_order_email
 
 router = APIRouter(tags=["payments"])
@@ -314,6 +315,7 @@ class RefundCreateIn(BaseModel):
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     reason: str = Field(min_length=3, max_length=500)
     request_key: str = Field(min_length=10, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    otp: str = Field(pattern=r"^[0-9]{6}$")
 
 
 @router.post("/api/v1/admin/orders/{order_id}/refund", status_code=202)
@@ -360,6 +362,10 @@ def admin_create_order_refund(order_id: int, payload: RefundCreateIn,
         order.payment_status = "refund_pending"
         db.commit()
         db.refresh(refund)
+    # Consume the OTP for the currently authenticated administrator immediately
+    # before committing/issuing the gateway refund. OTP is bound to actor.email.
+    _consume(db, actor.email.lower(), "refund", payload.otp)
+    db.commit()
     gateway_payload = {"amount": _paise(Decimal(refund.amount)),
         "receipt": "VKT-RF-" + refund.idempotency_key,
         "notes": {"order_number": order.order_number, "reason": refund.reason[:200]}}
