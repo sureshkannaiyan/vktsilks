@@ -12,6 +12,7 @@ from redis import Redis
 from rq import Queue
 from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
+from ..config import settings
 from ..models import Product, ProductVariant, ProductCategory
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
@@ -2109,6 +2110,54 @@ def admin_update_order_notes(
     return {"id": order.id, "customer_notes": order.customer_notes or ""}
 
 
+@router.post("/orders/{order_id}/payment-link")
+def admin_create_order_payment_link(
+    order_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    if not settings.razorpay_enabled or not settings.razorpay_key_id or not settings.razorpay_key_secret:
+        raise HTTPException(status_code=503, detail="Razorpay payment links are not configured.")
+    order = db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    if order.payment_status == "paid":
+        raise HTTPException(status_code=409, detail="This order is already marked paid.")
+    customer = db.get(Customer, order.customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Customer not found.")
+    amount = int((Decimal(order.grand_total) * 100).quantize(Decimal("1")))
+    payload = {
+        "amount": amount, "currency": "INR", "accept_partial": False,
+        "description": "VKT Silks order " + order.order_number,
+        "reference_id": order.order_number[:40],
+        "customer": {"name": customer.full_name, **({"email": customer.email} if customer.email else {}), **({"contact": customer.phone} if customer.phone else {})},
+        "notify": {"sms": False, "email": False},
+        "reminder_enable": True,
+        "notes": {"vkt_order_id": str(order.id), "order_number": order.order_number},
+    }
+    try:
+        response = httpx.post(
+            "https://api.razorpay.com/v1/payment_links", json=payload,
+            auth=(settings.razorpay_key_id, settings.razorpay_key_secret), timeout=20,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail="Razorpay could not create the payment link. Please retry.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Payment gateway is temporarily unavailable.") from exc
+    short_url = data.get("short_url")
+    if not short_url:
+        raise HTTPException(status_code=502, detail="Razorpay did not return a shareable payment URL.")
+    _audit(db, actor, "order.payment_link_created", "order", str(order.id), {
+        "payment_link_id": data.get("id"), "amount": order.grand_total,
+        "currency": "INR", "url": short_url,
+    })
+    db.commit()
+    return {"order_id": order.id, "order_number": order.order_number, "payment_link_id": data.get("id"), "short_url": short_url, "amount": str(order.grand_total), "customer_phone": customer.phone, "customer_email": customer.email}
+
+
 @router.patch("/orders/{order_id}/payment-status")
 def admin_update_order_payment_status(
     order_id: int,
@@ -2119,16 +2168,15 @@ def admin_update_order_payment_status(
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.payment_method != "cod":
-        raise HTTPException(status_code=409, detail="Manual paid/unpaid updates are only available for Cash on Delivery orders. Online payment status is gateway-verified.")
     previous = order.payment_status
     if previous == payload.payment_status:
         return {"id": order.id, "payment_status": order.payment_status}
     order.payment_status = payload.payment_status
     payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
     for payment in payments:
-        if payment.gateway == "cod":
-            payment.status = payload.payment_status
+        payment.status = payload.payment_status
+        if payment.gateway == "razorpay":
+            payment.gateway_response = {**(payment.gateway_response or {}), "manually_reconciled": True, "reconciled_by": actor.id, "reconciled_at": datetime.utcnow().isoformat()}
     _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {
         "from": previous, "to": payload.payment_status,
     })
