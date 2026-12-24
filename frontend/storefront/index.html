@@ -1711,7 +1711,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
 </style>
 
 <style id="vkt-cart-modal-action-spacing">
-/* Separate cart modal actions and keep them usable at every viewport width. */
+/* Keep the two cart actions visually distinct with a consistent gap. */
 #cart .modal #vkt-checkout,
 #cart .modal [data-cart-close="true"]{
  display:inline-flex!important;
@@ -1721,23 +1721,16 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
  width:auto!important;
  min-width:0!important;
  max-width:100%!important;
- margin:0!important;
- flex:1 1 190px!important;
+ margin:8px 10px 0 0!important;
+ vertical-align:middle!important;
  white-space:normal!important;
 }
-#cart .modal:has(> #vkt-checkout){
- display:flex!important;
- flex-direction:column!important;
- align-items:stretch!important;
-}
-#cart .modal:has(> #vkt-checkout) #vkt-checkout,
-#cart .modal:has(> #vkt-checkout) [data-cart-close="true"]{
- align-self:flex-start!important;
-}
-#cart .modal #vkt-checkout + [data-cart-close="true"]{margin-top:10px!important}
+#cart .modal #vkt-checkout + [data-cart-close="true"]{margin-left:0!important}
 @media(max-width:520px){
  #cart .modal #vkt-checkout,
- #cart .modal [data-cart-close="true"]{width:100%!important;flex-basis:100%!important}
- #cart .modal #vkt-checkout + [data-cart-close="true"]{margin-top:9px!important}
+ #cart .modal [data-cart-close="true"]{
+  margin:8px 0 0!important;
+  max-width:100%!important;
+ }
 }
 </style>
