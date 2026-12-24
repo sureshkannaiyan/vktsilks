@@ -1067,7 +1067,15 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     user=authenticatedUser;
     if(!user || !["super_admin","admin","staff"].includes(user.role)) {
       token="";
-      throw new Error("This account does not have administration access.");
+      user=null;
+      $("password").value="";
+      $("loginMessage").textContent="";
+      $("loginMessage").className="muted";
+      $("loginBtn").disabled=false;
+      $("loginBtn").textContent="Sign in";
+      // Customer accounts belong in the storefront, not the administration workspace.
+      window.location.replace("/");
+      return;
     }
     $("loginPanel").classList.add("hidden"); $("appPanel").classList.remove("hidden");
     const initials=user.full_name.split(/\\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
@@ -1976,7 +1984,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       }
       if(o.payment_method==="razorpay"&&["paid","partially_refunded"].includes(o.payment_status)){
         const refund=document.createElement("button");refund.type="button";refund.className="secondary";refund.textContent="Initiate refund";
-        refund.onclick=async()=>{const reason=window.prompt("Enter the refund reason (required):");if(!reason||reason.trim().length<3)return;const amountText=window.prompt("Refund amount in ₹. Leave blank to refund the remaining refundable balance.");if(amountText===null)return;const payload={reason:reason.trim(),request_key:crypto.randomUUID().replaceAll("-","")};if(amountText.trim()){const amount=Number(amountText);if(!Number.isFinite(amount)||amount<=0){message("ordersMessage","Enter a valid refund amount.");return;}payload.amount=amount;}if(!window.confirm("Submit this Razorpay refund request for "+o.order_number+"?"))return;refund.disabled=true;try{const result=await request("/admin/orders/"+o.id+"/refund",{method:"POST",body:JSON.stringify(payload)});message("refundMessage","Refund request "+result.status+" · ₹"+Number(result.amount||0).toLocaleString("en-IN",{minimumFractionDigits:2}),true);await loadRefunds();await loadOrders();}catch(e){message("refundMessage",e.message);}finally{refund.disabled=false;}};
+        refund.onclick=async()=>{const reason=window.prompt("Enter the refund reason (required):");if(!reason||reason.trim().length<3)return;const amountText=window.prompt("Refund amount in ₹. Leave blank to refund the remaining refundable balance.");if(amountText===null)return;const payload={reason:reason.trim(),request_key:crypto.randomUUID().replaceAll("-","")};if(amountText.trim()){const amount=Number(amountText);if(!Number.isFinite(amount)||amount<=0){message("ordersMessage","Enter a valid refund amount.");return;}payload.amount=amount;}refund.disabled=true;refund.textContent="Sending OTP…";try{await request("/auth/refunds/request-otp",{method:"POST",body:JSON.stringify({})});const otp=window.prompt("A 6-digit authorization code has been sent to your registered email. Enter it to authorize this refund.");if(!otp)return;if(!/^[0-9]{6}$/.test(otp.trim()))throw new Error("Enter the 6-digit email verification code.");payload.otp=otp.trim();if(!window.confirm("Submit this Razorpay refund request for "+o.order_number+"?"))return;refund.textContent="Processing…";const result=await request("/admin/orders/"+o.id+"/refund",{method:"POST",body:JSON.stringify(payload)});message("refundMessage","Refund request "+result.status+" · ₹"+Number(result.amount||0).toLocaleString("en-IN",{minimumFractionDigits:2}),true);await loadRefunds();await loadOrders();}catch(e){message("refundMessage",e.message);}finally{refund.disabled=false;refund.textContent="Initiate refund";}};
         actions.append(refund);
       }
       root.append(tr);
