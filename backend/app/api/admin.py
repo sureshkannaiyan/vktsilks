@@ -2049,29 +2049,10 @@ def admin_update_order_status(
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     previous = order.status
-    transitions = {
-        # Online orders begin as pending_payment. Staff may start fulfilment only
-        # after the payment has been reconciled as paid; COD orders begin as placed.
-        "pending_payment": {"confirmed", "processing", "packed", "ready_for_pickup", "shipped", "cancelled"},
-        "placed": {"confirmed", "cancelled"},
-        "confirmed": {"processing", "packed", "ready_for_pickup", "shipped", "cancelled"},
-        "processing": {"packed", "ready_for_pickup", "shipped", "cancelled"},
-        "packed": {"ready_for_pickup", "shipped", "in_transit", "cancelled"},
-        "ready_for_pickup": {"collected", "cancelled"},
-        "shipped": {"in_transit", "delivered", "returned"},
-        "in_transit": {"delivered", "returned"},
-        "delivered": {"returned"},
-        "collected": {"returned"},
-        "returned": set(),
-        "cancelled": set(),
-    }
-    if payload.status not in transitions.get(previous, set()):
-        raise HTTPException(status_code=409, detail=f"Invalid order status transition: {previous} -> {payload.status}.")
-    if previous == "pending_payment" and payload.status != "cancelled" and order.payment_status != "paid":
-        raise HTTPException(status_code=409, detail="Online payment must be marked paid before fulfilment can begin.")
-    if payload.status == "cancelled" and order.payment_status == "paid":
-        raise HTTPException(status_code=409, detail="A paid order must be refunded through the payment workflow before cancellation.")
-    if payload.status == "cancelled":
+    # Order status is an operational field controlled by authorized staff.
+    # Permit any valid status value regardless of the previous status or payment state.
+    # Only restock when first moving into cancelled to avoid duplicate stock credits.
+    if payload.status == "cancelled" and previous != "cancelled":
         items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
         for item in items:
             if item.variant_id:
