@@ -590,7 +590,7 @@ function tryOn(product, preferredVariantId=null){
  
  $id('vkt-kiosk-history').onclick=async()=>{try{const user=await api('/auth/me');close();await showCustomerDashboard(user);document.querySelector('#account [data-tab="tryon"]')?.click();}catch(error){setStatus(error.message||'Unable to open Try-On History.',true);}};
  $id('vkt-generate').onclick=async()=>{
-  if(busy)return;if(!selectedProduct){setStatus('No available product is configured for Virtual Try-On. Please contact the store. ',true);return;}if(!stream||video.readyState<2||!video.videoWidth){setStatus('Camera is not ready. Allow camera access and try again.',true);return;}
+  if(busy)return;if(!stream||video.readyState<2||!video.videoWidth){setStatus('Camera is not ready. Allow camera access and try again.',true);return;}
   busy=true;updateGenerate();
   try{
    for(let seconds=3;seconds>0;seconds--){setStatus('Get ready… capturing your photo in '+seconds+' second'+(seconds===1?'':'s'));await new Promise(resolve=>setTimeout(resolve,1000));}
@@ -600,9 +600,7 @@ function tryOn(product, preferredVariantId=null){
    setStatus('Photo captured. Starting Virtual Try-On generation…');
   }catch(error){busy=false;updateGenerate();setStatus(error.message||'Unable to capture photo.',true);return;}
   updateGenerate();setStatus('Submitting your secure Try-On request…');
-  const data=new FormData();data.append('consent','true');data.append('person_image',personFile);
-   if(mode==='catalogue'){data.append('product_id',String(selectedProduct.id));if(selectedVariantId)data.append('variant_id',String(selectedVariantId));}
-  else data.append('garment_image',garmentFile);
+  const data=new FormData();data.append('consent','true');data.append('kiosk_mode','true');data.append('person_image',personFile);
   try{
    const response=await fetch(API+'/virtual-tryon/jobs',{method:'POST',headers:{Authorization:'Bearer '+token},body:data});
    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.detail||'Virtual Try-On could not be queued.');
@@ -619,7 +617,7 @@ function tryOn(product, preferredVariantId=null){
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
   finally{busy=false;updateGenerate();}
  };
- loadCatalogue();startCamera();photoState();
+ startCamera();photoState();
 }
 function showCart(){
  if(!token){login();return;}
