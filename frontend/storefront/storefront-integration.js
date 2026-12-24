@@ -507,7 +507,8 @@ function tryOn(product, preferredVariantId=null){
  function updateGenerate(){
   const consent=$id('vkt-kiosk-consent').checked;
   const hasGarment=mode==='catalogue'?!!selectedProduct:!!garmentFile;
-  $id('vkt-generate').disabled=!(personFile&&hasGarment&&consent)||busy;
+  const identityReady=userLoaded&&(!['admin','super_admin'].includes(activeUser?.role)||['vkt-customer-name','vkt-customer-email','vkt-customer-phone'].every(id=>$id(id)?.value.trim()));
+  $id('vkt-generate').disabled=!(personFile&&hasGarment&&consent&&identityReady)||busy;
  }
  function photoState(){
   $id('vkt-person-state').textContent=personFile?'Photo ready':'Required · full-length photo';
@@ -593,6 +594,7 @@ function tryOn(product, preferredVariantId=null){
  $id('vkt-garment-upload').onchange=e=>setImage(e.target.files?.[0],'garment');
  $id('vkt-camera-switch').onclick=()=>{facing=facing==='user'?'environment':'user';startCamera();};$id('vkt-camera-reconnect').onclick=()=>startCamera();
  $id('vkt-kiosk-consent').onchange=updateGenerate;
+ ['vkt-customer-name','vkt-customer-email','vkt-customer-phone'].forEach(id=>$id(id)?.addEventListener('input',updateGenerate));
  $id('vkt-kiosk-history').onclick=async()=>{try{const user=await api('/auth/me');close();await showCustomerDashboard(user);document.querySelector('#account [data-tab="tryon"]')?.click();}catch(error){setStatus(error.message||'Unable to open Try-On History.',true);}};
  $id('vkt-generate').onclick=async()=>{
   if(busy||!personFile||!$id('vkt-kiosk-consent').checked||(mode==='catalogue'?!selectedProduct:!garmentFile))return;
