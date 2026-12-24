@@ -58,6 +58,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import re
           html = Path("frontend/storefront/index.html").read_text(encoding="utf-8")
           integration = Path("frontend/storefront/storefront-integration.js").read_text(encoding="utf-8")
           page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
