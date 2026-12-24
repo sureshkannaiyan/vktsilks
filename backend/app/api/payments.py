@@ -107,6 +107,27 @@ def _apply_refund_gateway_state(db: Session, refund: PaymentRefund, gateway_data
         _sync_order_refund_status(db, payment, order)
 
 
+def _gateway_payment_details(payment_id: str) -> dict:
+    """Read the authoritative payment state from Razorpay after checkout signature verification."""
+    import base64
+    credentials = (settings.razorpay_key_id + ":" + settings.razorpay_key_secret).encode()
+    request = urllib.request.Request(
+        "https://api.razorpay.com/v1/payments/" + payment_id,
+        headers={
+            "Authorization": "Basic " + base64.b64encode(credentials).decode(),
+            "Content-Type": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Could not confirm payment status with Razorpay. Please refresh your order shortly.") from exc
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Payment status is temporarily unavailable from Razorpay. Please refresh your order shortly.") from exc
+
+
 def _gateway_request(payload: dict) -> dict:
     body = json.dumps(payload).encode()
     credentials = (settings.razorpay_key_id + ":" + settings.razorpay_key_secret).encode()
@@ -302,12 +323,57 @@ def verify_razorpay_payment(
         raise HTTPException(status_code=409, detail="Payment currency does not match this order.")
     if payment.gateway_payment_id and payment.gateway_payment_id != payload.razorpay_payment_id:
         raise HTTPException(status_code=409, detail="A different payment attempt is already associated with this order.")
+    # A valid checkout signature proves the callback belongs to this order, but
+    # does not prove that Razorpay captured the funds. Read the authoritative state
+    # now so the customer and staff dashboards do not have to wait for webhook delivery.
+    gateway_payment = _gateway_payment_details(payload.razorpay_payment_id)
+    if gateway_payment.get("order_id") != payload.razorpay_order_id:
+        raise HTTPException(status_code=409, detail="Razorpay payment is linked to a different gateway order.")
+    if gateway_payment.get("currency") != "INR" or int(gateway_payment.get("amount", -1)) != _paise(Decimal(payment.amount)):
+        raise HTTPException(status_code=400, detail="Razorpay payment amount or currency does not match this order.")
     payment.gateway_payment_id = payload.razorpay_payment_id
     payment.signature_verified = True
-    payment.status = "authorized"
-    payment.gateway_response = {"verification": "checkout_signature_valid"}
+    payment.gateway_response = {
+        "verification": "checkout_signature_valid",
+        "gateway_status": gateway_payment.get("status"),
+        "method": gateway_payment.get("method"),
+    }
+    order = db.scalar(select(Order).where(Order.id == payment.order_id).with_for_update())
+    if gateway_payment.get("status") == "captured":
+        reservations = db.scalars(select(InventoryReservation).where(
+            InventoryReservation.order_id == payment.order_id
+        ).with_for_update()).all()
+        payment.status = "captured"
+        if order:
+            order.payment_method = "razorpay"
+            if reservations and any(row.status == "released" for row in reservations):
+                payment.gateway_response = {**payment.gateway_response, "late_capture": True}
+                order.payment_status = "refund_required"
+                order.status = "payment_review"
+            else:
+                for row in reservations:
+                    if row.status == "reserved":
+                        row.status = "committed"
+                        row.committed_at = datetime.utcnow()
+                order.payment_status = "paid"
+                order.status = "placed"
+        if order and order.payment_status == "paid":
+            cart = db.scalar(select(Cart).where(Cart.customer_id == order.customer_id).with_for_update())
+            if cart is not None:
+                for cart_item in db.scalars(select(CartItem).where(
+                    CartItem.cart_id == cart.id
+                ).with_for_update()).all():
+                    db.delete(cart_item)
+        db.commit()
+        if order and order.payment_status == "paid":
+            try:
+                send_order_email(db, order.id, invoice=False)
+            except Exception:
+                pass
+        return {"status": order.payment_status if order else "captured", "order_id": payment.order_id}
+    payment.status = "authorized" if gateway_payment.get("status") == "authorized" else "created"
     db.commit()
-    return {"status": "verification_pending_capture", "order_id": payment.order_id}
+    return {"status": "verification_pending_capture", "gateway_status": gateway_payment.get("status"), "order_id": payment.order_id}
 
 
 class RefundCreateIn(BaseModel):
