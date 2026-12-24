@@ -1922,9 +1922,11 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     });
   }
   $("exportOrders").onclick=async()=>{try{const params=new URLSearchParams({limit:"300"});if($("orderStatusFilter").value)params.set("status",$("orderStatusFilter").value);if($("orderPaymentFilter").value)params.set("payment_status",$("orderPaymentFilter").value);if($("orderMethodFilter").value)params.set("payment_method",$("orderMethodFilter").value);if($("orderSearch").value.trim())params.set("q",$("orderSearch").value.trim());if($("orderDateFrom").value)params.set("date_from",$("orderDateFrom").value);if($("orderDateTo").value)params.set("date_to",$("orderDateTo").value);const rows=await request("/admin/orders?"+params.toString());const cols=["order_number","customer_name","customer_phone","grand_total","payment_method","payment_status","status","created_at"];const csv=[cols.join(","),...rows.map(r=>cols.map(k=>'"'+String(r[k]??"").replaceAll('"','""')+'"').join(","))].join("\n");const url=URL.createObjectURL(new Blob(["\\ufeff",csv],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="vkt-customer-orders.csv";link.click();URL.revokeObjectURL(url);}catch(e){message("ordersMessage",e.message);}};
-  $("refreshOrders").onclick=()=>loadOrders().catch(e=>alert(e.message));
-  document.querySelector('[data-tab="orders"]').addEventListener("click",()=>loadRefunds().catch(e=>alert(e.message)));
-  $("orderStatusFilter").onchange=()=>loadOrders().catch(e=>alert(e.message));
+  $("refreshOrders").onclick=()=>loadOrders().catch(e=>message("ordersMessage",e.message));
+  document.querySelector('[data-tab="orders"]').addEventListener("click",()=>{loadOrders().catch(e=>message("ordersMessage",e.message));loadRefunds().catch(e=>message("refundMessage",e.message));});
+  ["orderStatusFilter","orderPaymentFilter","orderMethodFilter","orderDateFrom","orderDateTo"].forEach(id=>$(id).addEventListener("change",()=>loadOrders().catch(e=>message("ordersMessage",e.message))));
+  let orderSearchTimer=null;
+  $("orderSearch").addEventListener("input",()=>{clearTimeout(orderSearchTimer);orderSearchTimer=setTimeout(()=>loadOrders().catch(e=>message("ordersMessage",e.message)),250);});
   $("addCustomerBtn").onclick=async()=>{
     try{const data=await request("/admin/crm/customers",{method:"POST",body:JSON.stringify({full_name:$("customerName").value,phone:$("customerPhone").value||null,email:$("customerEmail").value||null,source:$("customerSource").value,notes:$("customerNotes").value})});message("customerMessage","Customer created #"+data.id,true);await loadCustomers();}
     catch(e){message("customerMessage",e.message);}
