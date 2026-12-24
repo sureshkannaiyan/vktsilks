@@ -84,6 +84,7 @@ class CheckoutIn(BaseModel):
     shipping_address: AddressIn | None = None
     customer_notes: str = Field(default="", max_length=1000)
     coupon_code: str | None = Field(default=None, max_length=40)
+    gstin: str | None = Field(default=None, min_length=15, max_length=15, pattern=r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
 
     @model_validator(mode="after")
     def require_one_address_source(self):
@@ -367,6 +368,8 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         if address is None:
             raise HTTPException(status_code=404, detail="Shipping address not found")
         address_snapshot = _address_dict(address)
+    if payload.gstin:
+        address_snapshot["gstin"] = payload.gstin.strip().upper()
     cart = _cart(db, customer)
     cart = db.scalar(select(Cart).where(Cart.id == cart.id).with_for_update()) or cart
     rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()).all()
@@ -475,6 +478,8 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         if address is None:
             raise HTTPException(status_code=404, detail="Shipping address not found")
         address_snapshot = _address_dict(address)
+    if payload.gstin:
+        address_snapshot["gstin"] = payload.gstin.strip().upper()
     cart = _cart(db, customer)
     cart = db.scalar(select(Cart).where(Cart.id == cart.id).with_for_update()) or cart
     rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()).all()

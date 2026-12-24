@@ -284,12 +284,17 @@ def send_order_email(
         ("full_name", "address_line1", "address_line2", "city", "state", "postal_code", "country")
         if address.get(key)
     )
+    delivery_phone = str(address.get("phone") or "").strip()
+    if delivery_phone:
+        address_text += f" | Contact number: {delivery_phone}"
     text_body = (
         f"Dear {customer.full_name},\\n\\n{label} for order {order.order_number}.\\n\\n"
         + "\\n".join(lines)
         + f"\\n\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
         + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
         + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
+        + (f"\\nGSTIN: {address.get('gstin')}" if address.get("gstin") else "")
+        + "\\nCustomer support: +91 95155 18080\\nWebsite: https://vktsilksandsarees.in"
         + "\\n\\nThank you for shopping with VKT Silks & Sarees."
     )
     item_rows = "".join(
@@ -310,7 +315,9 @@ def send_order_email(
         f"<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
         f"<p>Payment: {html.escape(order.payment_method)} / {html.escape(order.payment_status)}</p>"
         f"<p>Shipping address: {html.escape(address_text)}</p>"
-        "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
+        + (f"<p>GSTIN: {html.escape(str(address.get('gstin')))}</p>" if address.get("gstin") else "")
+        + "<p>Customer support: <a href='tel:+919515518080'>+91 95155 18080</a><br>Website: <a href='https://vktsilksandsarees.in'>vktsilksandsarees.in</a></p>"
+        + "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
     )
     return send_email(
         db, recipient=customer.email, subject=subject, text_body=text_body,
