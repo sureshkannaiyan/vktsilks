@@ -2050,6 +2050,7 @@ def admin_update_order_status(
         raise HTTPException(status_code=404, detail="Order not found")
     previous = order.status
     transitions = {
+        "pending_payment": {"confirmed", "processing", "packed", "ready_for_pickup", "shipped", "cancelled"},
         "placed": {"confirmed", "cancelled"},
         "confirmed": {"processing", "packed", "ready_for_pickup", "shipped", "cancelled"},
         "processing": {"packed", "ready_for_pickup", "shipped", "cancelled"},
