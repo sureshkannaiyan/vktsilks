@@ -485,7 +485,29 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   
     .order-fulfilment-select{width:132px;max-width:100%;min-width:0;padding:7px 24px 7px 8px;font-size:12px;box-sizing:border-box;}
     @media(max-width:640px){.order-fulfilment-select{width:118px;font-size:11px;padding:6px 20px 6px 7px;}}
-    </style>
+    
+    /* Customer orders: consistent controls, balanced spacing and responsive filters */
+    #orders .orders-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:14px}
+    #orders .orders-heading h2{margin:0 0 5px}
+    #orders .orders-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+    #orders .orders-actions button{min-height:40px;padding:9px 18px;white-space:nowrap}
+    #orders .orders-actions .orders-refresh{width:44px;min-width:44px;padding:8px;font-size:18px}
+    #orders .orders-filter-grid{display:grid;grid-template-columns:minmax(210px,1.5fr) repeat(3,minmax(155px,1fr)) repeat(2,minmax(145px,.9fr));gap:10px;align-items:end;margin:14px 0 16px}
+    #orders .orders-filter-grid>input,#orders .orders-filter-grid>select,#orders .orders-filter-grid>label{width:100%;min-width:0;margin:0}
+    #orders .orders-filter-grid>input,#orders .orders-filter-grid>select{height:44px;min-height:44px;padding:9px 12px;font-size:14px}
+    #orders .orders-filter-grid>label{font-size:12px;color:#65304a;line-height:1.3}
+    #orders .orders-filter-grid>label input{height:40px;min-height:40px;margin-top:5px;padding:8px 10px;font-size:13px}
+    #orders .data-table{border-collapse:separate;border-spacing:0;min-width:900px}
+    #orders .data-table th{font-size:12px;white-space:nowrap;padding:11px 10px;background:#f8f1e5}
+    #orders .data-table td{padding:10px;vertical-align:middle;font-size:13px}
+    #orders .data-table td button{min-height:34px;padding:7px 12px;font-size:12px;white-space:nowrap}
+    #orders .data-table select{min-width:125px;width:auto;max-width:165px;min-height:36px;padding:7px 9px;font-size:12px}
+    #orders .data-table td:last-child{white-space:nowrap}
+    #orders .data-table td:last-child button{margin:2px}
+    @media(max-width:1180px){#orders .orders-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#orders .orders-filter-grid>input{grid-column:span 2}}
+    @media(max-width:760px){#orders .panel{padding:14px}#orders .orders-heading{align-items:flex-start;flex-direction:column;gap:10px}#orders .orders-actions{width:100%}#orders .orders-actions button:first-child{flex:1}#orders .orders-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#orders .orders-filter-grid>input{grid-column:1/-1}#orders .orders-filter-grid>label{font-size:11px}#orders .orders-filter-grid>label input{font-size:12px}#orders .data-table{min-width:850px}}
+    @media(max-width:420px){#orders .orders-filter-grid{grid-template-columns:minmax(0,1fr)}#orders .orders-filter-grid>input{grid-column:auto}#orders .orders-actions button{font-size:12px}}
+  </style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
 .shell,.section,.section[data-tab="dashboard"],#dashboardSummary,#dashboardAnalytics,
@@ -715,8 +737,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       </section>
       <section id="orders" class="section">
         <div class="panel">
-          <div class="row" style="align-items:center;justify-content:space-between"><div><h2>Customer orders</h2><p class="muted">Track payment, fulfilment and staff activity.</p></div><div class="row"><button id="exportOrders" class="secondary" type="button">Export Excel</button><button id="refreshOrders" class="secondary" type="button">↻</button></div></div>
-          <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:12px 0">
+          <div class="orders-heading"><div><h2>Customer orders</h2><p class="muted">Track payment, fulfilment and staff activity.</p></div><div class="orders-actions"><button id="exportOrders" class="secondary" type="button">Export Excel</button><button id="refreshOrders" class="secondary orders-refresh" type="button" aria-label="Refresh orders" title="Refresh orders">↻</button></div></div>
+          <div class="orders-filter-grid">
             <input id="orderSearch" placeholder="Search order, customer or phone" aria-label="Search orders">
             <select id="orderStatusFilter"><option value="">All fulfilment statuses</option><option value="placed">Placed</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="packed">Packed</option><option value="ready_for_pickup">Ready For Pickup</option><option value="shipped">Shipped</option><option value="in_transit">In Transit</option><option value="delivered">Delivered</option><option value="collected">Collected</option><option value="cancelled">Cancelled</option><option value="returned">Returned</option></select>
             <select id="orderPaymentFilter"><option value="">All payment statuses</option><option value="pending">Pending / Unpaid</option><option value="paid">Paid</option><option value="failed">Failed</option><option value="refunded">Refunded</option><option value="partially_refunded">Partially refunded</option></select>
