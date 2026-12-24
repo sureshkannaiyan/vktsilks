@@ -527,7 +527,9 @@ function tryOn(product, preferredVariantId=null){
    if(request!==cameraRequest)return;
    $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;  
    $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
-   setStatus(facing==='user'?'Camera ready. Capture your full-length photo.':'Rear camera ready. Capture your cloth when using My cloth mode.');
+   setStatus('Camera ready. You can generate your try-on.');
+   // Enable the kiosk action only after the webcam has started successfully.
+   updateGenerate();
   }catch(error){if(request===cameraRequest){stopCamera(); setStatus(error.name==='NotAllowedError'?'Camera permission was denied. Allow camera access in browser settings.':'Camera connection failed. Check camera permissions or upload a photo.',true);}}
  }
  function showGeneratedResult(url){
