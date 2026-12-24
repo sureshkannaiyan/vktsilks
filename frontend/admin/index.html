@@ -638,6 +638,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
             <label class="sr-only" for="productSlug">Slug *</label><input id="productSlug" placeholder="Slug *" aria-label="Slug (required)" required>
             <label class="sr-only" for="productName">Product name *</label><input id="productName" placeholder="Product name *" aria-label="Product name (required)" required>
             <label class="sr-only" for="productCategory">Category *</label><select id="productCategory" aria-label="Category" required><option value="">Select product category *</option><option value="Handloom Sarees">Handloom Sarees</option><option value="Cotton Sarees">Cotton Sarees</option><option value="Silk Cotton Sarees">Silk Cotton Sarees</option><option value="Soft Silk Sarees">Soft Silk Sarees</option><option value="Original Silk Sarees">Original Silk Sarees</option><option value="Venkatagiri Silk Sarees">Venkatagiri Silk Sarees</option><option value="Gadwal Silk Sarees">Gadwal Silk Sarees</option><option value="Pure Silk Sarees">Pure Silk Sarees</option><option value="Bridal Silk Sarees">Bridal Silk Sarees</option><option value="Fancy Sarees">Fancy Sarees</option><option value="Mulmul Sarees">Mulmul Sarees</option><option value="Hand Printed Sarees">Hand Printed Sarees</option><option value="Banarasi Silk Sarees">Banarasi Silk Sarees</option><option value="Surat Sarees">Surat Sarees</option><option value="Jaipur Cotton Sarees">Jaipur Cotton Sarees</option><option value="Khadi Sarees">Khadi Sarees</option><option value="Chudidhar and Materials">Chudidhar and Materials</option><option value="Salwar Materials">Salwar Materials</option><option value="Stitched Salwars">Stitched Salwars</option><option value="Aari Work Blouses">Aari Work Blouses</option><option value="Stitched and Semi-Stitched">Stitched and Semi-Stitched</option><option value="Cotton Blouses">Cotton Blouses</option><option value="Ajrakh Printed Shirts">Ajrakh Printed Shirts</option><option value="9 Yards and 10 Yards Sarees">9 Yards and 10 Yards Sarees</option><option value="Pochampalli Sarees">Pochampalli Sarees</option></select>
+            <div class="row product-price-row" style="align-items:end"><div class="product-field"><label for="newProductCategory">Add a new category</label><input id="newProductCategory" maxlength="80" placeholder="Enter category name"></div><button type="button" id="addProductCategory" class="secondary">Add category</button></div>
+            <p id="productCategoryMessage" class="muted" role="status"></p>
             <label class="sr-only" for="productDescription">Description</label><textarea id="productDescription" placeholder="Description" aria-label="Description"></textarea>
             <div class="row product-price-row"><div class="product-field"><label for="productPrice">Base price (₹) <span class="required-mark">*</span></label><input id="productPrice" aria-label="Base price (₹)" placeholder="Enter base price" type="number" min="0.01" step="0.01" required></div><div class="product-field"><label for="productRetailPrice">Retail price (₹)</label><input id="productRetailPrice" aria-label="Retail price (₹)" type="number" min="0.01" step="0.01" placeholder="Defaults to base price"></div><div class="product-field"><label for="productWholesalePrice">Wholesale price (₹)</label><input id="productWholesalePrice" aria-label="Wholesale price (₹)" placeholder="Enter wholesale price" type="number" min="0.01" step="0.01"></div></div>
             <div class="row product-price-row"><div class="product-field"><label for="productRetailMinQty">Retail minimum quantity</label><input id="productRetailMinQty" aria-label="Retail minimum quantity" placeholder="e.g. 1" type="number" min="1" value="1"></div><div class="product-field"><label for="productWholesaleMinQty">Wholesale minimum quantity</label><input id="productWholesaleMinQty" aria-label="Wholesale minimum quantity" placeholder="e.g. 5" type="number" min="1" value="1"></div><div class="product-field"><label for="productSalePrice">Sale price (₹) · Optional</label><input id="productSalePrice" aria-label="Sale price (₹, optional)" placeholder="Leave blank if none" type="number" min="0" step="0.01"></div><div class="product-field"><label for="productCostPrice">Purchase / cost price (₹)</label><input id="productCostPrice" aria-label="Purchase / cost price (₹)" type="number" min="0" step="0.01" placeholder="Your buying cost"></div></div>
@@ -1500,6 +1502,19 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     }catch(e){message("couponMessage",e.message);}
   };
   $("refreshCoupons").onclick=()=>loadCoupons().catch(e=>message("couponMessage",e.message));
+  function addProductCategoryOption(){
+    const input=$("newProductCategory"),messageEl=$("productCategoryMessage");
+    const name=String(input.value||"").trim().replace(/\\s+/g," ");
+    if(!name){messageEl.textContent="Enter a category name.";return;}
+    const select=$("productCategory");
+    const existing=Array.from(select.options).find(option=>option.value.toLowerCase()===name.toLowerCase());
+    if(existing){select.value=existing.value;messageEl.textContent="This category already exists and is selected.";input.value="";return;}
+    const option=document.createElement("option");option.value=name;option.textContent=name;select.append(option);select.value=name;
+    messageEl.textContent="Category added to this product. Save the product to make it available in category filters.";
+    input.value="";
+  }
+  $("addProductCategory").addEventListener("click",addProductCategoryOption);
+  $("newProductCategory").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();addProductCategoryOption();}});
   function resetProductForm(){
     ["productId","productSku","productSlug","productName","productCategory","productDescription","productPrice","productRetailPrice","productWholesalePrice","productRetailMinQty","productWholesaleMinQty","productBulkMinQty","productBulkDiscountType","productBulkDiscountValue","productSalePrice","productCostPrice","productDeliveryFee","productImages"].forEach(id=>$(id).value=""); $("productVariants").innerHTML=""; addProductVariantRow(); $("productNewArrival").checked=false; $("productImageFile").value=""; renderProductImages();
     $("productStock").value="0";$("productDeliveryFee").value="0";$("productRetailMinQty").value="1";$("productWholesaleMinQty").value="1";$("productBulkMinQty").value="0";$("productActive").value="false";$("productFormTitle").textContent="Add product";$("productMessage").textContent="";
@@ -1597,6 +1612,11 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if($("productStockFilter").value)params.set("stock_status",$("productStockFilter").value);
     const result=await request("/admin/products/catalogue?"+params.toString());
     const categorySelect=$("productCategoryFilter"),selectedCategory=categorySelect.value;
+    const productCategorySelect=$("productCategory"),selectedProductCategory=productCategorySelect.value;
+    productCategorySelect.innerHTML='<option value="">Select product category *</option>';
+    (result.categories||[]).forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;productCategorySelect.append(option);});
+    if(selectedProductCategory&&!Array.from(productCategorySelect.options).some(option=>option.value===selectedProductCategory)){const option=document.createElement("option");option.value=selectedProductCategory;option.textContent=selectedProductCategory;productCategorySelect.append(option);}
+    productCategorySelect.value=selectedProductCategory;
     categorySelect.innerHTML='<option value="">All categories</option>';
     (result.categories||[]).forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;categorySelect.append(option);});
     categorySelect.value=selectedCategory;
