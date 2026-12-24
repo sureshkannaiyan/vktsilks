@@ -482,7 +482,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       .dashboard-period-controls select{grid-column:1/-1;width:100%}
       .dashboard-panel-heading{align-items:flex-start}
     }
-  </style>
+  
+    .order-fulfilment-select{width:132px;max-width:100%;min-width:0;padding:7px 24px 7px 8px;font-size:12px;box-sizing:border-box;}
+    @media(max-width:640px){.order-fulfilment-select{width:118px;font-size:11px;padding:6px 20px 6px 7px;}}
+    </style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
 .shell,.section,.section[data-tab="dashboard"],#dashboardSummary,#dashboardAnalytics,
@@ -1925,9 +1928,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       const customerCell=cell("");const customerName=document.createElement("strong");customerName.textContent=o.customer_name||"Customer";const customerMeta=document.createElement("div");customerMeta.className="muted";customerMeta.textContent=o.customer_phone||"Contact details available in order details";customerCell.append(customerName,customerMeta);
       cell("₹"+Number(o.grand_total||0).toLocaleString("en-IN",{minimumFractionDigits:2}));
       const paymentCell=cell("");const paymentTitle=document.createElement("strong");paymentTitle.textContent=(o.payment_status||"pending").replaceAll("_"," ");const paymentMeta=document.createElement("div");paymentMeta.className="muted";paymentMeta.textContent=o.payment_method==="cod"?"Cash on Delivery":"Razorpay";paymentCell.append(paymentTitle,paymentMeta);
-      const fulfil=cell("");const statusSelect=document.createElement("select");statusSelect.setAttribute("aria-label","Fulfilment status for "+o.order_number);
+      const fulfil=cell("");const statusSelect=document.createElement("select");statusSelect.className="order-fulfilment-select";statusSelect.setAttribute("aria-label","Fulfilment status for "+o.order_number);
+      const availableStatuses=["cancelled","processing","packed","ready_for_pickup","shipped","in_transit","delivered","collected","returned"];
       const current=document.createElement("option");current.value=o.status;current.textContent=orderStatusLabels[o.status]||o.status;statusSelect.append(current);
-      (orderTransitions[o.status]||[]).forEach(next=>{const opt=document.createElement("option");opt.value=next;opt.textContent=orderStatusLabels[next]||next;statusSelect.append(opt);});
+      availableStatuses.filter(status=>status!==o.status).forEach(next=>{const opt=document.createElement("option");opt.value=next;opt.textContent=orderStatusLabels[next]||next;statusSelect.append(opt);});
       const update=document.createElement("button");update.type="button";update.className="secondary";update.textContent="Update";update.disabled=statusSelect.options.length===1;
       update.onclick=async()=>{update.disabled=true;try{await request("/admin/orders/"+o.id+"/status",{method:"PATCH",body:JSON.stringify({status:statusSelect.value})});message("ordersMessage","Order "+o.order_number+" updated to "+(orderStatusLabels[statusSelect.value]||statusSelect.value)+".",true);await loadOrders();}catch(e){message("ordersMessage",e.message);}finally{update.disabled=false;}};
       fulfil.append(statusSelect,update);
