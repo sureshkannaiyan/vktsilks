@@ -15,9 +15,29 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vkt_ci
+          POSTGRES_PASSWORD: vkt_ci_password
+          POSTGRES_DB: vkt_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vkt_ci -d vkt_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: vkt_ci
+      PGPASSWORD: vkt_ci_password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,15 +69,19 @@ jobs:
           Path("/tmp/vkt-storefront.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/vkt-storefront.js
-      - name: Run unit tests
+      - name: Prepare isolated PostgreSQL databases
+        run: |
+          createdb vkt_ci_test
+          createdb vkt_ci_migration
+      - name: Run unit tests on PostgreSQL
         env:
-          DATABASE_URL: sqlite:///./ci_test.db
+          DATABASE_URL: postgresql+psycopg://vkt_ci:vkt_ci_password@localhost:5432/vkt_ci_test
           JWT_SECRET: ci-test-secret-not-for-production-0123456789
           PYTHONPATH: .
         run: pytest -q
-      - name: Validate Alembic migration
+      - name: Validate Alembic migrations on PostgreSQL
         env:
-          DATABASE_URL: sqlite:///./ci_migration.db
+          DATABASE_URL: postgresql+psycopg://vkt_ci:vkt_ci_password@localhost:5432/vkt_ci_migration
           JWT_SECRET: ci-test-secret-not-for-production-0123456789
           PYTHONPATH: .
         run: alembic upgrade head
