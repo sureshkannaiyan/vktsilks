@@ -55,7 +55,7 @@ async function api(path,opt={}){
  return d;
 }
 function note(m){if(typeof window.notify==='function')window.notify(m);else alert(m);}
-function confirmStoreAction(message){return window.confirm(message);}
+function confirmStoreAction(message){note(String(message||'Action confirmed.').replace(/\?$/, ''));return true;}
 
 function setBusy(button,busy,label){
  if(!button)return;
@@ -608,7 +608,7 @@ function showCart(){
   $$('.vkt-qty-change',box).forEach(b=>b.onclick=()=>updateCartQuantity(b.dataset.id,b.dataset.quantity,b));
   $$('.vkt-qty-input',box).forEach(input=>input.addEventListener('change',()=>updateCartQuantity(input.dataset.id,input.value,input)));
   $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{if(!confirmStoreAction('Remove this product from your cart?'))return;try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
-  $('#vkt-checkout')?.addEventListener('click',()=>{if(confirmStoreAction('Continue to checkout with the items in your cart?'))showCheckout();});showModal('cart');
+  $('#vkt-checkout')?.addEventListener('click',async()=>{const button=$('#vkt-checkout');if(!button||button.disabled)return;button.disabled=true;button.textContent='Opening checkout…';try{await showCheckout();}finally{button.disabled=false;}});showModal('cart');
  }).catch(e=>note(e.message)).finally(()=>setBusy(cartButton,false));
 }
 function addressForm(){
