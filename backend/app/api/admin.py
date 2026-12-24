@@ -1940,6 +1940,11 @@ class OrderPaymentStatusIn(BaseModel):
     payment_status: Literal["paid", "unpaid"]
 
 
+class OrderPaymentMethodIn(BaseModel):
+    payment_method: Literal["razorpay", "cod"]
+    payment_status: Literal["paid", "unpaid"] = "unpaid"
+
+
 class OrderNotesIn(BaseModel):
     customer_notes: str = Field(default="", max_length=2000)
 
@@ -2107,6 +2112,43 @@ def admin_update_order_notes(
     })
     db.commit()
     return {"id": order.id, "customer_notes": order.customer_notes or ""}
+
+
+@router.patch("/orders/{order_id}/payment-method")
+def admin_update_order_payment_method(
+    order_id: int,
+    payload: OrderPaymentMethodIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    previous_method = order.payment_method or "razorpay"
+    previous_status = order.payment_status or "pending"
+    next_method = payload.payment_method
+    next_status = payload.payment_status if next_method == "cod" else "pending"
+    if next_method == "razorpay" and payload.payment_status == "paid" and previous_status != "paid":
+        raise HTTPException(status_code=409, detail="Online payments can only be marked paid after gateway verification.")
+    if previous_method == next_method and previous_status == next_status:
+        return {"id": order.id, "payment_method": order.payment_method, "payment_status": order.payment_status}
+    order.payment_method = next_method
+    order.payment_status = next_status
+    payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
+    for payment in payments:
+        payment.gateway = "cod" if next_method == "cod" else "razorpay"
+        payment.status = next_status
+    _audit(db, actor, "order.payment_details_changed", "order", str(order.id), {
+        "from": {"payment_method": previous_method, "payment_status": previous_status},
+        "to": {"payment_method": next_method, "payment_status": next_status},
+    })
+    db.commit()
+    if next_method == "cod" and next_status == "paid":
+        try:
+            send_order_email(db, order.id, invoice=True, created_by=actor.id)
+        except Exception:
+            pass
+    return {"id": order.id, "payment_method": order.payment_method, "payment_status": order.payment_status}
 
 
 @router.patch("/orders/{order_id}/payment-status")
