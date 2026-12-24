@@ -54,6 +54,7 @@ class TryOnJob(Base):
     __tablename__ = "tryon_jobs"
     id: Mapped[int] = mapped_column(primary_key=True)
     customer_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    created_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True, index=True)
     garment_image_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
     garment_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
