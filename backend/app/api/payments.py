@@ -341,6 +341,8 @@ def admin_create_order_refund(order_id: int, payload: RefundCreateIn,
             raise HTTPException(status_code=409, detail="This refund request key was already used with different details.")
         refund = existing
         if refund.gateway_refund_id:
+            _consume(db, actor.email.lower(), "refund", payload.otp)
+            db.commit()
             return {**_refund_payload(refund), "reused": True}
     else:
         refunds = db.scalars(select(PaymentRefund).where(
