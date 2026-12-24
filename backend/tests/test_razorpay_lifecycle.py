@@ -418,6 +418,9 @@ def test_cod_checkout_remains_available_when_razorpay_is_disabled(lifecycle, mon
 def test_admin_refund_is_gateway_backed_idempotent_and_limited_to_captured_balance(
     lifecycle, razorpay_config, monkeypatch
 ):
+    # This lifecycle test focuses on Razorpay idempotency/balance handling;
+    # the dedicated OTP tests cover code issuance and verification.
+    monkeypatch.setattr(payments_api, "_consume", lambda db, email, purpose, code: None)
     ctx = lifecycle
     order_id = _start_checkout(ctx, monkeypatch)
     _capture_webhook(ctx["client"])
@@ -434,7 +437,7 @@ def test_admin_refund_is_gateway_backed_idempotent_and_limited_to_captured_balan
 
     monkeypatch.setattr(payments_api, "_gateway_refund_api", fake_refund)
     headers = {"Authorization": f"Bearer {ctx['admin_token']}"}
-    payload = {"amount": 50, "reason": "Customer return", "request_key": "refundkey000000000001"}
+    payload = {"amount": 50, "reason": "Customer return", "request_key": "refundkey000000000001", "otp": "123456"}
     response = ctx["client"].post(
         f"/api/v1/admin/orders/{order_id}/refund", headers=headers, json=payload
     )
@@ -459,7 +462,7 @@ def test_admin_refund_is_gateway_backed_idempotent_and_limited_to_captured_balan
     over_refund = ctx["client"].post(
         f"/api/v1/admin/orders/{order_id}/refund",
         headers=headers,
-        json={"amount": 160, "reason": "Additional refund", "request_key": "refundkey000000000002"},
+        json={"amount": 160, "reason": "Additional refund", "request_key": "refundkey000000000002", "otp": "123456"},
     )
     assert over_refund.status_code == 409
     assert "remaining refundable balance" in over_refund.json()["detail"]
@@ -471,7 +474,7 @@ def test_refund_requires_admin_and_cannot_be_manually_marked_refunded(
     ctx = lifecycle
     order_id = _start_checkout(ctx, monkeypatch)
     _capture_webhook(ctx["client"])
-    payload = {"amount": 100, "reason": "Return", "request_key": "refundkey000000000003"}
+    payload = {"amount": 100, "reason": "Return", "request_key": "refundkey000000000003", "otp": "123456"}
     denied = ctx["client"].post(
         f"/api/v1/admin/orders/{order_id}/refund",
         headers=_headers(ctx), json=payload,
@@ -488,6 +491,7 @@ def test_refund_requires_admin_and_cannot_be_manually_marked_refunded(
 def test_refund_webhook_updates_partial_refund_state(
     lifecycle, razorpay_config, monkeypatch
 ):
+    monkeypatch.setattr(payments_api, "_consume", lambda db, email, purpose, code: None)
     ctx = lifecycle
     order_id = _start_checkout(ctx, monkeypatch)
     _capture_webhook(ctx["client"])
@@ -498,7 +502,7 @@ def test_refund_webhook_updates_partial_refund_state(
     headers = {"Authorization": f"Bearer {ctx['admin_token']}"}
     created = ctx["client"].post(
         f"/api/v1/admin/orders/{order_id}/refund", headers=headers,
-        json={"amount": 100, "reason": "Partial refund", "request_key": "refundkey000000000004"},
+        json={"amount": 100, "reason": "Partial refund", "request_key": "refundkey000000000004", "otp": "123456"},
     )
     assert created.status_code == 202
     event = {

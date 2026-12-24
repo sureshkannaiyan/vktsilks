@@ -17,6 +17,7 @@ from ..config import settings
 from ..db import get_db
 from ..models_platform import Cart, CartItem, Customer, Order, Payment, PaymentRefund, User, InventoryReservation, AuditEvent
 from ..security import get_current_user, require_roles
+from .auth_otp import _consume
 from ..services.email import send_order_email
 
 router = APIRouter(tags=["payments"])
@@ -314,6 +315,7 @@ class RefundCreateIn(BaseModel):
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     reason: str = Field(min_length=3, max_length=500)
     request_key: str = Field(min_length=10, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    otp: str = Field(pattern=r"^[0-9]{6}$")
 
 
 @router.post("/api/v1/admin/orders/{order_id}/refund", status_code=202)
@@ -339,6 +341,8 @@ def admin_create_order_refund(order_id: int, payload: RefundCreateIn,
             raise HTTPException(status_code=409, detail="This refund request key was already used with different details.")
         refund = existing
         if refund.gateway_refund_id:
+            _consume(db, actor.email.lower(), "refund", payload.otp)
+            db.commit()
             return {**_refund_payload(refund), "reused": True}
     else:
         refunds = db.scalars(select(PaymentRefund).where(
@@ -358,8 +362,11 @@ def admin_create_order_refund(order_id: int, payload: RefundCreateIn,
             entity_type="order", entity_id=str(order.id),
             details={"refund_id": refund.id, "amount": str(refund.amount), "reason": refund.reason}))
         order.payment_status = "refund_pending"
-        db.commit()
-        db.refresh(refund)
+    # Consume the OTP for the currently authenticated administrator before
+    # persisting the refund request or issuing the gateway refund.
+    _consume(db, actor.email.lower(), "refund", payload.otp)
+    db.commit()
+    db.refresh(refund)
     gateway_payload = {"amount": _paise(Decimal(refund.amount)),
         "receipt": "VKT-RF-" + refund.idempotency_key,
         "notes": {"order_number": order.order_number, "reason": refund.reason[:200]}}

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..models_platform import User, Customer, EmailOTP
-from ..security import hash_password, create_access_token
+from ..security import hash_password, create_access_token, require_roles
 from ..services.email import send_email
 from .auth import TokenOut, UserOut
 
@@ -39,6 +39,8 @@ def _send_otp(db: Session, email: str, code: str, purpose: str) -> None:
         action, subject = "complete your account creation", "Verify your VKT Silks account"
     elif purpose == "payment_reconciliation":
         action, subject = "authorize a COD payment reconciliation", "VKT Silks payment reconciliation verification"
+    elif purpose == "refund":
+        action, subject = "authorize a Razorpay refund", "VKT Silks refund authorization"
     else:
         action, subject = "reset your password", "VKT Silks password reset"
     text_body = (
@@ -211,3 +213,13 @@ def reset_password(payload: ResetVerify, db: Session = Depends(get_db)):
     user.password_hash = hash_password(payload.new_password)
     db.commit()
     return {"message": "Password updated. You can now sign in."}
+
+
+@router.post("/refunds/request-otp")
+def request_refund_authorization_otp(
+    request: Request,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    """Send a short-lived email OTP to the signed-in administrator authorizing a refund."""
+    return _issue(db, actor.email.lower(), "refund", request)
