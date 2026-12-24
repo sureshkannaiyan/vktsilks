@@ -247,11 +247,12 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "variant_id": variant.id if variant else None,
             "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
             "quantity": row.quantity, "pricing_mode": row.pricing_mode, "unit_price": base_unit,
+            "delivery_fee": Decimal(str(product.delivery_fee or 0)).quantize(CENT),
             "campaign_discount": quote.discount_amount, "bulk_discount_amount": quote.bulk_discount_amount,
             "final_unit_price": final_unit,
             "line_total": line_total, "campaign_name": quote.campaign_name,
         })
-    delivery_fee = (_delivery_fee_per_product(db) * sum(int(item["quantity"]) for item in items)).quantize(CENT)
+    delivery_fee = sum((Decimal(str(item["delivery_fee"])) * int(item["quantity"]) for item in items), Decimal("0.00")).quantize(CENT)
     return {"items": items, "subtotal": subtotal, "discount_total": discounts, "shipping_fee": delivery_fee, "grand_total": (total + delivery_fee).quantize(CENT)}
 
 
@@ -347,7 +348,7 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
         subtotal += (quote.base_price + extra) * row.quantity
         eligible_total += (quote.final_price + extra) * row.quantity
     coupon, discount = _coupon_quote(db, customer.id, str(payload.get("code") or ""), subtotal, eligible_total, lock=False)
-    shipping = (_delivery_fee_per_product(db) * sum(int(row.quantity) for row in rows)).quantize(CENT)
+    shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
     return {"code": coupon.code, "description": coupon.description, "discount_amount": discount,
             "shipping_fee": shipping,
             "grand_total": (eligible_total - discount + shipping).quantize(CENT)}
@@ -407,7 +408,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
     grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
     discount_total += coupon_discount
-    shipping = (_delivery_fee_per_product(db) * sum(row.quantity for row in rows)).quantize(CENT)
+    shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
     grand_total = (grand_total + shipping).quantize(CENT)
     order = Order(
         order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
@@ -515,7 +516,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
     coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
     grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
     discount_total += coupon_discount
-    shipping = (_delivery_fee_per_product(db) * sum(row.quantity for row in rows)).quantize(CENT)
+    shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
     grand_total = (grand_total + shipping).quantize(CENT)
     order = Order(
         order_number=f"VKT-{datetime.utcnow():%y%m%d}-{secrets.token_hex(3).upper()}",
