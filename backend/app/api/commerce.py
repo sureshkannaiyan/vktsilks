@@ -347,8 +347,10 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
         subtotal += (quote.base_price + extra) * row.quantity
         eligible_total += (quote.final_price + extra) * row.quantity
     coupon, discount = _coupon_quote(db, customer.id, str(payload.get("code") or ""), subtotal, eligible_total, lock=False)
+    shipping = (_delivery_fee_per_product(db) * sum(int(row.quantity) for row in rows)).quantize(CENT)
     return {"code": coupon.code, "description": coupon.description, "discount_amount": discount,
-            "grand_total": (eligible_total - discount).quantize(Decimal("0.01"))}
+            "shipping_fee": shipping,
+            "grand_total": (eligible_total - discount + shipping).quantize(CENT)}
 
 
 @router.post("/api/v1/checkout/cod", status_code=201)

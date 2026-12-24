@@ -1,5 +1,5 @@
 (() => {
-const API='/api/v1', $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const API='/api/v1', $=s=>document.querySelector(s), $$=(s,root=document)=>[...root.querySelectorAll(s)];
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
 const vktSessionKey='vkt_activity_session';
 let vktSessionId='';
@@ -222,7 +222,7 @@ async function loadCategories(){
  categories=names.map(name=>({name}));
  const select=$('#vkt-filter-category');
  if(select){const current=select.value;select.innerHTML='<option value="">All collections</option>'+categories.map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+'</option>').join('');select.value=current;}
- $('.cat').forEach(b=>b.addEventListener('click',()=>{
+ $$('.cat').forEach(b=>b.addEventListener('click',()=>{
   const label=(b.dataset.filter||b.textContent).trim().toLowerCase();
   const match=categories.find(c=>String(c.name).trim().toLowerCase()===label);
   window.vktCategory=match?match.name:'';
@@ -605,9 +605,9 @@ function showCart(){
 
    $$('[data-cart-close]',box).forEach(b=>b.addEventListener('click',()=>hideModal('cart')));
   const updateCartQuantity=async(id,quantity,control)=>{const n=Number(quantity);if(!Number.isInteger(n)||n<1){note('Enter a quantity of at least 1.');return;}control.disabled=true;try{await api('/cart/items/'+id,{method:'PATCH',body:JSON.stringify({quantity:n})});note('Cart quantity updated.');await refreshCartBadge();showCart();}catch(error){note(error.message||'Unable to update quantity.');control.disabled=false;}};
-  $('.vkt-qty-change',box).forEach(b=>b.onclick=()=>updateCartQuantity(b.dataset.id,b.dataset.quantity,b));
-  $('.vkt-qty-input',box).forEach(input=>input.addEventListener('change',()=>updateCartQuantity(input.dataset.id,input.value,input)));
-  $('.vkt-remove',box).forEach(b=>b.onclick=async()=>{if(!confirmStoreAction('Remove this product from your cart?'))return;try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
+  $$('.vkt-qty-change',box).forEach(b=>b.onclick=()=>updateCartQuantity(b.dataset.id,b.dataset.quantity,b));
+  $$('.vkt-qty-input',box).forEach(input=>input.addEventListener('change',()=>updateCartQuantity(input.dataset.id,input.value,input)));
+  $$('.vkt-remove',box).forEach(b=>b.onclick=async()=>{if(!confirmStoreAction('Remove this product from your cart?'))return;try{await api('/cart/items/'+b.dataset.id,{method:'DELETE'});await refreshCartBadge();showCart();}catch(e){note(e.message);}});
   $('#vkt-checkout')?.addEventListener('click',()=>{if(confirmStoreAction('Continue to checkout with the items in your cart?'))showCheckout();});showModal('cart');
  }).catch(e=>note(e.message)).finally(()=>setBusy(cartButton,false));
 }
