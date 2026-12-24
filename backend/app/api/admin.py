@@ -2006,9 +2006,14 @@ def admin_update_order_status(
     transitions = {
         "placed": {"confirmed", "cancelled"},
         "confirmed": {"processing", "cancelled"},
-        "processing": {"shipped", "cancelled"},
-        "shipped": {"delivered"},
-        "delivered": set(),
+        "processing": {"packed", "shipped", "cancelled"},
+        "packed": {"ready_for_pickup", "shipped", "cancelled"},
+        "ready_for_pickup": {"collected", "shipped", "cancelled"},
+        "shipped": {"in_transit", "delivered", "returned"},
+        "in_transit": {"delivered", "returned"},
+        "delivered": {"returned"},
+        "collected": set(),
+        "returned": set(),
         "cancelled": set(),
     }
     if payload.status not in transitions.get(previous, set()):
