@@ -340,6 +340,10 @@ class SiteSettingIn(BaseModel):
     value: dict | list | str | int | bool | None
 
 
+class DeliveryFeeIn(BaseModel):
+    amount: Decimal = Field(ge=0, le=100000, decimal_places=2)
+
+
 class HomepageSectionIn(BaseModel):
     section_key: str = Field(min_length=2, max_length=100)
     title: str = Field(default="", max_length=220)
@@ -450,6 +454,38 @@ def set_campaign_status(
     _audit(db, actor, "campaign.status_changed", "campaign", str(campaign.id), {"from": previous, "to": campaign.status})
     db.commit()
     return {"id": campaign.id, "status": campaign.status}
+
+
+@router.get("/delivery-fee")
+def get_delivery_fee(
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "delivery_fee_per_product"))
+    try:
+        amount = Decimal(str(setting.value if setting and setting.value is not None else "0")).quantize(Decimal("0.01"))
+    except Exception:
+        amount = Decimal("0.00")
+    return {"amount": amount, "currency": "INR", "basis": "per_product_quantity"}
+
+
+@router.put("/delivery-fee")
+def update_delivery_fee(
+    payload: DeliveryFeeIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "delivery_fee_per_product"))
+    value = str(payload.amount.quantize(Decimal("0.01")))
+    if setting is None:
+        setting = SiteSetting(key="delivery_fee_per_product", value=value, updated_by=actor.id)
+        db.add(setting)
+    else:
+        setting.value = value
+        setting.updated_by = actor.id
+    _audit(db, actor, "delivery_fee.updated", "site_setting", "delivery_fee_per_product", {"amount": value})
+    db.commit()
+    return {"amount": Decimal(value), "currency": "INR", "basis": "per_product_quantity"}
 
 
 @router.put("/site-settings/{key}")
