@@ -284,6 +284,9 @@ def send_order_email(
         ("full_name", "address_line1", "address_line2", "city", "state", "postal_code", "country")
         if address.get(key)
     )
+    delivery_phone = str(address.get("phone") or "").strip()
+    if delivery_phone:
+        address_text += f" | Contact number: {delivery_phone}"
     text_body = (
         f"Dear {customer.full_name},\\n\\n{label} for order {order.order_number}.\\n\\n"
         + "\\n".join(lines)
