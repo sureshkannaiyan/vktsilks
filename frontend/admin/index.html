@@ -747,6 +747,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
             <p class="muted">Select an order to create or update its courier details and tracking history. No courier account integration is required.</p>
             <div class="row"><select id="shippingFilter"><option value="">All shipment statuses</option><option value="packed">Packed</option><option value="dispatched">Dispatched</option><option value="in_transit">In transit</option><option value="out_for_delivery">Out for delivery</option><option value="delivered">Delivered</option><option value="failed_delivery">Failed delivery</option><option value="returned">Returned</option></select><button id="refreshShipping" class="secondary" type="button">Refresh</button></div>
             <div id="shippingOrderList" class="list"></div>
+            <div id="shippingQueuePagination" class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px"><label class="muted" for="shippingPageSize">Rows per page <select id="shippingPageSize" style="width:auto;min-width:76px"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="50">50</option></select></label><div class="row" style="align-items:center;gap:8px"><span id="shippingPageInfo" class="muted" aria-live="polite">Page 1</span><button id="shippingPrevPage" class="secondary" type="button">Previous</button><button id="shippingNextPage" class="secondary" type="button">Next</button></div></div>
           </div>
           <div class="panel">
             <h2>Courier & tracking details</h2>
@@ -1764,17 +1765,22 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   $("searchProducts").onclick=()=>{selectedProductIds.clear();loadProducts($("productSearch").value,0).catch(e=>message("productCatalogueMessage",e.message));};
 
   let selectedShippingOrderId=null;
+  let shippingQueueRows=[];
+  let shippingQueuePage=1;
   const shipmentNext={
     packed:["dispatched"],dispatched:["in_transit","failed_delivery","returned"],
     in_transit:["out_for_delivery","failed_delivery","returned"],
     out_for_delivery:["delivered","failed_delivery","in_transit","returned"],
     failed_delivery:["in_transit","out_for_delivery","returned"],delivered:["returned"],returned:[]
   };
-  async function loadShippingQueue(){
-    const filter=$("shippingFilter").value;
-    const rows=await request("/admin/shipping?limit=300"+(filter?"&status="+encodeURIComponent(filter):""));
+  function renderShippingQueue(){
     const root=$("shippingOrderList");root.innerHTML="";
-    rows.forEach(row=>{
+    const pageSize=Math.max(1,Number($("shippingPageSize").value)||10);
+    const total=shippingQueueRows.length;
+    const pageCount=Math.max(1,Math.ceil(total/pageSize));
+    shippingQueuePage=Math.min(Math.max(1,shippingQueuePage),pageCount);
+    const start=(shippingQueuePage-1)*pageSize;
+    shippingQueueRows.slice(start,start+pageSize).forEach(row=>{
       const el=document.createElement("div");el.className="item";
       const info=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("div");
       title.textContent=row.order_number+" · "+(row.customer_name||"Customer");
@@ -1784,7 +1790,18 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       const select=document.createElement("button");select.className="secondary";select.type="button";select.textContent="Manage";
       select.onclick=()=>selectShippingOrder(row);el.append(info,select);root.append(el);
     });
-    if(!rows.length)root.textContent="No orders match this filter.";
+    if(!total)root.textContent="No orders match this filter.";
+    $("shippingPageInfo").textContent=total?("Showing "+(start+1)+"–"+Math.min(start+pageSize,total)+" of "+total+" · Page "+shippingQueuePage+" of "+pageCount):"No shipments";
+    $("shippingPrevPage").disabled=shippingQueuePage<=1;
+    $("shippingNextPage").disabled=shippingQueuePage>=pageCount;
+    $("shippingQueuePagination").classList.toggle("hidden",!total);
+  }
+  async function loadShippingQueue(){
+    const filter=$("shippingFilter").value;
+    const rows=await request("/admin/shipping?limit=300"+(filter?"&status="+encodeURIComponent(filter):""));
+    shippingQueueRows=Array.isArray(rows)?rows:[];
+    shippingQueuePage=1;
+    renderShippingQueue();
   }
   async function selectShippingOrder(row){
     selectedShippingOrderId=row.order_id;$("shippingOrderId").value=row.order_id;
@@ -1835,6 +1852,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="vkt-delivery-report.csv";link.click();URL.revokeObjectURL(url);
   };
   $("refreshShipping").onclick=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
+  $("shippingPageSize").onchange=()=>{shippingQueuePage=1;renderShippingQueue();};
+  $("shippingPrevPage").onclick=()=>{shippingQueuePage--;renderShippingQueue();};
+  $("shippingNextPage").onclick=()=>{shippingQueuePage++;renderShippingQueue();};
   $("shippingFilter").onchange=()=>loadShippingQueue().catch(e=>message("shippingMessage",e.message));
   $("saveShipmentDetails").onclick=async()=>{
     try{
