@@ -1073,17 +1073,7 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 </div>
 </div>
 </section>
-<section aria-labelledby="vkt-tryon-title" class="vkt-tryon" id="virtual-tryon">
-<div aria-hidden="true" class="tryon-sparkles"><span>✦</span><span>✧</span><span>✦</span></div>
-<div aria-hidden="true" class="vkt-tryon-mark">✧</div>
-<div class="vkt-tryon-copy">
-<span class="vkt-tryon-kicker">A NEW WAY TO SHOP</span>
-<h2 id="vkt-tryon-title">Experience Virtual Try-On at VKT</h2>
-<p>Explore how your chosen styles look on you before you decide. Virtual Try-On is offered for a more convenient shopping experience, both online and at our in-store kiosk.</p>
-<div class="vkt-tryon-tags"><span>Online Try-On</span><span>In-Store Kiosk</span><span>Shop with Confidence</span></div>
-</div>
-<a class="vkt-tryon-cta" href="#bulk">Enquire Now <span aria-hidden="true">→</span></a>
-</section>
+
 <section class="services">
 <div class="service"><i>🚚</i><span>Nationwide &amp; International<br/>Shipping</span></div><div class="service"><i>♢</i><span>Trusted Brands &amp;<br/>Quality Products</span></div><div class="service"><i>⟳</i><span>Easy Returns<br/>&amp; Exchanges</span></div><div class="service"><i>▣</i><span>Secure Payments<br/>(UPI, Cards, Net Banking)</span></div><div class="service"><i>▤</i><span>GST Bill<br/>Available</span></div><div class="service"><i>♧</i><span>Bulk &amp; Corporate<br/>Orders</span></div>
 </section>
@@ -1133,7 +1123,7 @@ document.querySelectorAll('.modalbg').forEach(m=>m.addEventListener('click',e=>{
 function minimizeTryonAnnouncement(){const p=document.getElementById('tryonAnnouncement');const dock=document.getElementById('tryonSideDock');if(p)p.classList.remove('open');if(dock)dock.classList.add('visible')}
 function closeTryonAnnouncement(){minimizeTryonAnnouncement()}
 function openTryonAnnouncement(){const p=document.getElementById('tryonAnnouncement');const dock=document.getElementById('tryonSideDock');if(dock)dock.classList.remove('visible');if(p)p.classList.add('open');window.clearTimeout(window.tryonAutoMinimize);window.tryonAutoMinimize=window.setTimeout(minimizeTryonAnnouncement,3000)}
-window.addEventListener('load',()=>{window.setTimeout(openTryonAnnouncement,650)});
+// Virtual Try-On announcement is opened only when the customer selects the side dock.
 document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnouncement()});
 </script>
 <script>
