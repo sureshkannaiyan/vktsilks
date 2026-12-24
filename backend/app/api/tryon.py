@@ -166,6 +166,9 @@ def provider_status():
 def create_tryon_job(
     product_id: int | None = Form(None),
     variant_id: int | None = Form(None),
+    customer_name: str | None = Form(None),
+    customer_email: str | None = Form(None),
+    customer_phone: str | None = Form(None),
     consent: bool = Form(False),
     person_image: UploadFile = File(...),
     garment_image: UploadFile | None = File(None),
@@ -176,9 +179,27 @@ def create_tryon_job(
         raise HTTPException(status_code=400, detail="Explicit consent is required to process your photograph.")
     if (product_id is None) == (garment_image is None):
         raise HTTPException(status_code=422, detail="Choose one catalogue product or upload a separate garment photograph.")
-    customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
-    if customer is None:
-        raise HTTPException(status_code=403, detail="A customer account is required for Virtual Try-On.")
+    if user.role == "customer":
+        customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+        if customer is None:
+            raise HTTPException(status_code=403, detail="A customer account is required for Virtual Try-On.")
+    elif user.role in {"super_admin", "admin"}:
+        name = (customer_name or "").strip()
+        email = (customer_email or "").strip().lower()
+        phone = (customer_phone or "").strip()
+        if not name or not email or not phone:
+            raise HTTPException(status_code=422, detail="Enter the customer's name, email address and contact number.")
+        customer = db.scalar(select(Customer).where(func.lower(Customer.email) == email))
+        if customer is None:
+            customer = Customer(full_name=name, email=email, phone=phone, source="showroom")
+            db.add(customer)
+            db.flush()
+        else:
+            customer.full_name = name
+            customer.phone = phone
+            customer.source = "showroom"
+    else:
+        raise HTTPException(status_code=403, detail="Virtual Try-On is available to customers and authorized administration accounts.")
 
     product = None
     selected_variant = None
@@ -273,6 +294,8 @@ def create_tryon_job(
 
 def _authorise_tryon_job(db: Session, job: TryOnJob, user: User) -> None:
     if user.role == "super_admin":
+        return
+    if user.role == "admin" and job.created_by_user_id == user.id:
         return
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="You are not permitted to view Virtual Try-On images.")
