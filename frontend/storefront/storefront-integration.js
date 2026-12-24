@@ -1,5 +1,5 @@
 (() => {
-const API='/api/v1', $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const API='/api/v1', $=s=>document.querySelector(s), $=(s,root=document)=>[...root.querySelectorAll(s)];
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
 const vktSessionKey='vkt_activity_session';
 let vktSessionId='';
