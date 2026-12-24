@@ -251,7 +251,8 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "final_unit_price": final_unit,
             "line_total": line_total, "campaign_name": quote.campaign_name,
         })
-    return {"items": items, "subtotal": subtotal, "discount_total": discounts, "grand_total": total}
+    delivery_fee = (_delivery_fee_per_product(db) * sum(int(item["quantity"]) for item in items)).quantize(CENT)
+    return {"items": items, "subtotal": subtotal, "discount_total": discounts, "shipping_fee": delivery_fee, "grand_total": (total + delivery_fee).quantize(CENT)}
 
 
 @router.post("/api/v1/cart/items", status_code=201)
