@@ -1905,11 +1905,11 @@ from ..models_platform import Order, OrderItem, Payment, PaymentRefund
 
 
 class OrderStatusIn(BaseModel):
-    status: Literal["confirmed", "processing", "shipped", "delivered", "cancelled"]
+    status: Literal["confirmed", "processing", "packed", "ready_for_pickup", "shipped", "in_transit", "delivered", "collected", "returned", "cancelled"]
 
 
 class OrderPaymentStatusIn(BaseModel):
-    payment_status: Literal["paid"]
+    payment_status: Literal["paid", "pending"]
     otp: str = Field(pattern=r"^[0-9]{6}$")
 
 
@@ -1917,6 +1917,9 @@ class OrderPaymentStatusIn(BaseModel):
 def admin_list_orders(
     status: str | None = None,
     payment_status: str | None = None,
+    payment_method: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     limit: int = 100,
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
@@ -1926,6 +1929,12 @@ def admin_list_orders(
         stmt = stmt.where(Order.status == status)
     if payment_status:
         stmt = stmt.where(Order.payment_status == payment_status)
+    if payment_method:
+        stmt = stmt.where(Order.payment_method == payment_method)
+    if date_from:
+        stmt = stmt.where(func.date(Order.created_at) >= date_from)
+    if date_to:
+        stmt = stmt.where(func.date(Order.created_at) <= date_to)
     rows = db.scalars(stmt).all()
     return [{
         "id": order.id, "order_number": order.order_number,
@@ -2038,8 +2047,8 @@ def request_payment_reconciliation_otp(
     order = db.get(Order, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.payment_method != "cod" or order.payment_status == "paid":
-        raise HTTPException(status_code=409, detail="OTP reconciliation is only available for an unpaid COD order.")
+    if order.payment_method != "cod":
+        raise HTTPException(status_code=409, detail="Payment status can only be reconciled for Cash on Delivery orders.")
     return issue_email_otp(db, actor.email.lower(), "payment_reconciliation", request)
 
 
@@ -2053,18 +2062,18 @@ def admin_update_order_payment_status(
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.payment_method != "cod" or payload.payment_status != "paid":
-        raise HTTPException(status_code=409, detail="Only a Cash on Delivery payment can be manually marked as paid. Online refunds and payment states are gateway-verified.")
-    if order.payment_status == "paid":
-        return {"id": order.id, "payment_status": "paid"}
+    if order.payment_method != "cod":
+        raise HTTPException(status_code=409, detail="Only Cash on Delivery payment status can be manually reconciled. Online payment states are gateway-verified.")
+    if order.payment_status == payload.payment_status:
+        return {"id": order.id, "payment_status": order.payment_status}
     consume_email_otp(db, actor.email.lower(), "payment_reconciliation", payload.otp)
     previous = order.payment_status
-    order.payment_status = "paid"
+    order.payment_status = payload.payment_status
     payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
     for payment in payments:
         if payment.gateway == "cod":
-            payment.status = "paid"
-    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": "paid"})
+            payment.status = payload.payment_status
+    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": payload.payment_status})
     db.commit()
     try:
         send_order_email(db, order.id, invoice=True, created_by=actor.id)
