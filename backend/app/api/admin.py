@@ -19,7 +19,6 @@ from ..models_platform import (
 )
 from ..security import require_roles
 from ..services.email import send_email, send_order_email, send_order_status_email
-from .auth_otp import _issue as issue_email_otp, _consume as consume_email_otp
 from ..services.ai_credits import provider_credits_low, credits_message
 
 router = APIRouter(prefix="/admin", tags=["administration"])
@@ -1938,8 +1937,11 @@ class OrderStatusIn(BaseModel):
 
 
 class OrderPaymentStatusIn(BaseModel):
-    payment_status: Literal["paid"]
-    otp: str = Field(pattern=r"^[0-9]{6}$")
+    payment_status: Literal["paid", "unpaid"]
+
+
+class OrderNotesIn(BaseModel):
+    customer_notes: str = Field(default="", max_length=2000)
 
 
 @router.get("/orders")
@@ -1999,6 +2001,14 @@ def admin_get_order(
         "subtotal": order.subtotal, "discount_total": order.discount_total,
         "shipping_fee": order.shipping_fee, "grand_total": order.grand_total,
         "customer_notes": order.customer_notes, "created_at": order.created_at,
+        "activity_log": [{
+            "id": event.id, "action": event.action, "details": event.details or {},
+            "actor": db.get(User, event.actor_user_id).full_name if event.actor_user_id and db.get(User, event.actor_user_id) else "System",
+            "role": db.get(User, event.actor_user_id).role if event.actor_user_id and db.get(User, event.actor_user_id) else "system",
+            "created_at": event.created_at,
+        } for event in db.scalars(select(AuditEvent).where(
+            AuditEvent.entity_type == "order", AuditEvent.entity_id == str(order.id)
+        ).order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc()).limit(100)).all()],
         "shipment": _shipment_payload(db.scalar(select(Shipment).where(Shipment.order_id == order.id)),
             db.scalars(select(ShipmentEvent).join(Shipment, Shipment.id == ShipmentEvent.shipment_id)
                 .where(Shipment.order_id == order.id)
@@ -2077,19 +2087,26 @@ def admin_update_order_status(
     return {"id": order.id, "order_number": order.order_number, "status": order.status}
 
 
-@router.post("/orders/{order_id}/payment-status/request-otp")
-def request_payment_reconciliation_otp(
+@router.patch("/orders/{order_id}/notes")
+def admin_update_order_notes(
     order_id: int,
-    request: Request,
+    payload: OrderNotesIn,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin", "admin")),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
-    order = db.get(Order, order_id)
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.payment_method != "cod" or order.payment_status == "paid":
-        raise HTTPException(status_code=409, detail="OTP reconciliation is only available for an unpaid COD order.")
-    return issue_email_otp(db, actor.email.lower(), "payment_reconciliation", request)
+    previous = order.customer_notes or ""
+    updated = payload.customer_notes.strip()
+    if previous == updated:
+        return {"id": order.id, "customer_notes": order.customer_notes or ""}
+    order.customer_notes = updated
+    _audit(db, actor, "order.notes_updated", "order", str(order.id), {
+        "from": previous, "to": updated,
+    })
+    db.commit()
+    return {"id": order.id, "customer_notes": order.customer_notes or ""}
 
 
 @router.patch("/orders/{order_id}/payment-status")
@@ -2097,28 +2114,30 @@ def admin_update_order_payment_status(
     order_id: int,
     payload: OrderPaymentStatusIn,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin", "admin")),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.payment_method != "cod" or payload.payment_status != "paid":
-        raise HTTPException(status_code=409, detail="Only a Cash on Delivery payment can be manually marked as paid. Online refunds and payment states are gateway-verified.")
-    if order.payment_status == "paid":
-        return {"id": order.id, "payment_status": "paid"}
-    consume_email_otp(db, actor.email.lower(), "payment_reconciliation", payload.otp)
+    if order.payment_method != "cod":
+        raise HTTPException(status_code=409, detail="Manual paid/unpaid updates are only available for Cash on Delivery orders. Online payment status is gateway-verified.")
     previous = order.payment_status
-    order.payment_status = "paid"
+    if previous == payload.payment_status:
+        return {"id": order.id, "payment_status": order.payment_status}
+    order.payment_status = payload.payment_status
     payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
     for payment in payments:
         if payment.gateway == "cod":
-            payment.status = "paid"
-    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {"from": previous, "to": "paid"})
+            payment.status = payload.payment_status
+    _audit(db, actor, "order.payment_status_changed", "order", str(order.id), {
+        "from": previous, "to": payload.payment_status,
+    })
     db.commit()
-    try:
-        send_order_email(db, order.id, invoice=True, created_by=actor.id)
-    except Exception:
-        pass
+    if payload.payment_status == "paid":
+        try:
+            send_order_email(db, order.id, invoice=True, created_by=actor.id)
+        except Exception:
+            pass
     return {"id": order.id, "payment_status": order.payment_status}
 
 
