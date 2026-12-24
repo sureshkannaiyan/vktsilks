@@ -63,6 +63,7 @@ def tryon_context(tmp_path, monkeypatch):
                 user_id=users[email],
                 full_name=f"Customer {index}",
                 email=email,
+                phone=f"+91987654321{index}",
                 source="website",
             )
             db.add(customer)
@@ -181,7 +182,7 @@ def test_super_admin_can_view_all_history_and_both_private_images(tryon_context)
 
 
 @pytest.mark.parametrize("email", ["admin@example.test", "staff@example.test"])
-def test_admin_and_staff_cannot_view_customer_tryon_history_or_images(tryon_context, email):
+def test_admin_and_staff_can_view_metadata_but_not_tryon_images(tryon_context, email):
     ctx = tryon_context
     headers = ctx["headers"](email)
     history = ctx["client"].get("/api/v1/virtual-tryon/history", headers=headers)
@@ -191,7 +192,16 @@ def test_admin_and_staff_cannot_view_customer_tryon_history_or_images(tryon_cont
     generated = ctx["client"].get(
         f"/api/v1/virtual-tryon/jobs/{ctx['jobs'][0]}/result", headers=headers
     )
-    assert history.status_code == 403
+    assert history.status_code == 200, history.text
+    item = history.json()["items"][0]
+    assert item["customer_name"] == "Customer 1"
+    assert item["customer_email"] == "customer-one@example.test"
+    assert item["customer_phone"] == "+919876543211"
+    assert item["created_at"]
+    assert "input_url" not in item
+    assert "result_url" not in item
+    assert "input_available" not in item
+    assert "result_available" not in item
     assert uploaded.status_code == 403
     assert generated.status_code == 403
 
