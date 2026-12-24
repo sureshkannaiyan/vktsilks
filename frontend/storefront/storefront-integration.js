@@ -678,8 +678,8 @@ async function showCheckout(){
    (hasSaved?'<section class="vkt-saved-address-choice"><h3>Choose delivery address</h3><label>Saved addresses<select id="vkt-checkout-address" name="address_id" required>'+options+'</select></label></section>':'<p class="vkt-checkout-hint">Add your delivery address to continue. You can save it to your account for next time.</p>')+
    '<button class="vkt-add-new-address" id="vkt-add-new-address" type="button">'+(hasSaved?'＋ Add another delivery address':'＋ Enter delivery address')+'</button>'+
    '<section id="vkt-new-address-wrap" '+(hasSaved?'hidden':'')+'>'+addressForm()+(hasSaved?'<button class="vkt-cancel-new-address" id="vkt-cancel-new-address" type="button">Use saved address instead</button>':'')+'</section>'+
-   '<label class="vkt-checkout-notes">Order notes (optional)<textarea name="customer_notes" maxlength="1000" placeholder="Any delivery instructions?"></textarea></label>'+
-   '<div class="vkt-coupon-box"><label for="vkt-coupon-code">Coupon code</label><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" placeholder="Enter coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div>'+
+   '<div class="vkt-checkout-extras"><label class="vkt-checkout-notes">Order notes (optional)<textarea name="customer_notes" maxlength="1000" placeholder="Any delivery instructions?"></textarea></label>'+
+   '<div class="vkt-coupon-box"><label for="vkt-coupon-code">Coupon code</label><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" placeholder="Enter coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div></div>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
   const checkoutItems=$('#vkt-checkout-items');
@@ -765,8 +765,16 @@ async function showCheckout(){
    const submitButton=$('#vkt-place-order');
    setCheckoutStatus('Validating your delivery details…');
    if(submitButton){submitButton.disabled=true;submitButton.textContent='Processing…';}
-   const invalid=[...form.querySelectorAll('input,select,textarea')].find(field=>!field.disabled&&!field.checkValidity());
-   if(invalid){checkoutSubmitting=false;setCheckoutStatus('Please complete the highlighted delivery details.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}invalid.reportValidity();invalid.focus();return;}
+   // Validate only active, visible controls. Hidden address panels must never block checkout.
+   const invalid=[...form.querySelectorAll('input,select,textarea')].find(field=>{
+    if(field.disabled||field.type==='radio')return false;
+    const activeAddressField=field.closest('#vkt-new-address-wrap');
+    if(activeAddressField&&(newWrap.hidden||!activeAddressField.contains(field)))return false;
+    return field.willValidate&&!field.checkValidity()&&field.getClientRects().length>0;
+   });
+   if(invalid){checkoutSubmitting=false;setCheckoutStatus('Please complete the highlighted delivery details.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}invalid.reportValidity();invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});return;}
+   const paymentChoice=form.querySelector('input[name="payment_method"]:checked');
+   if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('Please choose Online Payment or Cash on Delivery.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
    let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
