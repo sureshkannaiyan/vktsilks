@@ -5,7 +5,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_name: str = "VKT Silks & Sarees API"
     api_prefix: str = "/api/v1"
-    database_url: str = "sqlite:///./vkt_dev.db"
+    database_url: str = ""  # Required: PostgreSQL connection URL from environment
     chatbot_database_url: str = ""  # Dedicated PostgreSQL login with SELECT-only column grants
     redis_url: str = "redis://localhost:6379/0"
     media_root: str = "./private_media"
