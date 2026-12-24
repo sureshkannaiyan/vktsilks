@@ -2050,6 +2050,9 @@ def admin_update_order_status(
         raise HTTPException(status_code=404, detail="Order not found")
     previous = order.status
     transitions = {
+        # Online orders begin as pending_payment. Staff may start fulfilment only
+        # after the payment has been reconciled as paid; COD orders begin as placed.
+        "pending_payment": {"confirmed", "processing", "packed", "ready_for_pickup", "shipped", "cancelled"},
         "placed": {"confirmed", "cancelled"},
         "confirmed": {"processing", "packed", "ready_for_pickup", "shipped", "cancelled"},
         "processing": {"packed", "ready_for_pickup", "shipped", "cancelled"},
@@ -2064,6 +2067,8 @@ def admin_update_order_status(
     }
     if payload.status not in transitions.get(previous, set()):
         raise HTTPException(status_code=409, detail=f"Invalid order status transition: {previous} -> {payload.status}.")
+    if previous == "pending_payment" and payload.status != "cancelled" and order.payment_status != "paid":
+        raise HTTPException(status_code=409, detail="Online payment must be marked paid before fulfilment can begin.")
     if payload.status == "cancelled" and order.payment_status == "paid":
         raise HTTPException(status_code=409, detail="A paid order must be refunded through the payment workflow before cancellation.")
     if payload.status == "cancelled":
