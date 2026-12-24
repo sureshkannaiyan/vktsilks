@@ -738,17 +738,35 @@ async function showCheckout(){
     await launchRazorpay({...order,shipping_address:deliveryAddress},box,pay);
     const n=$('#count');if(n)n.textContent='0';
     $('#vkt-cancel-pay').onclick=()=>hideModal('cart');
-   }catch(err){note(err.message||'Unable to place order.');if(button){button.disabled=false;button.textContent='Try Again';}}
+   }catch(err){const message=err.message||'Unable to place order.';if(typeof setCheckoutStatus==='function')setCheckoutStatus(message,true);note(message);if(button){button.disabled=false;button.textContent='Try Again';}}
   };
   let checkoutSubmitting=false;
+  const submitButton=$('#vkt-place-order');
+  const checkoutStatus=document.createElement('p');
+  checkoutStatus.id='vkt-checkout-status';
+  checkoutStatus.setAttribute('role','status');
+  checkoutStatus.setAttribute('aria-live','polite');
+  checkoutStatus.className='vkt-checkout-status';
+  submitButton?.insertAdjacentElement('afterend',checkoutStatus);
+  const setCheckoutStatus=(message,isError=false)=>{
+   if(checkoutStatus){checkoutStatus.textContent=message;checkoutStatus.dataset.state=isError?'error':'info';}
+  };
+  // Bridge touch/click activation explicitly to form submission on mobile browsers.
+  submitButton?.addEventListener('click',event=>{
+   event.preventDefault();
+   if(checkoutSubmitting)return;
+   if(typeof form.requestSubmit==='function')form.requestSubmit(submitButton);
+   else form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  });
   form.addEventListener('submit',async e=>{
    e.preventDefault();
    if(checkoutSubmitting)return;
    checkoutSubmitting=true;
    const submitButton=$('#vkt-place-order');
+   setCheckoutStatus('Validating your delivery details…');
    if(submitButton){submitButton.disabled=true;submitButton.textContent='Processing…';}
    const invalid=[...form.querySelectorAll('input,select,textarea')].find(field=>!field.disabled&&!field.checkValidity());
-   if(invalid){checkoutSubmitting=false;if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}invalid.reportValidity();invalid.focus();return;}
+   if(invalid){checkoutSubmitting=false;setCheckoutStatus('Please complete the highlighted delivery details.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}invalid.reportValidity();invalid.focus();return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
    let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
@@ -768,8 +786,9 @@ async function showCheckout(){
      const id=Number(fd.get('address_id'));if(!id)throw Error('Choose a delivery address or add a new one.');
      payload.address_id=id;deliveryAddress=addresses.find(x=>x.id===id)||null;
     }
+    setCheckoutStatus(method==='cod'?'Placing your Cash on Delivery order…':'Creating your order and opening secure payment…');
     await placeOrder(payload,method,deliveryAddress);
-   }catch(err){note(err.message||'Unable to save the delivery address.');const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
+   }catch(err){const message=err.message||'Unable to continue checkout.';setCheckoutStatus(message,true);note(message);const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
    finally{checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent='Continue to Payment';}}
   });
  }catch(e){note(e.message);}
