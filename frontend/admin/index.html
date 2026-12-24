@@ -709,7 +709,19 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <div class="panel" style="margin-top:14px"><h2>Export</h2><button class="secondary" id="exportReportCsv">Download Excel-compatible CSV</button></div>
       </section>
       <section id="orders" class="section">
-        <div class="panel"><h2>Order management</h2><div class="row"><select id="orderStatusFilter"><option value="">All statuses</option><option>placed</option><option>confirmed</option><option>processing</option><option>shipped</option><option>delivered</option><option>cancelled</option></select><button id="refreshOrders" class="secondary">Refresh orders</button></div><div id="orderList" class="list"></div><pre id="orderDetails" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select an order to view details.</pre></div>
+        <div class="panel">
+          <div class="row" style="align-items:center;justify-content:space-between"><div><h2>Customer orders</h2><p class="muted">Track payment, fulfilment and staff activity.</p></div><div class="row"><button id="exportOrders" class="secondary" type="button">Export Excel</button><button id="refreshOrders" class="secondary" type="button">↻</button></div></div>
+          <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:12px 0">
+            <input id="orderSearch" placeholder="Search order, customer or phone" aria-label="Search orders">
+            <select id="orderStatusFilter"><option value="">All fulfilment statuses</option><option value="placed">Placed</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="packed">Packed</option><option value="ready_for_pickup">Ready For Pickup</option><option value="shipped">Shipped</option><option value="in_transit">In Transit</option><option value="delivered">Delivered</option><option value="collected">Collected</option><option value="cancelled">Cancelled</option><option value="returned">Returned</option></select>
+            <select id="orderPaymentFilter"><option value="">All payment statuses</option><option value="pending">Pending / Unpaid</option><option value="paid">Paid</option><option value="failed">Failed</option><option value="refunded">Refunded</option><option value="partially_refunded">Partially refunded</option></select>
+            <select id="orderMethodFilter"><option value="">All payment methods</option><option value="razorpay">Online · Razorpay</option><option value="cod">Cash on Delivery</option></select>
+            <label>From <input id="orderDateFrom" type="date"></label><label>To <input id="orderDateTo" type="date"></label>
+          </div>
+          <p id="ordersMessage" class="muted" role="status" aria-live="polite"></p>
+          <div style="overflow-x:auto"><table class="data-table" style="min-width:920px;width:100%"><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Payment</th><th>Fulfilment</th><th>Actions</th></tr></thead><tbody id="orderList"><tr><td colspan="6">Loading orders…</td></tr></tbody></table></div>
+          <pre id="orderDetails" class="hint" style="white-space:pre-wrap;overflow-wrap:anywhere">Select an order to view details.</pre>
+        </div>
         <div class="panel" style="margin-top:14px"><h2>Payment reconciliation & refunds</h2><p class="muted">Review Razorpay refund requests and refresh their latest gateway status. Refund actions are restricted to Admin and Super Admin.</p><div class="row"><select id="refundStatusFilter"><option value="">All refund statuses</option><option value="pending">Pending</option><option value="processed">Processed</option><option value="failed">Failed</option></select><button id="refreshRefunds" class="secondary" type="button">Refresh reconciliation</button></div><p id="refundMessage" class="muted" role="status"></p><div id="refundList" class="list"></div></div>
       </section>
 
