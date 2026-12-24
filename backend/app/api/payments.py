@@ -362,12 +362,11 @@ def admin_create_order_refund(order_id: int, payload: RefundCreateIn,
             entity_type="order", entity_id=str(order.id),
             details={"refund_id": refund.id, "amount": str(refund.amount), "reason": refund.reason}))
         order.payment_status = "refund_pending"
-        db.commit()
-        db.refresh(refund)
-    # Consume the OTP for the currently authenticated administrator immediately
-    # before committing/issuing the gateway refund. OTP is bound to actor.email.
+    # Consume the OTP for the currently authenticated administrator before
+    # persisting the refund request or issuing the gateway refund.
     _consume(db, actor.email.lower(), "refund", payload.otp)
     db.commit()
+    db.refresh(refund)
     gateway_payload = {"amount": _paise(Decimal(refund.amount)),
         "receipt": "VKT-RF-" + refund.idempotency_key,
         "notes": {"order_number": order.order_number, "reason": refund.reason[:200]}}
