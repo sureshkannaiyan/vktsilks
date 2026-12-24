@@ -1905,7 +1905,10 @@ from ..models_platform import Order, OrderItem, Payment, PaymentRefund
 
 
 class OrderStatusIn(BaseModel):
-    status: Literal["confirmed", "processing", "shipped", "delivered", "cancelled"]
+    status: Literal[
+        "confirmed", "processing", "packed", "ready_for_pickup", "shipped",
+        "in_transit", "delivered", "collected", "returned", "cancelled",
+    ]
 
 
 class OrderPaymentStatusIn(BaseModel):
@@ -1917,22 +1920,37 @@ class OrderPaymentStatusIn(BaseModel):
 def admin_list_orders(
     status: str | None = None,
     payment_status: str | None = None,
+    payment_method: str | None = None,
+    q: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     limit: int = 100,
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
-    stmt = select(Order).order_by(Order.created_at.desc()).limit(min(max(limit, 1), 200))
+    stmt = select(Order, Customer).outerjoin(Customer, Customer.id == Order.customer_id)
     if status:
         stmt = stmt.where(Order.status == status)
     if payment_status:
         stmt = stmt.where(Order.payment_status == payment_status)
-    rows = db.scalars(stmt).all()
+    if payment_method:
+        stmt = stmt.where(Order.payment_method == payment_method)
+    if date_from:
+        stmt = stmt.where(Order.created_at >= datetime.combine(date_from, datetime.min.time()))
+    if date_to:
+        stmt = stmt.where(Order.created_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+    if q:
+        term = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Order.order_number.ilike(term), Customer.full_name.ilike(term), Customer.phone.ilike(term), Customer.email.ilike(term)))
+    rows = db.execute(stmt.order_by(Order.created_at.desc()).limit(min(max(limit, 1), 300))).all()
     return [{
         "id": order.id, "order_number": order.order_number,
-        "customer_id": order.customer_id, "status": order.status,
-        "payment_method": order.payment_method, "payment_status": order.payment_status,
-        "grand_total": order.grand_total, "created_at": order.created_at,
-    } for order in rows]
+        "customer_id": order.customer_id, "customer_name": customer.full_name if customer else "Customer",
+        "customer_phone": customer.phone if customer else "",
+        "status": order.status, "payment_method": order.payment_method,
+        "payment_status": order.payment_status, "grand_total": order.grand_total,
+        "created_at": order.created_at,
+    } for order, customer in rows]
 
 
 @router.get("/orders/{order_id}")
@@ -1996,10 +2014,15 @@ def admin_update_order_status(
     previous = order.status
     transitions = {
         "placed": {"confirmed", "cancelled"},
-        "confirmed": {"processing", "cancelled"},
-        "processing": {"shipped", "cancelled"},
-        "shipped": {"delivered"},
-        "delivered": set(),
+        "confirmed": {"processing", "packed", "ready_for_pickup", "shipped", "cancelled"},
+        "processing": {"packed", "ready_for_pickup", "shipped", "cancelled"},
+        "packed": {"ready_for_pickup", "shipped", "in_transit", "cancelled"},
+        "ready_for_pickup": {"collected", "cancelled"},
+        "shipped": {"in_transit", "delivered", "returned"},
+        "in_transit": {"delivered", "returned"},
+        "delivered": {"returned"},
+        "collected": {"returned"},
+        "returned": set(),
         "cancelled": set(),
     }
     if payload.status not in transitions.get(previous, set()):
