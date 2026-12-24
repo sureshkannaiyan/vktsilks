@@ -696,6 +696,18 @@ async function showCheckout(){
   };
   renderCheckoutItems(initialCart);
   const form=$('#vkt-checkout-form'),newWrap=$('#vkt-new-address-wrap'),addressSelect=$('#vkt-checkout-address');let cachedNewAddress=null;
+  // Disable hidden required address fields: mobile browsers can otherwise block submit silently.
+  const setNewAddressMode=active=>{
+   newWrap.hidden=!active;
+   newWrap.querySelectorAll('input[name],select[name],textarea[name]').forEach(input=>{
+    if(input.name==='save_address'){input.disabled=!active;return;}
+    input.disabled=!active;
+    if(input.name!=='address_line2')input.required=active;
+   });
+   if(addressSelect)addressSelect.disabled=active;
+  };
+  setNewAddressMode(!hasSaved);
+  form.noValidate=true;
   let appliedCoupon=null;
   const couponInput=$('#vkt-coupon-code'),couponMessage=$('#vkt-coupon-message'),couponButton=$('#vkt-apply-coupon');
   couponInput?.addEventListener('input',()=>{appliedCoupon=null;if(couponMessage)couponMessage.textContent='Apply the edited code to use it.';});
@@ -709,8 +721,8 @@ async function showCheckout(){
    }catch(error){appliedCoupon=null;couponMessage.textContent=error.message;}
    finally{couponButton.disabled=false;}
   });
-  $('#vkt-add-new-address').onclick=()=>{newWrap.hidden=false;if(addressSelect)addressSelect.disabled=true;const button=$('#vkt-add-new-address');button.textContent='Adding a new delivery address';button.disabled=true;};
-  $('#vkt-cancel-new-address')?.addEventListener('click',()=>{newWrap.hidden=true;if(addressSelect)addressSelect.disabled=false;const button=$('#vkt-add-new-address');button.textContent='＋ Add another delivery address';button.disabled=false;});
+  $('#vkt-add-new-address').onclick=()=>{setNewAddressMode(true);const button=$('#vkt-add-new-address');button.textContent='Adding a new delivery address';button.disabled=true;};
+  $('#vkt-cancel-new-address')?.addEventListener('click',()=>{setNewAddressMode(false);const button=$('#vkt-add-new-address');button.textContent='＋ Add another delivery address';button.disabled=false;});
   const placeOrder=async(payload,method,deliveryAddress)=>{
    const button=$('#vkt-place-order');if(button){button.disabled=true;button.textContent='Placing order…';}
    try{
@@ -728,8 +740,15 @@ async function showCheckout(){
     $('#vkt-cancel-pay').onclick=()=>hideModal('cart');
    }catch(err){note(err.message||'Unable to place order.');if(button){button.disabled=false;button.textContent='Try Again';}}
   };
+  let checkoutSubmitting=false;
   form.addEventListener('submit',async e=>{
    e.preventDefault();
+   if(checkoutSubmitting)return;
+   checkoutSubmitting=true;
+   const submitButton=$('#vkt-place-order');
+   if(submitButton){submitButton.disabled=true;submitButton.textContent='Processing…';}
+   const invalid=[...form.querySelectorAll('input,select,textarea')].find(field=>!field.disabled&&!field.checkValidity());
+   if(invalid){checkoutSubmitting=false;if(submitButton){submitButton.disabled=false;submitButton.textContent='Continue to Payment';}invalid.reportValidity();invalid.focus();return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
    let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
@@ -751,6 +770,7 @@ async function showCheckout(){
     }
     await placeOrder(payload,method,deliveryAddress);
    }catch(err){note(err.message||'Unable to save the delivery address.');const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
+   finally{checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent='Continue to Payment';}}
   });
  }catch(e){note(e.message);}
 }
