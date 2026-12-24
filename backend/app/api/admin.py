@@ -19,7 +19,6 @@ from ..models_platform import (
 )
 from ..security import require_roles
 from ..services.email import send_email, send_order_email, send_order_status_email
-from .auth_otp import _issue as issue_email_otp, _consume as consume_email_otp
 from ..services.ai_credits import provider_credits_low, credits_message
 
 router = APIRouter(prefix="/admin", tags=["administration"])
@@ -2108,21 +2107,6 @@ def admin_update_order_notes(
     })
     db.commit()
     return {"id": order.id, "customer_notes": order.customer_notes or ""}
-
-
-@router.post("/orders/{order_id}/payment-status/request-otp")
-def request_payment_reconciliation_otp(
-    order_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin", "admin")),
-):
-    order = db.get(Order, order_id)
-    if order is None:
-        raise HTTPException(status_code=404, detail="Order not found")
-    if order.payment_method != "cod" or order.payment_status == "paid":
-        raise HTTPException(status_code=409, detail="OTP reconciliation is only available for an unpaid COD order.")
-    return issue_email_otp(db, actor.email.lower(), "payment_reconciliation", request)
 
 
 @router.patch("/orders/{order_id}/payment-status")
