@@ -486,7 +486,7 @@ function tryOn(product, preferredVariantId=null){
  const uploadAction=document.createElement('button');uploadAction.type='button';uploadAction.className='vkt-upload-photo';uploadAction.textContent='↑ Upload Photo';uploadAction.onclick=()=>$id('vkt-person-upload').click();
  actions.insertBefore(changeProduct,$id('vkt-generate'));
  actions.insertBefore(uploadAction,$id('vkt-generate'));
- const variantPicker=$id('vkt-picked-variant');actions.insertBefore(variantPicker,$id('vkt-generate'));
+ const variantPicker=$id('vkt-picked-variant');variantPicker.hidden=true;
  const personUpload=$id('vkt-person-upload');actions.append(personUpload);
  
  let stream=null,facing='user',personFile=null,garmentFile=null,selectedProduct=null,selectedVariantId=null,mode='catalogue',previewUrl=null,busy=false,cameraRequest=0,resultView=null;
@@ -1017,7 +1017,12 @@ const vktKioskFinalLayout=document.createElement('style');vktKioskFinalLayout.te
 #vkt-kiosk-mode .vkt-workspace-head{min-height:44px!important;height:44px!important;padding:3px clamp(10px,2vw,24px)!important}
 #vkt-kiosk-mode .vkt-kiosk-brandline img{height:36px!important;width:clamp(76px,12vw,150px)!important}
 #vkt-kiosk-mode .vkt-camera-switch,#vkt-kiosk-mode .vkt-camera-consent,#vkt-kiosk-mode .vkt-admin-customer-fields,#vkt-kiosk-mode [id^="vkt-customer-"]{display:none!important}
-#vkt-kiosk-mode .vkt-live-stage video{object-fit:contain!important}
+
+#vkt-kiosk-mode #vkt-picked-variant{display:none!important}
+#vkt-kiosk-mode .vkt-live-stage{position:relative!important;display:block!important;overflow:hidden!important}
+#vkt-kiosk-mode .vkt-live-stage video,#vkt-kiosk-mode .vkt-live-stage>img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;margin:auto!important}
+#vkt-kiosk-mode .vkt-live-stage video[hidden],#vkt-kiosk-mode .vkt-live-stage>img[hidden],#vkt-kiosk-mode [hidden]{display:none!important}
+
 
 #vkt-kiosk-mode .vkt-kiosk-brandline{gap:10px!important;font-size:clamp(15px,2vw,25px)!important}
 #vkt-kiosk-mode .vkt-kiosk-titleline{font-size:clamp(15px,2vw,25px)!important}
