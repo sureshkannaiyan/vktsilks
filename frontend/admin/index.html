@@ -1502,16 +1502,23 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     }catch(e){message("couponMessage",e.message);}
   };
   $("refreshCoupons").onclick=()=>loadCoupons().catch(e=>message("couponMessage",e.message));
-  function addProductCategoryOption(){
-    const input=$("newProductCategory"),messageEl=$("productCategoryMessage");
+  async function addProductCategoryOption(){
+    const input=$("newProductCategory"),messageEl=$("productCategoryMessage"),button=$("addProductCategory");
     const name=String(input.value||"").trim().replace(/\\s+/g," ");
     if(!name){messageEl.textContent="Enter a category name.";return;}
     const select=$("productCategory");
     const existing=Array.from(select.options).find(option=>option.value.toLowerCase()===name.toLowerCase());
     if(existing){select.value=existing.value;messageEl.textContent="This category already exists and is selected.";input.value="";return;}
-    const option=document.createElement("option");option.value=name;option.textContent=name;select.append(option);select.value=name;
-    messageEl.textContent="Category added to this product. Save the product to make it available in category filters.";
-    input.value="";
+    button.disabled=true;
+    try{
+      const saved=await request("/admin/product-categories",{method:"POST",body:JSON.stringify({name})});
+      const option=document.createElement("option");option.value=saved.name;option.textContent=saved.name;select.append(option);select.value=saved.name;
+      const filter=$("productCategoryFilter");
+      if(filter&&!Array.from(filter.options).some(item=>item.value===saved.name)){const filterOption=document.createElement("option");filterOption.value=saved.name;filterOption.textContent=saved.name;filter.append(filterOption);}
+      messageEl.textContent=saved.created?"Category saved and added to the product and storefront filters.":"This category already exists and is selected.";
+      input.value="";
+    }catch(error){messageEl.textContent=error.message||"Unable to save category.";}
+    finally{button.disabled=false;}
   }
   $("addProductCategory").addEventListener("click",addProductCategoryOption);
   $("newProductCategory").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();addProductCategoryOption();}});
