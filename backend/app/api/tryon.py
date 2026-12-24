@@ -290,7 +290,9 @@ def get_tryon_history(
 ):
     limit = min(max(limit, 1), 100)
     offset = max(offset, 0)
-    if user.role == "super_admin":
+    if user.role in {"super_admin", "admin", "staff"}:
+        # All administration roles can inspect customer and generation metadata.
+        # Only Super Admin receives private image URLs and availability metadata.
         conditions = [TryOnJob.status != "deleted"]
     elif user.role == "customer":
         customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
@@ -298,7 +300,7 @@ def get_tryon_history(
             raise HTTPException(status_code=403, detail="A customer account is required.")
         conditions = [TryOnJob.customer_id == customer.id, TryOnJob.status != "deleted"]
     else:
-        raise HTTPException(status_code=403, detail="Virtual Try-On history is restricted to customers and Super Admin.")
+        raise HTTPException(status_code=403, detail="Virtual Try-On history is restricted to administration roles and customers.")
 
     total = db.scalar(select(func.count(TryOnJob.id)).where(*conditions)) or 0
     jobs = db.scalars(
@@ -317,15 +319,27 @@ def get_tryon_history(
             "status": job.status,
             "provider": job.provider,
             "created_at": job.created_at,
-            "input_available": bool(job.input_image_path and _private_path(job.input_image_path).is_file()),
-            "result_available": bool(job.result_image_path and _private_path(job.result_image_path).is_file()),
-            "input_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/input",
-            "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result",
         }
-        if user.role == "super_admin":
+        if user.role in {"super_admin", "admin", "staff"}:
             customer = db.get(Customer, job.customer_id) if job.customer_id else None
             item["customer_name"] = customer.full_name if customer else "Unknown customer"
             item["customer_email"] = customer.email if customer else None
+            item["customer_phone"] = customer.phone if customer else None
+        if user.role == "customer":
+            # Customers retain access to their own uploaded and generated images.
+            item.update({
+                "input_available": bool(job.input_image_path and _private_path(job.input_image_path).is_file()),
+                "result_available": bool(job.result_image_path and _private_path(job.result_image_path).is_file()),
+                "input_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/input",
+                "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result",
+            })
+        if user.role == "super_admin":
+            item.update({
+                "input_available": bool(job.input_image_path and _private_path(job.input_image_path).is_file()),
+                "result_available": bool(job.result_image_path and _private_path(job.result_image_path).is_file()),
+                "input_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/input",
+                "result_url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result",
+            })
         items.append(item)
     return {"items": items, "total": int(total), "limit": limit, "offset": offset}
 

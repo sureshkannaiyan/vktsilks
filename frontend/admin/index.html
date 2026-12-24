@@ -599,7 +599,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <div id="dashboardAnalytics" class="dashboard-analytics"></div>
       </section>
       <section id="tryonHistory" class="section">
-        <div class="panel"><div class="dashboard-panel-heading"><h2>Virtual Try-On History</h2><button id="refreshTryonHistory" class="secondary" type="button">Refresh history</button></div><p class="muted">Super Admin only. Uploaded customer photographs and generated results are private and are not visible to Admin or Staff accounts.</p><p id="tryonHistoryMessage" class="muted" role="status"></p><div id="superAdminTryonHistoryList" class="vkt-super-tryon-history-list"></div></div>
+        <div class="panel"><div class="dashboard-panel-heading"><h2>Virtual Try-On History</h2><button id="refreshTryonHistory" class="secondary" type="button">Refresh history</button></div><p class="muted" id="tryonHistoryDescription">View customer details and Virtual Try-On generation timelines. Only Super Admin can view uploaded photographs and AI-generated results.</p><p id="tryonHistoryMessage" class="muted" role="status"></p><div id="superAdminTryonHistoryList" class="vkt-super-tryon-history-list"></div></div>
       </section>
       <section id="campaigns" class="section">
         <div class="grid">
@@ -1082,7 +1082,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
     $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
     document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="cms"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
-    document.querySelector('[data-tab="tryonHistory"]').classList.toggle("hidden",user.role!=="super_admin");
+    document.querySelector('[data-tab="tryonHistory"]').classList.toggle("hidden",!["super_admin","admin","staff"].includes(user.role));
     document.querySelector('[data-tab="reviews"]').classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab==="dashboard"));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id==="dashboard"));
@@ -1135,12 +1135,13 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(btn.dataset.tab==="chatHistory")loadChatHistory().catch(e=>message("chatHistorySummary",e.message));
     if(btn.dataset.tab==="customers"){loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
-    if(btn.dataset.tab==="tryonHistory"&&user?.role==="super_admin")loadSuperAdminTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
+    if(btn.dataset.tab==="tryonHistory"&&["super_admin","admin","staff"].includes(user?.role))loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
-  async function loadSuperAdminTryonHistory(){
-    if(user?.role!=="super_admin")throw new Error("Only Super Admin can view private Virtual Try-On history.");
-    const payload=await request("/virtual-tryon/history?limit=50");
+  async function loadTryonHistory(){
+    if(!["super_admin","admin","staff"].includes(user?.role))throw new Error("You are not permitted to view administration Virtual Try-On history.");
+    const canViewImages=user.role==="super_admin";
+    const payload=await request("/virtual-tryon/history?limit=100");
     const root=$("superAdminTryonHistoryList");root.innerHTML="";
     if(!payload.items?.length){root.textContent="No Virtual Try-On jobs have been created yet.";return;}
     payload.items.forEach(job=>{
@@ -1148,26 +1149,29 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       const heading=document.createElement("div");heading.className="vkt-super-tryon-heading";
       const identity=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("small");
       name.textContent=(job.customer_name||"Customer")+" · "+(job.product_name||"VKT product");
-      meta.textContent=[job.customer_email,job.status,job.created_at?new Date(job.created_at).toLocaleString():""].filter(Boolean).join(" · ");
+      meta.textContent=[job.customer_email||"Email not available",job.customer_phone||"Contact not available",job.status,job.created_at?new Date(job.created_at).toLocaleString():""].filter(Boolean).join(" · ");
       identity.append(name,meta);heading.append(identity);card.append(heading);
-      const images=document.createElement("div");images.className="vkt-super-tryon-images";
-      [["Customer uploaded photo",job.input_url,job.input_available],["AI generated result",job.result_url,job.result_available]].forEach(([label,url,available])=>{
-        const figure=document.createElement("figure"),caption=document.createElement("figcaption");caption.textContent=label;figure.append(caption);
-        if(available){
-          const img=document.createElement("img");img.loading="lazy";img.alt=label;img.dataset.privateImageUrl=url;figure.append(img);
-          fetch(url,{headers:{Authorization:"Bearer "+token}}).then(response=>{if(!response.ok)throw new Error("Image unavailable");return response.blob();}).then(blob=>{
-            const objectUrl=URL.createObjectURL(blob);img.src=objectUrl;img.addEventListener("load",()=>URL.revokeObjectURL(objectUrl),{once:true});
-          }).catch(()=>{img.replaceWith(Object.assign(document.createElement("span"),{textContent:"Image unavailable"}));});
-        }else{
-          const empty=document.createElement("span");empty.className="vkt-super-tryon-empty";empty.textContent=label==="Customer uploaded photo"?"Uploaded photo unavailable":(job.status==="completed"?"Generated result unavailable":"Result not generated");figure.append(empty);
-        }
-        images.append(figure);
-      });
-      card.append(images);root.append(card);
+      if(canViewImages){
+        const images=document.createElement("div");images.className="vkt-super-tryon-images";
+        [["Customer uploaded photo",job.input_url,job.input_available],["AI generated result",job.result_url,job.result_available]].forEach(([label,url,available])=>{
+          const figure=document.createElement("figure"),caption=document.createElement("figcaption");caption.textContent=label;figure.append(caption);
+          if(available){
+            const img=document.createElement("img");img.loading="lazy";img.alt=label;img.dataset.privateImageUrl=url;figure.append(img);
+            fetch(url,{headers:{Authorization:"Bearer "+token}}).then(response=>{if(!response.ok)throw new Error("Image unavailable");return response.blob();}).then(blob=>{
+              const objectUrl=URL.createObjectURL(blob);img.src=objectUrl;img.addEventListener("load",()=>URL.revokeObjectURL(objectUrl),{once:true});
+            }).catch(()=>{img.replaceWith(Object.assign(document.createElement("span"),{textContent:"Image unavailable"}));});
+          }else{
+            const empty=document.createElement("span");empty.className="vkt-super-tryon-empty";empty.textContent=label==="Customer uploaded photo"?"Uploaded photo unavailable":(job.status==="completed"?"Generated result unavailable":"Result not generated");figure.append(empty);
+          }
+          images.append(figure);
+        });
+        card.append(images);
+      }
+      root.append(card);
     });
-    message("tryonHistoryMessage","Showing "+payload.items.length+" of "+payload.total+" jobs.",true);
+    message("tryonHistoryMessage","Showing "+payload.items.length+" of "+payload.total+" jobs."+(!canViewImages?" Images are restricted to Super Admin.":""),true);
   }
-  $("refreshTryonHistory").onclick=()=>loadSuperAdminTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
+  $("refreshTryonHistory").onclick=()=>loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
   async function loadReviews(){
     const status=$("reviewStatusFilter").value;
     const rows=await request("/admin/reviews?status="+encodeURIComponent(status)+"&limit=200");
