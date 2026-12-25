@@ -1191,6 +1191,8 @@ async function renderPublishedCMSSections(){
   const close=()=>overlay.remove();
   overlay.querySelector('.vkt-cms-popup-close').addEventListener('click',close);
   overlay.querySelector('.vkt-cms-popup-backdrop').addEventListener('click',close);
+  const expiresAt=Date.parse(popup.popup_expires_at||'');
+  if(Number.isFinite(expiresAt))window.setTimeout(close,Math.max(0,expiresAt-Date.now()));
   const escapeHandler=event=>{if(event.key==='Escape'&&document.body.contains(overlay)){close();document.removeEventListener('keydown',escapeHandler);}};
   document.addEventListener('keydown',escapeHandler);
   const style=document.createElement('style');style.id='vkt-cms-popup-style';
