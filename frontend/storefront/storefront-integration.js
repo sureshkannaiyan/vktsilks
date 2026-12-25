@@ -74,7 +74,7 @@ function cartImageUrl(path){if(!path)return '';return path.startsWith('/')||path
 function updateCartBadge(count){const badge=$('#count');if(badge){badge.textContent=String(Math.max(0,Number(count)||0));badge.setAttribute('aria-label',String(count||0)+' items in cart');}const tool=$('.cart-tool');if(tool)tool.setAttribute('aria-label','Shopping cart, '+Math.max(0,Number(count)||0)+' items');}
 async function refreshCartBadge(){if(!token){updateCartBadge(0);return;}try{const cart=await api('/cart');updateCartBadge((cart.items||[]).reduce((sum,item)=>sum+Number(item.quantity||0),0));}catch(_){}}
 
-let catalogueSkip=0,catalogueHasMore=true,catalogueLoading=false;
+let catalogueSkip=0,catalogueHasMore=true,catalogueLoading=false,catalogueObserver=null,catalogueSentinel=null;
 function productPrice(p){return Number(p.campaign_price??p.sale_price??p.price??0);}
 function productImages(p){return (p.images||[]).slice().sort((a,b)=>Number(Boolean(b.is_primary))-Number(Boolean(a.is_primary))).map(x=>x.image_path?(x.image_path.startsWith('/')||x.image_path.startsWith('http')?x.image_path:'/media/'+x.image_path):'').filter(Boolean);}
 function catalogueQuery(){
@@ -208,10 +208,17 @@ async function load(reset=true){
   if(grid)grid.innerHTML=products.length?products.map(productCard).join(''):'<p>No products match these filters. Try changing your search or price range.</p>';
   bindProductCards(grid||document);
   if(count)count.textContent=products.length+' product'+(products.length===1?'':'s')+' shown'+(catalogueHasMore?' · More collections available':'');
-  let more=document.getElementById('vkt-load-more');
-  if(!more){more=document.createElement('button');more.id='vkt-load-more';more.className='btn';more.type='button';more.textContent='Load More Products';grid?.after(more);}
-  more.style.display=catalogueHasMore?'inline-flex':'none';
-  more.onclick=()=>load(false);
+  if(catalogueObserver){catalogueObserver.disconnect();catalogueObserver=null;}
+  catalogueSentinel=document.getElementById('vkt-product-load-sentinel');
+  if(!catalogueSentinel){catalogueSentinel=document.createElement('div');catalogueSentinel.id='vkt-product-load-sentinel';catalogueSentinel.className='vkt-product-load-sentinel';catalogueSentinel.setAttribute('aria-live','polite');grid?.after(catalogueSentinel);}
+  catalogueSentinel.innerHTML=catalogueHasMore?'<span class="vkt-products-loading-indicator">Scroll to load more products…</span>':'<span class="vkt-products-end">You have viewed all available products.</span>';
+  if(catalogueHasMore&&'IntersectionObserver' in window){
+   catalogueObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&!catalogueLoading&&catalogueHasMore)load(false);},{root:null,rootMargin:'700px 0px',threshold:0});
+   catalogueObserver.observe(catalogueSentinel);
+  }else if(catalogueHasMore){
+   catalogueSentinel.innerHTML='<button type="button" class="btn" id="vkt-load-more">Load more products</button>';
+   catalogueSentinel.querySelector('#vkt-load-more').onclick=()=>load(false);
+  }
  }catch(e){if(count)count.textContent='Catalogue could not be loaded';note('Unable to load catalogue: '+e.message);}
  finally{catalogueLoading=false;}
 }
@@ -1360,3 +1367,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();
 (()=>{if(document.querySelector('script[data-vkt-chatbot-loader]'))return;const script=document.createElement('script');script.src='/chatbot-widget.js';script.defer=true;script.dataset.vktChatbotLoader='true';document.head.append(script);})();
+#vkt-product-load-sentinel{display:flex;justify-content:center;align-items:center;min-height:54px;width:100%;padding:12px;color:var(--vkt-muted,#756b61);font-size:13px;text-align:center;}
+#vkt-product-load-sentinel .vkt-products-loading-indicator:before{content:'';display:inline-block;width:13px;height:13px;margin-right:9px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;animation:vktProductSpin .7s linear infinite;}
+@keyframes vktProductSpin{to{transform:rotate(360deg)}}
+@media(max-width:640px){#vkt-product-load-sentinel{min-height:42px;padding:8px;font-size:12px;}}
