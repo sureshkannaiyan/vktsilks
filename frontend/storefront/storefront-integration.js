@@ -493,7 +493,7 @@ async function openAccount(){
   const box=$('#account .modal');if(!box)return;
   showModal('account');
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Use the dedicated portal for administration.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-storefront-signout">Sign out</button>';
-  box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');window.location.replace('https://vktsilksandsarees.in/');});
+  box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');window.location.replace('https://vktsilksandsarees.in/');});
  }catch(_){
   token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();
  }
