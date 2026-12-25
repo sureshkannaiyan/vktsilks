@@ -108,7 +108,7 @@ function bindProductCards(root){
    if(quantity){quantity.min=String(minimum);if(Number(quantity.value)<minimum)quantity.value=String(minimum);}
   });
   one('.vkt-add')?.addEventListener('click',e=>{
-   e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;
+   e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;if(!ensureLogin())return;
    if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;
    const mode=pricing?.value||'retail',qty=Math.max(1,Number(quantity?.value||1));
    const minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);
@@ -117,7 +117,7 @@ function bindProductCards(root){
    add(p,variant?.value?Number(variant.value):null,e.currentTarget,qty,mode);
   });
   one('.vkt-buy-now')?.addEventListener('click',async e=>{
-   e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;
+   e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;if(!ensureLogin())return;
    if(!confirmStoreAction('Buy '+p.name+' now and proceed to checkout?'))return;
    const mode=pricing?.value||'retail',qty=Math.max(1,Number(quantity?.value||1));
    const minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);
@@ -126,10 +126,10 @@ function bindProductCards(root){
    if(await add(p,variant?.value?Number(variant.value):null,e.currentTarget,qty,mode))showCart();
   });
   one('.vkt-wish')?.addEventListener('click',e=>{
-   if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);
+   e.preventDefault();e.stopPropagation();if(!ensureLogin())return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);
   });
-  one('.vkt-product-tryon')?.addEventListener('click',()=>{
-   if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;
+  one('.vkt-product-tryon')?.addEventListener('click',e=>{
+   e.preventDefault();e.stopPropagation();if(!ensureLogin())return;if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;
    tryOn(p,variant?.value?Number(variant.value):null);
   });
   one('.vkt-details')?.addEventListener('click',()=>showProductDetails(p));
