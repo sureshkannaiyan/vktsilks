@@ -1,4 +1,5 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 import base64
 import json
 import httpx
@@ -13,7 +14,7 @@ from rq import Queue
 from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
 from ..config import settings
-from ..models import Product, ProductVariant, ProductCategory
+from ..models import Product, ProductVariant, ProductCategory, TryOnJob
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, Payment, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
@@ -1487,12 +1488,23 @@ def get_crm_customer_360(
     activities = db.scalars(select(CustomerActivity).where(
         CustomerActivity.customer_id == customer_id
     ).order_by(CustomerActivity.occurred_at.desc()).limit(100)).all()
+    local_day_start = datetime.combine(
+        datetime.now(ZoneInfo("Asia/Kolkata")).date(), time.min,
+        tzinfo=ZoneInfo("Asia/Kolkata"),
+    ).astimezone(timezone.utc).replace(tzinfo=None)
+    tryon_used_today = int(db.scalar(select(func.count(TryOnJob.id)).where(
+        TryOnJob.customer_id == customer_id,
+        TryOnJob.created_at >= local_day_start,
+        TryOnJob.status.notin_(["failed", "deleted"]),
+    )) or 0)
     return {
         "customer": {
             "id": customer.id, "full_name": customer.full_name, "email": customer.email,
             "phone": customer.phone, "source": customer.source,
             "lifecycle_status": customer.lifecycle_status,
             "communication_consent": customer.communication_consent,
+            "daily_tryon_limit": customer.daily_tryon_limit,
+            "tryon_used_today": tryon_used_today,
             "notes": customer.notes, "created_at": customer.created_at,
         },
         "leads": [{
@@ -2565,6 +2577,28 @@ def admin_list_sms_notifications(
 
 class CustomerConsentIn(BaseModel):
     communication_consent: bool
+
+
+class CustomerTryOnLimitIn(BaseModel):
+    daily_tryon_limit: int | None = Field(default=None, ge=0, le=1000)
+
+
+@router.patch("/crm/customers/{customer_id}/tryon-limit")
+def update_customer_tryon_limit(
+    customer_id: int,
+    payload: CustomerTryOnLimitIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    customer = db.scalar(select(Customer).where(Customer.id == customer_id).with_for_update())
+    if customer is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    customer.daily_tryon_limit = payload.daily_tryon_limit
+    _audit(db, actor, "crm.customer_tryon_limit_updated", "customer", str(customer.id), {
+        "daily_tryon_limit": customer.daily_tryon_limit,
+    })
+    db.commit()
+    return {"customer_id": customer.id, "daily_tryon_limit": customer.daily_tryon_limit}
 
 
 @router.patch("/crm/customers/{customer_id}/consent")
