@@ -29,15 +29,22 @@ def public_homepage(db: Session = Depends(get_db)):
     if schedule_setting and schedule_setting.value:
         try:
             schedule = json.loads(schedule_setting.value)
-            starts = datetime.fromisoformat(schedule["starts_at"])
-            ends = datetime.fromisoformat(schedule["ends_at"])
-            now = datetime.now(timezone.utc)
-            if starts.tzinfo is None:
-                starts = starts.replace(tzinfo=timezone.utc)
-            if ends.tzinfo is None:
-                ends = ends.replace(tzinfo=timezone.utc)
-            if starts <= now < ends:
-                active_key = schedule["section_key"]
+            from zoneinfo import ZoneInfo
+            local_now = datetime.now(ZoneInfo(schedule.get("timezone") or "Asia/Kolkata"))
+            if schedule.get("schedule_type") == "weekly":
+                start_time = datetime.strptime(schedule["daily_start_time"], "%H:%M").time()
+                end_time = datetime.strptime(schedule["daily_end_time"], "%H:%M").time()
+                if local_now.weekday() in schedule.get("weekdays", []) and start_time <= local_now.time().replace(tzinfo=None) < end_time:
+                    active_key = schedule["section_key"]
+            else:
+                starts = datetime.fromisoformat(schedule["starts_at"])
+                ends = datetime.fromisoformat(schedule["ends_at"])
+                if starts.tzinfo is None:
+                    starts = starts.replace(tzinfo=timezone.utc)
+                if ends.tzinfo is None:
+                    ends = ends.replace(tzinfo=timezone.utc)
+                if starts <= datetime.now(timezone.utc) < ends:
+                    active_key = schedule["section_key"]
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
             active_key = permanent_key
     stmt = select(HomepageSection).where(
