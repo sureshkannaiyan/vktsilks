@@ -1183,7 +1183,81 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
  #account.vkt-page-overlay .vkt-account-topbar .vkt-modal-brand{margin:0 42px 0 0!important}
  #account.vkt-page-overlay .vkt-account-topbar .vkt-account-head{margin:0!important;width:100%}
 }
-</style></head>
+</style>
+<style id="vkt-desktop-catalog-toolbar-refinement">
+/* Desktop catalogue filters: balanced single-row controls with consistent sizing. */
+@media (min-width: 1101px) {
+  #shop .vkt-catalog-toolbar {
+    display: grid !important;
+    grid-template-columns: minmax(220px, 1.35fr) minmax(155px, 1fr) minmax(155px, 1fr) minmax(205px, 1.25fr) minmax(112px, .58fr) minmax(112px, .58fr) !important;
+    align-items: end !important;
+    gap: 14px !important;
+    padding: 20px 22px !important;
+    margin: 22px 0 14px !important;
+    border: 1px solid #e6d7c3 !important;
+    border-radius: 18px !important;
+    background: linear-gradient(135deg, #fffaf1 0%, #f8f0e5 100%) !important;
+    box-shadow: 0 8px 22px rgba(91, 46, 53, .07) !important;
+  }
+  #shop .vkt-catalog-toolbar > label {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+    color: #64203e !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    letter-spacing: .01em !important;
+  }
+  #shop .vkt-catalog-toolbar input,
+  #shop .vkt-catalog-toolbar select {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 48px !important;
+    padding: 0 14px !important;
+    border: 1px solid #d9c8b4 !important;
+    border-radius: 11px !important;
+    background-color: #fffefa !important;
+    color: #392c32 !important;
+    font: 14px Georgia, serif !important;
+    box-shadow: inset 0 1px 2px rgba(65, 42, 35, .035) !important;
+  }
+  #shop .vkt-catalog-toolbar input:focus,
+  #shop .vkt-catalog-toolbar select:focus {
+    outline: 2px solid rgba(157, 18, 76, .18) !important;
+    border-color: #9d124c !important;
+    outline-offset: 1px !important;
+  }
+  #shop .vkt-catalog-toolbar #vkt-apply-filters,
+  #shop .vkt-catalog-toolbar #vkt-clear-filters {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 46px !important;
+    margin: 0 !important;
+    padding: 0 12px !important;
+    border-radius: 24px !important;
+    font: 700 14px Georgia, serif !important;
+    white-space: nowrap !important;
+    justify-self: stretch !important;
+    align-self: end !important;
+  }
+  #shop .vkt-catalog-toolbar #vkt-apply-filters {
+    background: linear-gradient(110deg, #70163f, #a31558) !important;
+    border: 1px solid #70163f !important;
+    color: #fffaf2 !important;
+    box-shadow: 0 4px 10px rgba(112, 22, 63, .14) !important;
+  }
+  #shop .vkt-catalog-toolbar #vkt-clear-filters {
+    background: #fffaf2 !important;
+    border: 1px solid #a33a63 !important;
+    color: #851747 !important;
+  }
+}
+</style>
+</head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
 <header class="head">
