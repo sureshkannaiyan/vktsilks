@@ -161,6 +161,36 @@ def test_tryon_provider_wallet_exhaustion_is_reported_to_customer(monkeypatch):
     assert "add AI credits" in str(exc.value)
 
 
+def test_pruna_is_always_primary_even_if_legacy_provider_setting_says_openai(monkeypatch):
+    import app.jobs as jobs
+
+    calls = []
+    def run_coroutine(coro):
+        try:
+            coro.send(None)
+        except StopIteration as result:
+            return result.value
+
+    async def pruna_success(*args, **kwargs):
+        calls.append("pruna")
+        return b"pruna-image"
+
+    async def gpt_should_not_run(*args, **kwargs):
+        calls.append("gpt")
+        raise AssertionError("GPT must only run when Pruna fails")
+
+    monkeypatch.setattr(jobs.asyncio, "run", run_coroutine)
+    monkeypatch.setattr(jobs, "_run_pruna", pruna_success)
+    monkeypatch.setattr(jobs, "_run_openai_fallback", gpt_should_not_run)
+    monkeypatch.setattr(jobs.settings, "tryon_provider", "openai")
+    monkeypatch.setattr(jobs.settings, "tryon_fallback_enabled", False)
+
+    result, provider = jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
+    assert result == b"pruna-image"
+    assert provider == "primary"
+    assert calls == ["pruna"]
+
+
 def test_tryon_fallback_success_does_not_block_when_pruna_wallet_is_low(monkeypatch):
     import httpx
     import app.jobs as jobs
