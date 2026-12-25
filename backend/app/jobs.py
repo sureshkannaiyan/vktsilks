@@ -28,20 +28,27 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
         return asyncio.run(_run_pruna(person, garment, garment_name, prompt=kiosk_prompt)), "primary"
     except Exception as primary_error:
         primary_response = getattr(primary_error, "response", None)
-        primary_status = getattr(primary_response, "status_code", None) or getattr(primary_error, "status_code", None)
+        primary_status = getattr(primary_response, "status_code", None)
+        if primary_status is None:
+            primary_status = getattr(primary_error, "status_code", None)
+        try:
+            primary_status = int(primary_status) if primary_status is not None else None
+        except (TypeError, ValueError):
+            primary_status = None
         primary_detail = " ".join((
             str(primary_error),
             str(getattr(primary_response, "text", "") or ""),
             str(getattr(primary_response, "content", b"") or b""),
         )).lower()
-        primary_low = (
-            provider_credits_low(primary_error)
-            or primary_status == 402
-            or any(term in primary_detail for term in (
+        # Keep the HTTP 402 check independent of provider-specific error parsing:
+        # Pruna reports wallet exhaustion as Payment Required, even when its
+        # response body does not use a standard quota/billing error code.
+        primary_low = primary_status == 402 or provider_credits_low(primary_error) or any(
+            term in primary_detail for term in (
                 "insufficient_quota", "insufficient credit", "insufficient credits",
                 "wallet balance", "low balance", "payment required",
                 "billing limit", "quota exceeded", "out of credits",
-            ))
+            )
         )
         # GPT is the required fallback whenever Pruna fails, including provider
         # timeout, API/configuration errors, and insufficient Pruna wallet balance.
