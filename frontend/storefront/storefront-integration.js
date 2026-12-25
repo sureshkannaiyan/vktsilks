@@ -576,7 +576,19 @@ function tryOn(product, preferredVariantId=null){
  function hideKioskCountdown(){const layer=document.getElementById('vkt-kiosk-countdown');if(layer)layer.remove();}
  function showKioskScanner(){
   let scanner=$id('vkt-kiosk-processing');
-  if(!scanner){scanner=document.createElement('div');scanner.id='vkt-kiosk-processing';scanner.className='vkt-kiosk-processing';scanner.innerHTML='<span class="vkt-kiosk-scanline"></span><span class="vkt-kiosk-scan-glow"></span><span class="vkt-kiosk-processing-label">Creating your VKT look…</span>';$id('vkt-live-stage').append(scanner);}
+  if(!scanner){
+   scanner=document.createElement('div');scanner.id='vkt-kiosk-processing';scanner.className='vkt-kiosk-processing';
+   const source=document.createElement('img');source.className='vkt-kiosk-source-image';source.alt='Selected source photo for Virtual Try-On';source.draggable=false;
+   const horizontal=document.createElement('span');horizontal.className='vkt-kiosk-scanline';horizontal.setAttribute('aria-hidden','true');
+   const vertical=document.createElement('span');vertical.className='vkt-kiosk-scanline-vertical';vertical.setAttribute('aria-hidden','true');
+   const glow=document.createElement('span');glow.className='vkt-kiosk-scan-glow';glow.setAttribute('aria-hidden','true');
+   const stars=document.createElement('span');stars.className='vkt-kiosk-stars';stars.setAttribute('aria-hidden','true');
+   for(let i=0;i<12;i++){const star=document.createElement('i');star.style.setProperty('--star-x',(5+Math.random()*90)+'%');star.style.setProperty('--star-y',(8+Math.random()*78)+'%');star.style.setProperty('--star-delay',(Math.random()*2.8)+'s');stars.append(star);}
+   const label=document.createElement('span');label.className='vkt-kiosk-processing-label';label.textContent='Creating your VKT look…';
+   scanner.append(source,horizontal,vertical,glow,stars,label);$id('vkt-live-stage').append(scanner);
+  }
+  const source=scanner.querySelector('.vkt-kiosk-source-image');
+  if(source&&processingPreviewUrl)source.src=processingPreviewUrl;
   scanner.hidden=false;
  }
  function hideKioskScanner(){const scanner=$id('vkt-kiosk-processing');if(scanner)scanner.remove();}
@@ -633,7 +645,12 @@ function tryOn(product, preferredVariantId=null){
   let image=$id('vkt-generated-image'),switchButton=$id('vkt-back-live');
   if(!image){image=document.createElement('img');image.id='vkt-generated-image';image.alt='Generated Virtual Try-On result';image.className='vkt-generated-image-overlay';stage.append(image);}
   if(!switchButton){switchButton=document.createElement('button');switchButton.type='button';switchButton.id='vkt-back-live';switchButton.className='vkt-back-live-overlay';switchButton.textContent='◉ Live Camera';switchButton.setAttribute('aria-label','Switch back to live camera');switchButton.onclick=returnToLive;stage.append(switchButton);}
-  image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;hideKioskScanner();hideKioskCountdown();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
+  image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;
+  let brandMark=$id('vkt-generated-brand-mark');
+  if(!brandMark){brandMark=document.createElement('img');brandMark.id='vkt-generated-brand-mark';brandMark.className='vkt-generated-brand-mark';brandMark.src='/assets/images/vkt-brand-logo.webp';brandMark.alt='VKT Silks & Sarees';stage.append(brandMark);}
+  let credit=$id('vkt-generated-credit');
+  if(!credit){credit=document.createElement('span');credit.id='vkt-generated-credit';credit.className='vkt-generated-credit';credit.textContent='Developed by Menmozhi Technologies Pvt Ltd';stage.append(credit);}
+  brandMark.hidden=false;credit.hidden=false;hideKioskScanner();hideKioskCountdown();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
   setStatus('Your VKT Virtual Try-On is ready. Select Live Camera to return to the webcam.');
  }
  async function returnToLive(){
@@ -1079,6 +1096,18 @@ vktReferenceKioskStyle.textContent=`
 #vkt-kiosk-mode .vkt-kiosk-processing{position:absolute;inset:0;z-index:5;display:grid;place-items:center;overflow:hidden;background:#24113a}
 #vkt-kiosk-mode .vkt-kiosk-processing[hidden]{display:none}
 #vkt-kiosk-mode .vkt-kiosk-processing>img{width:100%;height:100%;object-fit:contain;filter:saturate(.96)}
+#vkt-kiosk-mode .vkt-kiosk-processing>img.vkt-kiosk-source-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:none;z-index:1;background:#24113a}
+#vkt-kiosk-mode .vkt-kiosk-scanline{z-index:3;pointer-events:none}
+#vkt-kiosk-mode .vkt-kiosk-scanline-vertical{position:absolute;top:0;bottom:0;left:0;width:3px;z-index:3;pointer-events:none;background:linear-gradient(180deg,transparent 0%,#f6dcff 20%,#fff 50%,#f6dcff 80%,transparent 100%);box-shadow:0 0 14px 4px #d66aff;animation:vktKioskScanVertical 2.8s ease-in-out infinite}
+#vkt-kiosk-mode .vkt-kiosk-scan-glow{z-index:2}
+#vkt-kiosk-mode .vkt-kiosk-stars{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+#vkt-kiosk-mode .vkt-kiosk-stars i{position:absolute;left:var(--star-x);top:var(--star-y);width:5px;height:5px;border-radius:50%;background:#fff8cf;box-shadow:0 0 8px 3px #f4c8ff;opacity:0;animation:vktKioskStar 2.6s ease-in-out var(--star-delay) infinite}
+#vkt-kiosk-mode .vkt-kiosk-processing-label{z-index:5}
+#vkt-kiosk-mode .vkt-generated-brand-mark{position:absolute!important;top:16px!important;right:16px!important;z-index:10!important;width:clamp(64px,8vw,112px)!important;height:auto!important;max-height:58px!important;object-fit:contain!important;padding:4px!important;border-radius:8px!important;background:#fffdf0dd!important;box-shadow:0 2px 10px #0003!important}
+#vkt-kiosk-mode .vkt-generated-credit{position:absolute!important;left:50%!important;bottom:7px!important;transform:translateX(-50%)!important;z-index:10!important;color:#fff!important;font:500 8px/1.2 Arial,sans-serif!important;letter-spacing:.15px!important;text-shadow:0 1px 4px #000!important;white-space:nowrap!important;pointer-events:none!important}
+@keyframes vktKioskScanVertical{0%{left:0;opacity:.35}8%{opacity:1}92%{opacity:1}100%{left:100%;opacity:.35}}
+@keyframes vktKioskStar{0%,100%{opacity:0;transform:scale(.35) rotate(0)}35%,65%{opacity:1;transform:scale(1.25) rotate(45deg)}}
+@media(prefers-reduced-motion:reduce){#vkt-kiosk-mode .vkt-kiosk-scanline-vertical,#vkt-kiosk-mode .vkt-kiosk-stars i{animation:none;opacity:.45}}
 #vkt-kiosk-mode .vkt-kiosk-scanline{position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,#f6dcff 20%,#fff 50%,#f6dcff 80%,transparent);box-shadow:0 0 14px 4px #d66aff;animation:vktKioskScan 2.4s ease-in-out infinite}
 #vkt-kiosk-mode .vkt-kiosk-scan-glow{position:absolute;inset:0;background:linear-gradient(180deg,transparent 0%,#bd68ff24 48%,transparent 100%);background-size:100% 38%;background-repeat:no-repeat;animation:vktKioskGlow 2.4s linear infinite;pointer-events:none}
 #vkt-kiosk-mode .vkt-kiosk-processing-label{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 15px;border-radius:24px;background:#4b087dcc;color:#fff;font-size:clamp(10px,1.2vw,14px);font-weight:700;white-space:nowrap;box-shadow:0 3px 14px #210b3a55}
