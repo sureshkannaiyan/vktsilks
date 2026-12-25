@@ -201,6 +201,7 @@ class Order(Base):
     shipping_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     grand_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     customer_notes: Mapped[str] = mapped_column(Text, default="")
+    gst_number: Mapped[str | None] = mapped_column(String(15), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
