@@ -1067,8 +1067,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadEmailRecipients(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
     if(user.role==="super_admin") {
       $("usersTab").classList.remove("hidden");
-      await Promise.all([loadSettings(),loadSections(),loadUsers(),loadCMSSections()]);
+      await Promise.all([loadSettings(),loadSections(),loadUsers()]);
     } else $("usersTab").classList.add("hidden");
+    if(["super_admin","admin","staff"].includes(user.role)) await loadCMSSections();
   }
   $("loginBtn").onclick = async () => {
     $("loginMessage").textContent="Signing in…";
