@@ -1552,7 +1552,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       const startValue=$("campStart").value,endValue=$("campEnd").value;
       if(!$("campName").value.trim())throw new Error("Enter a campaign name.");
       if(!startValue||!endValue||new Date(endValue)<=new Date(startValue))throw new Error("Enter a valid campaign start and end date.");
-      if(target==="products"&&(!value.length||value.some(x=>!/^\\d+$/.test(x))))throw new Error("Enter valid comma-separated product IDs.");
+      if(target==="products"&&(!value.length||value.some(x=>!/^\d+$/.test(x))))throw new Error("Enter valid comma-separated product IDs.");
       if(target==="category"&&!value.length)throw new Error("Enter at least one product category.");
       const weekdays=Array.from($("campWeekdays").querySelectorAll("input:checked")).map(x=>Number(x.value));
       const payload={name:$("campName").value.trim(),description:$("campDescription").value,discount_type:$("campType").value,discount_value:Number($("campValue").value),max_discount_amount:$("campMaxDiscount").value?Number($("campMaxDiscount").value):null,starts_at:new Date(startValue).toISOString(),ends_at:new Date(endValue).toISOString(),priority:Number($("campPriority").value),apply_to_all:target==="all",product_ids:target==="products"?value.map(Number):[],categories:target==="category"?value:[],campaign_type:schedule,daily_start_time:schedule==="hourly"?$("campDailyStart").value:null,daily_end_time:schedule==="hourly"?$("campDailyEnd").value:null,weekdays:schedule==="hourly"?weekdays:null};
