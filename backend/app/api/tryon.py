@@ -265,7 +265,7 @@ def create_tryon_job(
         _private_path(relative_garment).write_bytes(garment_bytes)
 
     job = TryOnJob(
-        customer_id=customer.id, created_by_user_id=user.id,
+        customer_id=customer.id if customer is not None else None, created_by_user_id=user.id,
         product_id=product.id if product else None,
         garment_image_path=relative_garment, garment_name=garment_name,
         status="queued", input_image_path=relative_input,
