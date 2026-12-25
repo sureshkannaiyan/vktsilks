@@ -232,12 +232,32 @@ async function loadCategories(){
 }
 function updateStorefrontAccountButton(user){
  const button=$('.signin-tool');if(!button)return;
- const name=String(user?.full_name||user?.name||'').trim();
- const first=name?name.split(/\s+/)[0]:'My Account';
  const signedIn=!!token;
- button.setAttribute('aria-label',signedIn?'Open your VKT customer account':'Sign in to your account');
- const label=button.querySelector('span');if(label)label.textContent=signedIn?first:'Sign In';
+ button.setAttribute('aria-label',signedIn?'Open your VKT profile menu':'Sign in to your account');
+ button.setAttribute('title',signedIn?'My Profile':'Sign In');
  button.dataset.authenticated=signedIn?'true':'false';
+ let menu=document.getElementById('vkt-profile-menu');
+ if(!menu){
+  menu=document.createElement('div');menu.id='vkt-profile-menu';menu.className='vkt-profile-menu';menu.hidden=true;
+  menu.innerHTML='<button type="button" data-profile-tab="orders">My Orders</button><button type="button" data-profile-tab="addresses">Addresses</button><button type="button" data-profile-tab="wishlist">Wishlist</button><button type="button" data-profile-tab="profile">My Profile</button>';
+  button.parentElement.style.position='relative';button.parentElement.append(menu);
+  menu.addEventListener('click',async event=>{
+   const item=event.target.closest('[data-profile-tab]');if(!item)return;
+   menu.hidden=true;
+   try{await openAccount();document.querySelector('#account [data-tab="'+item.dataset.profileTab+'"]')?.click();}
+   catch(error){note(error.message||'Unable to open your account.');}
+  });
+ }
+ menu.hidden=true;
+ button.onclick=async event=>{
+  event.preventDefault();event.stopPropagation();
+  if(!token){showModal('account');return;}
+  menu.hidden=!menu.hidden;
+ };
+ if(!document.documentElement.dataset.vktProfileMenuBound){
+  document.addEventListener('click',event=>{if(!event.target.closest('.signin-tool')&&!event.target.closest('#vkt-profile-menu')){const current=document.getElementById('vkt-profile-menu');if(current)current.hidden=true;}});
+  document.documentElement.dataset.vktProfileMenuBound='true';
+ }
 }
 async function restoreStorefrontSession(){
  if(!token){updateStorefrontAccountButton(null);return;}
