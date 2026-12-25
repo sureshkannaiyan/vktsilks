@@ -21,10 +21,7 @@ def public_site_settings(db: Session = Depends(get_db)):
 
 @router.get("/homepage")
 def public_homepage(db: Session = Depends(get_db)):
-    permanent_setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_permanent_design_key"))
-    legacy_active = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
-    permanent_key = permanent_setting.value if permanent_setting and permanent_setting.value else (legacy_active.value if legacy_active else None)
-    active_key = permanent_key
+    active_key = None
     schedule_setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_seasonal_schedule"))
     if schedule_setting and schedule_setting.value:
         try:
@@ -46,12 +43,11 @@ def public_homepage(db: Session = Depends(get_db)):
                 if starts <= datetime.now(timezone.utc) < ends:
                     active_key = schedule["section_key"]
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
-            active_key = permanent_key
+            active_key = None
     stmt = select(HomepageSection).where(
         HomepageSection.is_visible.is_(True), HomepageSection.is_published.is_(True)
     )
-    if active_key:
-        stmt = stmt.where((HomepageSection.section_type != "custom_html") | (HomepageSection.section_key == active_key))
+    stmt = stmt.where((HomepageSection.section_type != "custom_html") | (HomepageSection.section_key == active_key))
     sections = db.scalars(stmt.order_by(HomepageSection.sort_order.asc(), HomepageSection.id.asc())).all()
     return [{
         "section_key": section.section_key,
