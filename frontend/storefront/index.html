@@ -1062,7 +1062,18 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
  #account.vkt-page-overlay .vkt-account-footer button[onclick*="hideModal"]{min-height:42px}
 }
 </style>
-</head>
+<style id="vkt-mobile-account-burger">
+#account .vkt-account-menu-toggle{display:none}
+@media(max-width:700px){
+#account .vkt-account-menu-toggle{display:flex!important;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:48px;margin:0 0 12px;padding:11px 15px;border:1px solid #e7d8c3;border-radius:12px;background:#fffaf2;color:#64143b;font:600 15px Georgia,serif;box-shadow:0 3px 12px #4c173012}
+#account .vkt-account-menu-toggle .vkt-burger-mark{display:inline-flex;align-items:center;gap:10px}
+#account .vkt-account-menu-toggle svg{width:19px;height:19px;flex:none}
+#account .vkt-account-nav{display:none!important;grid-template-columns:1fr!important;gap:6px!important;margin:0 0 18px!important;padding:10px!important;border:1px solid #eadcc8;border-radius:14px;background:#fffdf8}
+#account .vkt-account-nav.vkt-menu-open{display:grid!important}
+#account .vkt-account-nav button{width:100%;min-height:44px;text-align:left!important;padding:11px 13px!important;border-radius:9px!important;font-size:14px!important}
+#account .vkt-account-nav button.active{background:#74163f!important;color:#fff!important}
+}
+</style></head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
 <header class="head">
