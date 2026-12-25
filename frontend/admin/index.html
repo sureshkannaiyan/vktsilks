@@ -1067,6 +1067,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   async function activateAdminWorkspace(accessToken, authenticatedUser) {
     token=accessToken;
     user=authenticatedUser;
+    // Keep the authenticated admin session for this browser tab so a normal
+    // page reload restores the workspace instead of returning to the storefront.
+    try{sessionStorage.setItem("vkt_admin_handoff_token",accessToken);}catch(_){}
     if(!user || !["super_admin","admin","staff"].includes(user.role)) {
       token="";
       user=null;
@@ -1105,7 +1108,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   $("resetPasswordBtn").onclick=async()=>{const email=$("resetEmail").value.trim(),otp=$("resetOtp").value.trim(),password=$("resetNewPassword").value;if(!/^[0-9]{6}$/.test(otp)){message("resetPasswordMessage","Enter the 6-digit verification code.");return;}if(password.length<8||password.length>12){message("resetPasswordMessage","Password must be 8–12 characters.");return;}const b=$("resetPasswordBtn");b.disabled=true;b.textContent="Updating…";try{const result=await request("/auth/password/reset",{method:"POST",body:JSON.stringify({email,otp,new_password:password})});message("resetPasswordMessage",result.message||"Password updated. You can now sign in.",true);$("password").value=password;$("forgotPasswordPanel").classList.add("hidden");$("resetVerifyPanel").classList.add("hidden");}catch(e){message("resetPasswordMessage",e.message);}finally{b.disabled=false;b.textContent="Reset password";}};
   const handoffToken=sessionStorage.getItem("vkt_admin_handoff_token");
   if(handoffToken) {
-    sessionStorage.removeItem("vkt_admin_handoff_token");
     (async()=>{
       try {
         token=handoffToken;
@@ -1114,6 +1116,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       } catch(e) {
         token="";
         user=null;
+        try{sessionStorage.removeItem("vkt_admin_handoff_token");}catch(_){}
         window.location.replace("/");
       }
     })();
