@@ -1057,7 +1057,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     const initials=user.full_name.split(/\\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
     $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
     $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
-    document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="cms"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+    document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));document.querySelector('[data-tab="cms"]').classList.toggle("hidden",!["super_admin","admin","staff"].includes(user.role));
     $("campaignEditorPanel").classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
     document.querySelector('[data-tab="tryonHistory"]').classList.toggle("hidden",!["super_admin","admin","staff"].includes(user.role));
     document.querySelector('[data-tab="reviews"]').classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
