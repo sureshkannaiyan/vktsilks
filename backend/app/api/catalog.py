@@ -16,6 +16,7 @@ def _with_campaign_prices(products: list[Product], db: Session) -> list[dict]:
         item = ProductOut.model_validate(product).model_dump()
         quote = quotes[product.id]
         item.update({
+            "campaign_base_price": quote.base_price,
             "campaign_price": quote.final_price,
             "discount_amount": quote.discount_amount,
             "campaign_id": quote.campaign_id,
