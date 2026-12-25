@@ -510,6 +510,18 @@ function tryOn(product, preferredVariantId=null){
  let products=[],categories=[];
  const variantsFor=p=>(p?.variants||[]).filter(v=>Number(v.stock_quantity)>0);
  function setStatus(message,error=false){status.textContent=message;status.classList.toggle('is-error',error);}
+ function showKioskCountdown(value){
+  let layer=$id('vkt-kiosk-countdown');
+  if(!layer){layer=document.createElement('div');layer.id='vkt-kiosk-countdown';layer.className='vkt-kiosk-countdown';$id('vkt-live-stage').append(layer);}
+  layer.textContent=String(value);layer.hidden=false;
+ }
+ function hideKioskCountdown(){const layer=$id('vkt-kiosk-countdown');if(layer)layer.remove();}
+ function showKioskScanner(){
+  let scanner=$id('vkt-kiosk-processing');
+  if(!scanner){scanner=document.createElement('div');scanner.id='vkt-kiosk-processing';scanner.className='vkt-kiosk-processing';scanner.innerHTML='<span class="vkt-kiosk-scanline"></span><span class="vkt-kiosk-scan-glow"></span><span class="vkt-kiosk-processing-label">Creating your VKT look…</span>';$id('vkt-live-stage').append(scanner);}
+  scanner.hidden=false;
+ }
+ function hideKioskScanner(){const scanner=$id('vkt-kiosk-processing');if(scanner)scanner.remove();}
  function stopCamera(){cameraRequest++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.pause();video.srcObject=null;$id('vkt-capture-person').disabled=true;$id('vkt-capture-garment').disabled=true;  }
  function close(){stopCamera();if(previewUrl)URL.revokeObjectURL(previewUrl);if(processingPreviewUrl)URL.revokeObjectURL(processingPreviewUrl);overlay.remove();document.removeEventListener('keydown',onKey);}
  function onKey(e){if(e.key==='Escape')close();}
@@ -563,7 +575,7 @@ function tryOn(product, preferredVariantId=null){
   let image=$id('vkt-generated-image'),switchButton=$id('vkt-back-live');
   if(!image){image=document.createElement('img');image.id='vkt-generated-image';image.alt='Generated Virtual Try-On result';image.className='vkt-generated-image-overlay';stage.append(image);}
   if(!switchButton){switchButton=document.createElement('button');switchButton.type='button';switchButton.id='vkt-back-live';switchButton.className='vkt-back-live-overlay';switchButton.textContent='◉ Live Camera';switchButton.setAttribute('aria-label','Switch back to live camera');switchButton.onclick=returnToLive;stage.append(switchButton);}
-  image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;const processing=$id('vkt-kiosk-processing');if(processing)processing.remove();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
+  image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;hideKioskScanner();hideKioskCountdown();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
   setStatus('Your VKT Virtual Try-On is ready. Select Live Camera to return to the webcam.');
  }
  async function returnToLive(){
@@ -623,17 +635,16 @@ function tryOn(product, preferredVariantId=null){
   if(video.readyState<2||!video.videoWidth){setStatus('Camera is warming up. Please click Generate Try-On again in a moment.',true);updateGenerate();return;}
   busy=true;updateGenerate();
   try{
-   for(let seconds=3;seconds>0;seconds--){setStatus('Get ready… capturing your photo in '+seconds+' second'+(seconds===1?'':'s'));await new Promise(resolve=>setTimeout(resolve,1000));}
+   for(let seconds=3;seconds>0;seconds--){showKioskCountdown(seconds);setStatus('Get ready… capturing your photo in '+seconds+' second'+(seconds===1?'':'s'));await new Promise(resolve=>setTimeout(resolve,1000));}
+   hideKioskCountdown();
    if(!stream||!video.videoWidth)throw new Error('Camera disconnected before capture. Please reconnect and try again.');
    const captured=await new Promise((resolve,reject)=>{const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);canvas.toBlob(blob=>blob?resolve(new File([blob],'vkt-person.jpg',{type:'image/jpeg'})):reject(new Error('Could not capture your photo. Please try again.')),'image/jpeg',.92);});
    personFile=captured;
-   // Freeze the exact captured frame in the camera stage while GPT generates the result.
+   // Freeze the captured frame using the existing preview image element; keep it in the webcam viewport.
    if(processingPreviewUrl)URL.revokeObjectURL(processingPreviewUrl);
    processingPreviewUrl=URL.createObjectURL(captured);
-   let processing=$id('vkt-kiosk-processing');
-   if(!processing){processing=document.createElement('div');processing.id='vkt-kiosk-processing';processing.className='vkt-kiosk-processing';processing.innerHTML='<img alt="Captured customer photograph being processed"><span class="vkt-kiosk-scanline"></span><span class="vkt-kiosk-scan-glow"></span><span class="vkt-kiosk-processing-label">Creating your VKT look…</span>'; $id('vkt-live-stage').append(processing);}
-   processing.querySelector('img').src=processingPreviewUrl;
-   processing.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;
+   preview.src=processingPreviewUrl;preview.hidden=false;video.hidden=true;empty.hidden=true;
+   showKioskScanner();
    setStatus('Photo captured. Starting Virtual Try-On generation…');
   }catch(error){busy=false;updateGenerate();setStatus(error.message||'Unable to capture photo.',true);return;}
   updateGenerate();setStatus('Submitting your secure Try-On request…');
@@ -1005,6 +1016,8 @@ vktReferenceKioskStyle.textContent=`
 #vkt-kiosk-mode #vkt-generate{background:linear-gradient(110deg,#b700c9,#6300a8);color:#fff}
 #vkt-kiosk-mode .vkt-kiosk-status{font-size:12px;color:#4e2b78;margin:0}
 #vkt-kiosk-mode .vkt-kiosk-credit{margin:0;text-align:center;font-size:8px;line-height:1.2;letter-spacing:.2px;color:#826b9d;opacity:.9}
+#vkt-kiosk-mode .vkt-kiosk-countdown{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:#24113a55;color:#fff;font-size:clamp(72px,18vw,220px);font-weight:900;text-shadow:0 4px 24px #35105c;pointer-events:none}
+#vkt-kiosk-mode .vkt-live-stage #vkt-live-preview{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;z-index:4;background:#24113a}
 #vkt-kiosk-mode .vkt-kiosk-processing{position:absolute;inset:0;z-index:5;display:grid;place-items:center;overflow:hidden;background:#24113a}
 #vkt-kiosk-mode .vkt-kiosk-processing[hidden]{display:none}
 #vkt-kiosk-mode .vkt-kiosk-processing>img{width:100%;height:100%;object-fit:contain;filter:saturate(.96)}
