@@ -102,15 +102,13 @@ async def _run_pruna(person: bytes, garment: bytes, garment_name: str, prompt: s
                     "The garment_images input contains the selected VKT garment/product reference. "
                     "The person_image input contains the customer captured by the live camera; that customer "
                     "is the ONLY person who may appear in the result. "
-                    "Image 2 may be a flat product-only photo or a lifestyle/catalogue photo showing "
-                    "a model or person wearing the product. In image 2, identify and use ONLY the "
-                    "intended garment/product itself; ignore the reference model/person, face, skin, "
-                    "body, pose, jewellery, accessories, background, text and watermark. Do not copy "
-                    "or blend the reference model into the result. Transfer the garment's actual "
-                    "colour, print, weave, zari, embroidery, borders, silhouette and drape as faithfully "
-                    "as possible onto the person in image 1. Preserve the live-camera person's identity, "
-                    "face, body shape, pose and background. Do not redesign the garment or add items "
-                    "that are not part of the selected product."
+                    "The garment_images input may be a flat product-only photo or a lifestyle/catalogue photo "
+                    "showing a model wearing the product. Identify and use ONLY the intended garment from "
+                    "garment_images; ignore the reference model/person, face, skin, body, pose, jewellery, "
+                    "accessories, background, text and watermark. Do not copy or blend the reference model. "
+                    "Transfer the garment's actual colour, print, weave, zari, embroidery, borders, silhouette "
+                    "and drape onto the person_image customer. Preserve that customer's identity, face, body "
+                    "shape, pose and background. Do not redesign the garment or add unrelated items."
                 ),
                 "preserve_input_size": True,
                 "output_format": "jpg",
