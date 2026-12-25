@@ -318,8 +318,13 @@ def create_tryon_job(
         "message": "Your photo is queued. You can continue browsing while it is being processed.",
     }
 
-def _authorise_tryon_job(db: Session, job: TryOnJob, user: User) -> None:
+def _authorise_tryon_job(db: Session, job: TryOnJob, user: User, *, allow_kiosk_creator: bool = False) -> None:
     if user.role == "super_admin":
+        return
+    # The kiosk operator may retrieve the generated kiosk result for the active session.
+    # This does not grant access to the original customer photograph or other users' jobs.
+    if (allow_kiosk_creator and job.garment_name == "KIOSK_SELF_CAPTURED_CLOTH"
+            and job.created_by_user_id == user.id and user.role in {"admin", "staff", "super_admin"}):
         return
     # Only Super Admin may inspect uploaded or generated images for other users.
     if user.role != "customer":
@@ -397,7 +402,10 @@ def get_tryon_job(job_id: int, db: Session = Depends(get_db), user: User = Depen
     job = db.get(TryOnJob, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Try-On job not found.")
-    _authorise_tryon_job(db, job, user)
+    # Admin/staff who created a kiosk job may poll its status; this exposes metadata only.
+    if not (user.role in {"admin", "staff"} and job.garment_name == "KIOSK_SELF_CAPTURED_CLOTH"
+            and job.created_by_user_id == user.id):
+        _authorise_tryon_job(db, job, user)
     message = None
     if job.status == "failed" and (job.error_message or "").startswith("ai_credits_low:"):
         providers = [name for name in job.error_message.split(":", 1)[1].split(",") if name]
@@ -455,7 +463,7 @@ def get_tryon_result(job_id: int, db: Session = Depends(get_db), user: User = De
     job = db.get(TryOnJob, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Try-On job not found.")
-    _authorise_tryon_job(db, job, user)
+    _authorise_tryon_job(db, job, user, allow_kiosk_creator=True)
     if job.status != "completed" or not job.result_image_path:
         raise HTTPException(status_code=404, detail="Try-On result not found.")
     path = _private_path(job.result_image_path)
