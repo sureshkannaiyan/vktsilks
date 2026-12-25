@@ -83,6 +83,7 @@ class CheckoutIn(BaseModel):
     address_id: int | None = None
     shipping_address: AddressIn | None = None
     customer_notes: str = Field(default="", max_length=1000)
+    gst_number: str | None = Field(default=None, min_length=15, max_length=15, pattern=r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
     coupon_code: str | None = Field(default=None, max_length=40)
 
     @model_validator(mode="after")
@@ -419,6 +420,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         coupon_code=coupon.code if coupon else None, coupon_discount=coupon_discount,
         shipping_fee=shipping, grand_total=grand_total,
         customer_notes=payload.customer_notes,
+        gst_number=payload.gst_number.upper().strip() if payload.gst_number else None,
     )
     db.add(order)
     db.flush()
