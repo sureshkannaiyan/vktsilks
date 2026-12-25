@@ -1306,7 +1306,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     let page=0;
     const totalPages=Math.ceil(items.length/pageSize);
     const render=()=>{
-      items.forEach((el,index)=>{el.hidden=index<page*pageSize||index>=(page+1)*pageSize;});
+      items.forEach((el,index)=>{el.style.display=(index<page*pageSize||index>=(page+1)*pageSize)?"none":"";});
       pager.innerHTML="";
       const previous=document.createElement("button");previous.type="button";previous.className="secondary report-page-arrow";previous.setAttribute("aria-label","Previous page");previous.title="Previous page";previous.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';previous.disabled=page===0;
       const info=document.createElement("span");info.className="muted";info.textContent=(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,items.length)+" of "+items.length;
