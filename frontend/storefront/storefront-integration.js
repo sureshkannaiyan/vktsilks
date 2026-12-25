@@ -396,11 +396,29 @@ function login(){
   const verify=mode==='register_verify'||mode==='reset_verify';
   const reset=mode==='forgot'||mode==='reset_verify';
   const title=reg?'Create Account':reset?'Reset Password':'My Account';
-  const passwordField=mode==='login'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="current-password"></label>':mode==='register'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"><small>Password must be 8–12 characters.</small></label>':mode==='reset_verify'?'<label>New password<input name="new_password" type="password" required minlength="8" maxlength="12" autocomplete="new-password"><small>Password must be 8–12 characters.</small></label>':'';
+  const passwordField=mode==='login'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="current-password"></label>':mode==='register'?'<label>Password<input name="password" type="password" required minlength="8" maxlength="12" autocomplete="new-password" data-password-live><small class="vkt-password-feedback" data-password-feedback aria-live="polite">Use 8–12 characters with uppercase, lowercase, a number and a special character.</small></label>':mode==='reset_verify'?'<label>New password<input name="new_password" type="password" required minlength="8" maxlength="12" autocomplete="new-password" data-password-live><small class="vkt-password-feedback" data-password-feedback aria-live="polite">Use 8–12 characters with uppercase, lowercase, a number and a special character.</small></label>':'';
   const emailField='<label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>';
   const otpField=verify?'<label>Email verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required><small>Enter the 6-digit code sent to your email. It expires in 10 minutes.</small></label>':'';
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><div class="vkt-modal-brand"><img src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><strong>VKT Silks &amp; Sarees</strong></div><h2>'+title+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required minlength="2" maxlength="180" autocomplete="name"></label><label>Mobile number<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>':'')+emailField+passwordField+otpField+'<button class="btn" type="submit">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':mode==='register_verify'?'Verify & Create Account':mode==='forgot'?'Send reset code':'Update Password')+'</button></form><p id="vkt-auth-message" role="status" aria-live="polite">'+(verify?'Enter the 6-digit code sent to your email.':'')+'</p><p id="vkt-auth-links">'+(mode==='login'?'<button type="button" class="vkt-auth-link" data-auth-action="forgot">Forgot password?</button><span>·</span><button type="button" class="vkt-auth-link" data-auth-action="switch">Create an account</button>':reg?'<button type="button" class="vkt-auth-link" data-auth-action="switch">Already registered? Sign in</button>':reset?'<button type="button" class="vkt-auth-link" data-auth-action="switch">Back to sign in</button>':'')+'</p>';
   const form=$('#vkt-auth');
+  const livePassword=form.querySelector('[data-password-live]');
+  if(livePassword){
+   const feedback=form.querySelector('[data-password-feedback]');
+   const validatePassword=()=>{
+    const value=livePassword.value,missing=[];
+    if(value.length<8)missing.push('at least 8 characters');
+    if(value.length>12)missing.push('no more than 12 characters');
+    if(!/[A-Z]/.test(value))missing.push('one uppercase letter');
+    if(!/[a-z]/.test(value))missing.push('one lowercase letter');
+    if(!/[0-9]/.test(value))missing.push('one number');
+    if(!/[^A-Za-z0-9]/.test(value))missing.push('one special character');
+    feedback.textContent=missing.length?'Missing: '+missing.join(', ')+'.':'Requirement met';
+    feedback.classList.toggle('is-valid',missing.length===0);
+    feedback.classList.toggle('is-invalid',missing.length>0&&value.length>0);
+   };
+   livePassword.addEventListener('input',validatePassword);
+   validatePassword();
+  }
   for(const key of ['full_name','phone','email','password','otp','new_password']){const input=form.elements.namedItem(key);if(input&&values[key])input.value=values[key];}
   form.onsubmit=async e=>{
    e.preventDefault();
