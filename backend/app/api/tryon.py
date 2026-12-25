@@ -20,7 +20,7 @@ from rq import Queue, Retry
 from ..config import settings
 from ..db import get_db
 from ..models import Product, ProductVariant, TryOnJob
-from ..models_platform import Customer, CustomerActivity, User
+from ..models_platform import Customer, SiteSetting, CustomerActivity, User
 from ..security import get_current_user
 from ..services.ai_credits import AICreditsLow
 
@@ -232,20 +232,26 @@ def create_tryon_job(
     else:
         raise HTTPException(status_code=403, detail="Virtual Try-On is available to customers and authorized administration accounts.")
 
-    if customer is not None and not kiosk_mode and customer.daily_tryon_limit is not None:
-        day_start = _india_day_start_utc_naive()
-        used_today = int(db.scalar(select(func.count(TryOnJob.id)).where(
-            TryOnJob.customer_id == customer.id,
-            TryOnJob.created_at >= day_start,
-            TryOnJob.status.notin_(["failed", "deleted"]),
-        )) or 0)
-        if customer.daily_tryon_limit == 0 or used_today >= customer.daily_tryon_limit:
-            remaining = max(0, customer.daily_tryon_limit - used_today)
-            raise HTTPException(
-                status_code=429,
-                detail=f"Daily Virtual Try-On limit reached ({used_today}/{customer.daily_tryon_limit}). Please try again tomorrow.",
-                headers={"X-TryOn-Limit": str(customer.daily_tryon_limit), "X-TryOn-Used": str(used_today), "X-TryOn-Remaining": str(remaining)},
-            )
+    if customer is not None and not kiosk_mode:
+        global_limit_setting = db.scalar(select(SiteSetting).where(
+            SiteSetting.key == "customer_daily_tryon_limit"
+        ))
+        global_daily_limit = global_limit_setting.value if global_limit_setting else None
+        if global_daily_limit is not None:
+            global_daily_limit = int(global_daily_limit)
+            day_start = _india_day_start_utc_naive()
+            used_today = int(db.scalar(select(func.count(TryOnJob.id)).where(
+                TryOnJob.customer_id == customer.id,
+                TryOnJob.created_at >= day_start,
+                TryOnJob.status.notin_(["failed", "deleted"]),
+            )) or 0)
+            if global_daily_limit == 0 or used_today >= global_daily_limit:
+                remaining = max(0, global_daily_limit - used_today)
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Daily Virtual Try-On limit reached ({used_today}/{global_daily_limit}). Please try again tomorrow.",
+                    headers={"X-TryOn-Limit": str(global_daily_limit), "X-TryOn-Used": str(used_today), "X-TryOn-Remaining": str(remaining)},
+                )
 
     product = None
     selected_variant = None
