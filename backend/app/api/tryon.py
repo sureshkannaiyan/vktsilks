@@ -142,7 +142,7 @@ async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str,
             "If the customer is holding or spreading a loose fabric, infer the most plausible garment only from the visible textile and context; do not force a saree drape when the item is clearly another clothing type. "
             "Preserve the exact visible garment's colour, print, pattern, weave, texture, border, zari, embroidery, stitching and design details. Do not invent a different garment, pattern, colour or embellishment. "
             "The customer in the photograph is the ONLY wearer. Preserve their identity, face, skin tone, body shape, proportions, hair, pose, hands and background. Adapt the garment naturally to their body without changing their appearance or creating another person. "
-            "Do not add text, logos, watermarks, extra people, jewellery or unrelated accessories. Return only the finished photorealistic try-on image."
+            "Do not add text, logos, watermarks, extra people, jewellery or unrelated accessories. Never reproduce the VKT logo or any store/company/brand logo, emblem, badge, signage or label, even if branding appears in either input photo. Keep the background natural and unbranded. Return only the finished photorealistic try-on image."
         )
     else:
         prompt = ("Create a photorealistic virtual garment try-on edit. The first image is the live-camera person and is the ONLY wearer. "
@@ -150,6 +150,7 @@ async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str,
         "Identify and extract ONLY the exact target garment from the second image. Ignore and do not copy any person, face, skin, body, pose, mannequin, accessories, background, text or watermark in that product photograph. "
         "Use the extracted garment as the clothing reference and dress the first-image person with it. Never transfer the product-photo model/person into the result. "
         "Preserve the first person's identity, face, body proportions, pose, hands, camera framing, background and lighting. "
+        "Do not include any VKT/store/company/brand logo, emblem, badge, signage, label, text or watermark in the result, even if visible in either input photo; keep the background natural and unbranded. "
         "Preserve the garment's original textile pattern, colour, border, zari, embroidery, weave, drape and details; do not invent logos, accessories or redesign it. "
         f"Product: {product_name[:180]}. Return only the edited photograph.")
     async with httpx.AsyncClient(timeout=httpx.Timeout(settings.tryon_timeout_seconds, connect=10)) as client:
