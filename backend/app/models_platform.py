@@ -199,6 +199,7 @@ class Order(Base):
     coupon_code: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     coupon_discount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     shipping_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    tax_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
     grand_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     customer_notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
@@ -221,6 +222,8 @@ class OrderItem(Base):
     campaign_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     bulk_discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    gst_percentage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    gst_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
     line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
 
 
