@@ -428,7 +428,7 @@ async function showCustomerDashboard(user){
    const logoutButton=accountFooter?.querySelector('#vkt-account-logout');
    if(logoutButton){
     logoutButton.classList.add('vkt-account-menu-logout');
-    logoutButton.innerHTML='<span aria-hidden="true">↪</span> Sign Out';
+    logoutButton.innerHTML='Sign Out';
     accountNav.appendChild(logoutButton);
    }
    accountFooter?.remove();
