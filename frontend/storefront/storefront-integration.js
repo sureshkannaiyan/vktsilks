@@ -401,6 +401,35 @@ function login(){
   const otpField=verify?'<label>Email verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required><small>Enter the 6-digit code sent to your email. It expires in 10 minutes.</small></label>':'';
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><div class="vkt-modal-brand"><img src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><strong>VKT Silks &amp; Sarees</strong></div><h2>'+title+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required minlength="2" maxlength="180" autocomplete="name"></label><label>Mobile number<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>':'')+emailField+passwordField+otpField+'<button class="btn" type="submit">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':mode==='register_verify'?'Verify & Create Account':mode==='forgot'?'Send reset code':'Update Password')+'</button></form><p id="vkt-auth-message" role="status" aria-live="polite">'+(verify?'Enter the 6-digit code sent to your email.':'')+'</p><p id="vkt-auth-links">'+(mode==='login'?'<button type="button" class="vkt-auth-link" data-auth-action="forgot">Forgot password?</button><span>·</span><button type="button" class="vkt-auth-link" data-auth-action="switch">Create an account</button>':reg?'<button type="button" class="vkt-auth-link" data-auth-action="switch">Already registered? Sign in</button>':reset?'<button type="button" class="vkt-auth-link" data-auth-action="switch">Back to sign in</button>':'')+'</p>';
   const form=$('#vkt-auth');
+  if(verify){
+   form.insertAdjacentHTML('afterend','<div class="vkt-otp-resend"><span data-otp-countdown aria-live="polite">You can resend the code in 90 seconds.</span><button type="button" class="vkt-auth-link" data-otp-resend disabled>Resend OTP</button></div>');
+   const countdown=form.parentElement.querySelector('[data-otp-countdown]');
+   const resendButton=form.parentElement.querySelector('[data-otp-resend]');
+   const updateCountdown=()=>{
+    const remaining=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));
+    countdown.textContent=remaining>0?'Resend available in '+remaining+' seconds.':'Didn’t receive the email?';
+    resendButton.disabled=remaining>0;
+   };
+   updateCountdown();
+   resendTimer=setInterval(updateCountdown,1000);
+   resendButton.addEventListener('click',async()=>{
+    if(resendButton.disabled)return;
+    resendButton.disabled=true;resendButton.textContent='Sending…';
+    try{
+     if(mode==='register_verify'){
+      await api('/auth/register/request-otp',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password})});
+     }else{
+      await api('/auth/password/forgot',{method:'POST',body:JSON.stringify({email:values.email})});
+     }
+     resendUntil=Date.now()+90000;
+     countdown.textContent='Resend available in 90 seconds.';
+     $('#vkt-auth-message').textContent='If the address is eligible, a new verification code has been sent.';
+    }catch(error){
+     $('#vkt-auth-message').textContent=error.message||'Unable to resend the verification code.';
+     updateCountdown();
+    }finally{resendButton.textContent='Resend OTP';}
+   });
+  }
   const livePassword=form.querySelector('[data-password-live]');
   if(livePassword){
    const feedback=form.querySelector('[data-password-feedback]');
@@ -439,7 +468,7 @@ function login(){
     }
     if(mode==='register'){
      await api('/auth/register/request-otp',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password})});
-     mode='register_verify';render();return;
+     mode='register_verify';resendUntil=Date.now()+90000;render();return;
     }
     if(mode==='register_verify'){
      const d=await api('/auth/register/verify',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password,otp:values.otp})});
@@ -447,7 +476,7 @@ function login(){
     }
     if(mode==='forgot'){
      await api('/auth/password/forgot',{method:'POST',body:JSON.stringify({email:values.email})});
-     mode='reset_verify';render();return;
+     mode='reset_verify';resendUntil=Date.now()+90000;render();return;
     }
     if(mode==='reset_verify'){
      await api('/auth/password/reset',{method:'POST',body:JSON.stringify({email:values.email,otp:values.otp,new_password:values.new_password})});
@@ -459,8 +488,8 @@ function login(){
   };
   box.querySelectorAll('[data-auth-action]').forEach(control=>control.addEventListener('click',e=>{
    e.preventDefault();e.stopPropagation();
-   if(control.dataset.authAction==='switch'){mode=mode==='login'?'register':'login';values.password='';values.otp='';values.new_password='';render();}
-   else if(control.dataset.authAction==='forgot'){mode='forgot';values.password='';values.otp='';values.new_password='';render();}
+   if(control.dataset.authAction==='switch'){stopResendTimer();resendUntil=0;mode=mode==='login'?'register':'login';values.password='';values.otp='';values.new_password='';render();}
+   else if(control.dataset.authAction==='forgot'){stopResendTimer();resendUntil=0;mode='forgot';values.password='';values.otp='';values.new_password='';render();}
   }));
  };
  render();showModal('account');
