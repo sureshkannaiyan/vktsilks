@@ -16,8 +16,8 @@ from .services.ai_credits import AICreditsLow, provider_credits_low
 def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, product_name: str, kiosk_mode: bool = False) -> tuple[bytes, str]:
     """Try Pruna first, then GPT; surface wallet exhaustion only if no provider can finish."""
     try:
-        if settings.tryon_provider.lower() != "pruna":
-            raise RuntimeError("Unsupported primary Virtual Try-On provider.")
+        # Pruna AI is the mandatory primary provider for both catalogue and kiosk
+        # try-on. Do not let a stale environment override silently skip it.
         kiosk_prompt = (
             "This is a single-photo VKT showroom kiosk try-on. Both uploaded inputs are the SAME customer photograph. "
             "The photograph contains the customer and the real cloth they are holding, spreading over their torso, or draping against their body. "
@@ -28,10 +28,8 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
         return asyncio.run(_run_pruna(person, garment, garment_name, prompt=kiosk_prompt)), "primary"
     except Exception as primary_error:
         primary_low = provider_credits_low(primary_error)
-        if not settings.tryon_fallback_enabled:
-            if primary_low:
-                raise AICreditsLow(["Pruna AI"]) from primary_error
-            raise
+        # GPT is the required fallback whenever Pruna fails, including provider
+        # timeout, API/configuration errors, and insufficient Pruna wallet balance.
         try:
             return (asyncio.run(_run_openai_fallback(person, garment, product_name, kiosk_mode=True)) if kiosk_mode else asyncio.run(_run_openai_fallback(person, garment, product_name))), "fallback"
         except Exception as fallback_error:
