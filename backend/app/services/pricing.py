@@ -21,6 +21,8 @@ class PriceQuote:
     bulk_discount_amount: Decimal = Decimal("0.00")
     pricing_mode: str = "retail"
     minimum_order_quantity: int = 1
+    campaign_discount_type: str | None = None
+    campaign_discount_value: Decimal | None = None
 
 
 def _utc_now() -> datetime:
@@ -112,7 +114,7 @@ def quote_product_prices(db: Session, products: list[Product], now: datetime | N
         campaign_discount = min(discount, max(Decimal("0.00"), base - bulk_discount))
         total_discount = min(base, bulk_discount + campaign_discount)
         final = (base - total_discount).quantize(CENT, rounding=ROUND_HALF_UP)
-        quotes[product.id] = PriceQuote(product.id, base, final, campaign_discount, chosen.id, chosen.name, bulk_discount, mode, minimum)
+        quotes[product.id] = PriceQuote(product.id, base, final, campaign_discount, chosen.id, chosen.name, bulk_discount, mode, minimum, chosen.discount_type, value)
     return quotes
 
 

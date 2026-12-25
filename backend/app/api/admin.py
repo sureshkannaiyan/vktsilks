@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, delete
 from sqlalchemy.orm import Session, selectinload
 from redis import Redis
 from rq import Queue
@@ -391,7 +391,7 @@ def _audit(db: Session, actor: User, action: str, entity_type: str, entity_id: s
 def create_campaign(
     payload: CampaignCreate,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+    actor: User = Depends(require_roles("super_admin", "admin")),
 ):
     start = payload.starts_at if payload.starts_at.tzinfo else payload.starts_at.replace(tzinfo=timezone.utc)
     end = payload.ends_at if payload.ends_at.tzinfo else payload.ends_at.replace(tzinfo=timezone.utc)
@@ -429,12 +429,80 @@ def create_campaign(
     return {"id": campaign.id, "name": campaign.name, "status": campaign.status}
 
 
+@router.put("/campaigns/{campaign_id}")
+def update_campaign(
+    campaign_id: int,
+    payload: CampaignCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    campaign = db.get(Campaign, campaign_id)
+    if campaign is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    start = payload.starts_at if payload.starts_at.tzinfo else payload.starts_at.replace(tzinfo=timezone.utc)
+    end = payload.ends_at if payload.ends_at.tzinfo else payload.ends_at.replace(tzinfo=timezone.utc)
+    if end <= start:
+        raise HTTPException(status_code=422, detail="Campaign end must be after its start.")
+    if payload.campaign_type == "hourly" and (not payload.daily_start_time or not payload.daily_end_time or payload.daily_start_time >= payload.daily_end_time):
+        raise HTTPException(status_code=422, detail="Hourly campaigns require a valid daily start and end time.")
+    if payload.weekdays is not None and (not payload.weekdays or any(day < 0 or day > 6 for day in payload.weekdays)):
+        raise HTTPException(status_code=422, detail="Select valid weekdays (0=Monday through 6=Sunday).")
+    if payload.discount_type == "percentage" and payload.discount_value > 100:
+        raise HTTPException(status_code=422, detail="Percentage discount cannot exceed 100.")
+    if not payload.apply_to_all and not payload.product_ids and not payload.categories:
+        raise HTTPException(status_code=422, detail="Select all products, specific products, or categories.")
+    if payload.product_ids:
+        found = set(db.scalars(select(Product.id).where(Product.id.in_(payload.product_ids))).all())
+        if found != set(payload.product_ids):
+            raise HTTPException(status_code=422, detail="One or more selected products do not exist.")
+    previous_status = campaign.status
+    campaign.name = payload.name.strip()
+    campaign.description = payload.description
+    campaign.discount_type = payload.discount_type
+    campaign.discount_value = payload.discount_value
+    campaign.max_discount_amount = payload.max_discount_amount
+    campaign.starts_at = start
+    campaign.ends_at = end
+    campaign.priority = payload.priority
+    campaign.apply_to_all = payload.apply_to_all
+    campaign.campaign_type = payload.campaign_type
+    campaign.daily_start_time = payload.daily_start_time if payload.campaign_type == "hourly" else None
+    campaign.daily_end_time = payload.daily_end_time if payload.campaign_type == "hourly" else None
+    campaign.weekdays = payload.weekdays if payload.campaign_type == "hourly" else None
+    db.execute(delete(CampaignProduct).where(CampaignProduct.campaign_id == campaign.id))
+    db.execute(delete(CampaignCategory).where(CampaignCategory.campaign_id == campaign.id))
+    db.add_all([CampaignProduct(campaign_id=campaign.id, product_id=pid) for pid in set(payload.product_ids)])
+    db.add_all([CampaignCategory(campaign_id=campaign.id, category=category.strip()) for category in set(payload.categories) if category.strip()])
+    if previous_status == "active" and (end <= datetime.now(timezone.utc) or end <= start):
+        campaign.status = "paused"
+    _audit(db, actor, "campaign.updated", "campaign", str(campaign.id), {"name": campaign.name})
+    db.commit()
+    return {"id": campaign.id, "name": campaign.name, "status": campaign.status}
+
+
+@router.delete("/campaigns/{campaign_id}")
+def delete_campaign(
+    campaign_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin")),
+):
+    campaign = db.get(Campaign, campaign_id)
+    if campaign is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    _audit(db, actor, "campaign.deleted", "campaign", str(campaign.id), {"name": campaign.name, "status": campaign.status})
+    db.execute(delete(CampaignProduct).where(CampaignProduct.campaign_id == campaign.id))
+    db.execute(delete(CampaignCategory).where(CampaignCategory.campaign_id == campaign.id))
+    db.delete(campaign)
+    db.commit()
+    return {"id": campaign_id, "deleted": True}
+
+
 @router.patch("/campaigns/{campaign_id}/status")
 def set_campaign_status(
     campaign_id: int,
     payload: CampaignStatusIn,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+    actor: User = Depends(require_roles("super_admin", "admin")),
 ):
     campaign = db.get(Campaign, campaign_id)
     if campaign is None:
@@ -773,6 +841,9 @@ def admin_list_campaigns(
         "status": c.status, "apply_to_all": c.apply_to_all,
         "campaign_type": c.campaign_type, "daily_start_time": c.daily_start_time,
         "daily_end_time": c.daily_end_time, "weekdays": c.weekdays,
+        "max_discount_amount": c.max_discount_amount,
+        "product_ids": db.scalars(select(CampaignProduct.product_id).where(CampaignProduct.campaign_id == c.id)).all(),
+        "categories": db.scalars(select(CampaignCategory.category).where(CampaignCategory.campaign_id == c.id)).all(),
     } for c in rows]
 
 

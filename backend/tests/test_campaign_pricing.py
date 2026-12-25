@@ -233,3 +233,31 @@ def test_bulk_percentage_and_flat_discount_apply_only_at_quantity_threshold():
         assert flat.bulk_discount_amount == Decimal("75.00")
         assert flat.final_price == Decimal("925.00")
     engine.dispose()
+
+
+
+def test_percentage_campaign_quote_exposes_configured_offer_for_product_badge():
+    engine = make_db()
+    now = datetime.now(timezone.utc)
+    with Session(engine) as db:
+        product = Product(
+            sku="VKT-PCT-001", slug="campaign-percent-001", name="Offer Saree",
+            category="Silk Sarees", description="", price=Decimal("2000.00"),
+            stock_quantity=4, is_active=True,
+        )
+        db.add(product)
+        db.flush()
+        campaign = Campaign(
+            name="Twenty percent offer", discount_type="percentage",
+            discount_value=Decimal("20"), starts_at=now-timedelta(minutes=1),
+            ends_at=now+timedelta(hours=1), priority=1, status="active",
+            apply_to_all=True,
+        )
+        db.add(campaign)
+        db.commit()
+        quote = quote_product_prices(db, [product], now)[product.id]
+        assert quote.campaign_id == campaign.id
+        assert quote.campaign_discount_type == "percentage"
+        assert quote.campaign_discount_value == Decimal("20")
+        assert quote.discount_amount == Decimal("400.00")
+    engine.dispose()
