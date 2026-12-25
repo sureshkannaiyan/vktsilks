@@ -18,7 +18,7 @@ from .auth import TokenOut, UserOut
 router = APIRouter(prefix="/auth", tags=["authentication"])
 OTP_TTL_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
-OTP_RESEND_SECONDS = 60
+OTP_RESEND_SECONDS = 90
 
 
 def _validate_password_strength(value: str) -> str:
