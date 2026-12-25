@@ -78,6 +78,12 @@ class RegisterOTPRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=180)
     email: EmailStr
     password: str = Field(min_length=8, max_length=12)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
+
     phone: str | None = Field(default=None, max_length=30)
 
 
@@ -96,6 +102,11 @@ class RegisterVerify(RegisterOTPRequest):
 
 class ResetVerify(OTPVerify):
     new_password: str = Field(min_length=8, max_length=12)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
 
 
 def _issue(db: Session, email: str, purpose: str, request: Request):
