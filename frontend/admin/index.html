@@ -2308,100 +2308,19 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     document.querySelectorAll("[data-cms-editor]").forEach(b=>b.classList.toggle("active",b.dataset.cmsEditor===kind));
     $("cmsCodeLabel").textContent=kind==="javascript"?"JavaScript source":kind==="css"?"CSS source":"HTML source";
   }
-  function cmsChatLine(role,content){
-    const root=$("cmsChatMessages");if(root.querySelector(".muted"))root.innerHTML="";
-    const line=document.createElement("div");line.className="cms-chat-message "+role;line.textContent=content;root.append(line);root.scrollTop=root.scrollHeight;
-  }
-  document.querySelectorAll("[data-cms-editor]").forEach(b=>b.addEventListener("click",()=>cmsLoadEditor(b.dataset.cmsEditor)));
-  $("cmsPreviewBtn").onclick=cmsBuildPreview;
-  $("cmsPreviewWidth").onchange=()=>{$("cmsPreviewFrame").style.width=$("cmsPreviewWidth").value;};
-  async function cmsSave(publish){
-    const title=$("cmsSectionTitle").value.trim()||"VKT design";
-    const payload={title,html:cmsCode("html"),css:cmsCode("css"),javascript:cmsCode("javascript"),
-      sort_order:Number($("cmsSortOrder").value||10),is_visible:$("cmsVisible").value==="true",publish:!!publish};
-    const saved=await request("/admin/cms/designs",{method:"POST",body:JSON.stringify(payload)});
-    $("cmsSectionKey").value=saved.section_key;
-    if(publish){
-      await request("/admin/cms/designs/"+encodeURIComponent(saved.section_key)+"/activate",{method:"POST"});
-      message("cmsSaveMessage","New design version published and activated. Previous versions and original homepage remain intact.",true);
-    }else{
-      message("cmsSaveMessage","New draft version saved without changing the live design.",true);
-    }
-    await loadCMSSections();
-  }
-  $("cmsSaveDraftBtn").onclick=async()=>{try{await cmsSave(false);}catch(e){message("cmsSaveMessage",e.message);}};
-  $("cmsPublishBtn").onclick=async()=>{if(!confirm("Publish this custom HTML section to the VKT storefront?"))return;try{await cmsSave(true);}catch(e){message("cmsSaveMessage",e.message);}};
-  $("cmsSavePublishing").onclick=async()=>{try{const permanent=$("cmsPermanentPage").value,seasonal=$("cmsSeasonalPage").value;if(!permanent)throw new Error("Select a permanent landing page.");const payload={permanent_section_key:permanent,seasonal_section_key:seasonal||null,starts_at:seasonal?new Date($("cmsSeasonalStart").value).toISOString():null,ends_at:seasonal?new Date($("cmsSeasonalEnd").value).toISOString():null};await request("/admin/cms/publishing",{method:"PUT",body:JSON.stringify(payload)});message("cmsPublishingMessage","Schedule saved. The permanent page will return automatically after the campaign.",true);}catch(e){message("cmsPublishingMessage",e.message);}};
-  $("cmsClearSeasonal").onclick=async()=>{try{const permanent=$("cmsPermanentPage").value;if(!permanent)throw new Error("Select a permanent landing page.");await request("/admin/cms/publishing",{method:"PUT",body:JSON.stringify({permanent_section_key:permanent})});$("cmsSeasonalPage").value="";message("cmsPublishingMessage","Seasonal schedule removed; permanent page remains active.",true);}catch(e){message("cmsPublishingMessage",e.message);}};
-  async function loadCMSSections(){
-    try{
-      const rows=await request("/admin/cms/designs");const root=$("cmsSectionList");root.innerHTML=""; const psel=$("cmsPermanentPage"), ssel=$("cmsSeasonalPage"); if(psel&&ssel){const pv=psel.value,sv=ssel.value;psel.innerHTML="<option value=\"\">Select a published design</option>";ssel.innerHTML="<option value=\"\">No seasonal campaign</option>";rows.filter(x=>x.is_published&&x.is_visible).forEach(x=>{const label=(x.title||x.section_key)+" ("+x.section_key+")";psel.add(new Option(label,x.section_key));ssel.add(new Option(label,x.section_key));});if(pv)psel.value=pv;if(sv)ssel.value=sv;try{const state=await request("/admin/cms/publishing");if(state.permanent_section_key)psel.value=state.permanent_section_key;if(state.seasonal_schedule){ssel.value=state.seasonal_schedule.section_key;$("cmsSeasonalStart").value=state.seasonal_schedule.starts_at.slice(0,16);$("cmsSeasonalEnd").value=state.seasonal_schedule.ends_at.slice(0,16);}}catch(_){}}
-      rows.forEach(item=>{
-        const row=document.createElement("div");row.className="item";
-        const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
-        title.textContent=item.title||item.section_key;meta.className="muted";
-        meta.textContent=item.section_key+" · "+(item.is_active?"LIVE · ":"")+(item.is_published?"published":"draft")+" · "+(item.is_visible?"visible":"hidden");
-        info.append(title,meta);
-        const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Load / edit";
-        edit.onclick=()=>{const d=item.section_data||{};$("cmsSectionKey").value=item.section_key;$("cmsSectionTitle").value=item.title||"";
-          $("cmsHtml").value=d.html||"";$("cmsCss").value=d.css||"";$("cmsJavascript").value=d.javascript||"";
-          $("cmsSortOrder").value=item.sort_order??10;$("cmsVisible").value=String(item.is_visible);cmsBuildPreview();window.scrollTo({top:0,behavior:"smooth"});};
-        const activate=document.createElement("button");activate.type="button";activate.className="secondary";activate.textContent=item.is_active?"Currently active":"Activate";
-        activate.disabled=!!item.is_active||!item.is_published||!item.is_visible;
-        activate.onclick=async()=>{try{await request("/admin/cms/designs/"+encodeURIComponent(item.section_key)+"/activate",{method:"POST"});message("cmsSaveMessage","Website design switched successfully. Original homepage is still preserved.",true);await loadCMSSections();}catch(e){message("cmsSaveMessage",e.message);}};
-        row.append(info,edit,activate);root.append(row);
-      });
-      if(!root.children.length)root.innerHTML='<p class="muted">No CMS design versions saved yet.</p>';
-    }catch(e){message("cmsSaveMessage",e.message);}
-  }
+  function cmsChatLine(role,content){const root=$("cmsChatMessages");if(root.querySelector(".muted"))root.innerHTML="";const line=document.createElement("div");line.className="cms-chat-message "+role;line.textContent=content;root.append(line);root.scrollTop=root.scrollHeight;}
+  let cmsAIHistory=[],cmsAIResult=null;
+  function cmsBuildPreview(){const frame=$("cmsPreviewFrame"),css=String($("cmsCss").value||"").split("</style").join("<\\/style"),code=String($("cmsJavascript").value||"").split("</script").join("<\\/script");frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:16px;box-sizing:border-box}'+css+'</style></head><body>'+($("cmsHtml").value||"")+'<script>'+code+'<\\/script></body></html>';frame.style.width=$("cmsPreviewWidth").value;}
+  $("cmsPreviewBtn").onclick=cmsBuildPreview;$("cmsPreviewWidth").onchange=cmsBuildPreview;
+  $("cmsAskAI").onclick=async()=>{const prompt=$("cmsAIPrompt").value.trim();if(prompt.length<8){message("cmsAIMessage","Please describe what you want to create.");return;}const btn=$("cmsAskAI");btn.disabled=true;cmsChatLine("user",prompt);message("cmsAIMessage","Creating your webpage…");try{cmsAIResult=await request("/admin/cms/ai-design",{method:"POST",body:JSON.stringify({prompt,html:$("cmsHtml").value,css:$("cmsCss").value,javascript:$("cmsJavascript").value,history:cmsAIHistory})});cmsAIHistory.push({role:"user",content:prompt},{role:"assistant",content:cmsAIResult.summary||"Webpage updated."});cmsAIHistory=cmsAIHistory.slice(-12);$("cmsHtml").value=cmsAIResult.html||"";$("cmsCss").value=cmsAIResult.css||"";$("cmsJavascript").value=cmsAIResult.javascript||"";cmsBuildPreview();cmsChatLine("assistant",cmsAIResult.summary||"Preview is ready.");message("cmsAIMessage","Preview updated. Review it before publishing.",true);$("cmsAIPrompt").value="";}catch(e){message("cmsAIMessage",e.message);cmsChatLine("assistant","Unable to create the webpage: "+e.message);}finally{btn.disabled=false;}};
+  $("cmsClearChat").onclick=()=>{cmsAIHistory=[];cmsAIResult=null;$("cmsChatMessages").innerHTML='<p class="muted">New conversation. Describe what you want to create.</p>';};
+  async function cmsSaveAndPublish(){const saved=await request("/admin/cms/designs",{method:"POST",body:JSON.stringify({title:"VKT landing popup",html:$("cmsHtml").value,css:$("cmsCss").value,javascript:$("cmsJavascript").value,sort_order:10,is_visible:true,publish:true})});$("cmsSectionKey").value=saved.section_key;await request("/admin/cms/designs/"+encodeURIComponent(saved.section_key)+"/activate",{method:"POST"});message("cmsSaveMessage","Popup published. Set its display schedule below.",true);await loadCMSSections();}
+  $("cmsPublishBtn").onclick=async()=>{if(!$("cmsHtml").value.trim())return message("cmsSaveMessage","Create and preview the webpage before publishing.");if(!confirm("Publish this popup to the VKT landing page?"))return;try{await cmsSaveAndPublish();}catch(e){message("cmsSaveMessage",e.message);}};
+  $("cmsScheduleType").onchange=()=>{$("cmsDateRangeFields").classList.toggle("hidden",$("cmsScheduleType").value!=="date_range");$("cmsWeeklyFields").classList.toggle("hidden",$("cmsScheduleType").value!=="weekly");};
+  $("cmsSavePublishing").onclick=async()=>{try{const key=$("cmsSectionKey").value;if(!key)throw new Error("Publish a popup design first.");const payload={permanent_section_key:key,seasonal_section_key:key,schedule_type:$("cmsScheduleType").value,timezone:"Asia/Kolkata"};if(payload.schedule_type==="date_range"){const from=$("cmsSeasonalStart").value,to=$("cmsSeasonalEnd").value;if(!from||!to)throw new Error("Choose both start and end date/time.");payload.starts_at=new Date(from).toISOString();payload.ends_at=new Date(to).toISOString();}else{payload.weekdays=[...document.querySelectorAll(".cms-weekday:checked")].map(x=>Number(x.value));payload.daily_start_time=$("cmsDailyStart").value;payload.daily_end_time=$("cmsDailyEnd").value;if(!payload.weekdays.length||!payload.daily_start_time||!payload.daily_end_time)throw new Error("Choose one or more days and both times.");}await request("/admin/cms/publishing",{method:"PUT",body:JSON.stringify(payload)});message("cmsPublishingMessage","Schedule saved. Popup visibility will follow the selected times.",true);}catch(e){message("cmsPublishingMessage",e.message);}};
+  $("cmsClearSeasonal").onclick=async()=>{try{const key=$("cmsSectionKey").value;if(!key)throw new Error("No popup selected.");await request("/admin/cms/publishing",{method:"PUT",body:JSON.stringify({permanent_section_key:key})});message("cmsPublishingMessage","Popup schedule cleared.",true);}catch(e){message("cmsPublishingMessage",e.message);}};
+  async function loadCMSSections(){try{const rows=await request("/admin/cms/designs"),root=$("cmsSectionList");root.innerHTML="";rows.forEach(item=>{const row=document.createElement("div");row.className="item";const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");title.textContent=item.title||item.section_key;meta.className="muted";meta.textContent=(item.is_active?"LIVE · ":"")+(item.is_published?"published":"draft");info.append(title,meta);const load=document.createElement("button");load.type="button";load.className="secondary";load.textContent="Load";load.onclick=()=>{const d=item.section_data||{};$("cmsSectionKey").value=item.section_key;$("cmsHtml").value=d.html||"";$("cmsCss").value=d.css||"";$("cmsJavascript").value=d.javascript||"";cmsBuildPreview();};row.append(info,load);root.append(row);});if(!root.children.length)root.innerHTML='<p class="muted">No saved designs yet.</p>';const state=await request("/admin/cms/publishing"),sc=state.seasonal_schedule;if(sc){$("cmsSectionKey").value=sc.section_key;if(sc.schedule_type){$("cmsScheduleType").value=sc.schedule_type;$("cmsScheduleType").dispatchEvent(new Event("change"));}if(sc.starts_at)$("cmsSeasonalStart").value=sc.starts_at.slice(0,16);if(sc.ends_at)$("cmsSeasonalEnd").value=sc.ends_at.slice(0,16);if(sc.weekdays)document.querySelectorAll(".cms-weekday").forEach(x=>x.checked=sc.weekdays.includes(Number(x.value)));if(sc.daily_start_time)$("cmsDailyStart").value=sc.daily_start_time;if(sc.daily_end_time)$("cmsDailyEnd").value=sc.daily_end_time;}}catch(e){message("cmsSaveMessage",e.message);}}
   $("cmsRefreshSections").onclick=loadCMSSections;
-  $("cmsAskAI").onclick=async()=>{
-    const prompt=$("cmsAIPrompt").value.trim();if(prompt.length<8){message("cmsAIMessage","Describe the design you want (at least 8 characters).");return;}
-    const btn=$("cmsAskAI");btn.disabled=true;cmsChatLine("user",prompt);message("cmsAIMessage","GPT-6.3 Astra is working on your design…");
-    try{
-      cmsAIResult=await request("/admin/cms/ai-design",{method:"POST",body:JSON.stringify({prompt,html:cmsCode("html"),css:cmsCode("css"),javascript:cmsCode("javascript"),history:cmsAIHistory})});
-      cmsAIHistory.push({role:"user",content:prompt},{role:"assistant",content:cmsAIResult.summary||"Design updated."});
-      cmsAIHistory=cmsAIHistory.slice(-12);cmsChatLine("assistant",cmsAIResult.summary||"Design generated.");
-      $("cmsHtml").value=cmsAIResult.html||"";$("cmsCss").value=cmsAIResult.css||"";$("cmsJavascript").value=cmsAIResult.javascript||"";
-      cmsBuildPreview();$("cmsApplyAI").disabled=false;message("cmsAIMessage","Design updated and preview refreshed. Save as a draft or publish when ready.",true);
-      $("cmsAIPrompt").value="";
-    }catch(e){message("cmsAIMessage",e.message);cmsChatLine("assistant","The design request failed: "+e.message);}finally{btn.disabled=false;}
-  };
-  $("cmsApplyAI").onclick=()=>{
-    if(!cmsAIResult)return;
-    $("cmsHtml").value=cmsAIResult.html||"";$("cmsCss").value=cmsAIResult.css||"";$("cmsJavascript").value=cmsAIResult.javascript||"";
-    cmsBuildPreview();message("cmsAIMessage","Design applied to the preview. Save as a draft or publish when ready.",true);
-  };
-  $("cmsClearChat").onclick=()=>{cmsAIHistory=[];cmsAIResult=null;$("cmsApplyAI").disabled=true;$("cmsChatMessages").innerHTML='<p class="muted">New design conversation started.</p>';};
-  $("cmsUploadImageBtn").onclick=async()=>{
-    const file=$("cmsUploadImageFile").files[0];if(!file){message("cmsUploadImageMessage","Choose an image first.");return;}
-    const form=new FormData();form.append("file",file);const btn=$("cmsUploadImageBtn");btn.disabled=true;
-    try{
-      const response=await fetch(api()+"/admin/cms/upload-image",{method:"POST",headers:token?{Authorization:"Bearer "+token}:{},body:form});
-      const data=await response.json().catch(()=>({detail:"Unexpected server response"}));if(!response.ok)throw new Error(data?.detail||"Upload failed.");
-      cmsLastImagePath=data.path;$("cmsUploadedImage").innerHTML="";
-      const img=document.createElement("img");img.src=data.path;img.alt="Uploaded CMS image";
-      const link=document.createElement("a");link.href=data.path;link.target="_blank";link.rel="noopener";link.textContent="Open uploaded image";
-      const insert=document.createElement("button");insert.type="button";insert.className="secondary";insert.textContent="Insert image into HTML";
-      insert.onclick=()=>{$("cmsHtml").value+='<img src="'+data.path+'" alt="VKT collection" loading="lazy">';cmsLoadEditor("html");cmsBuildPreview();};
-      $("cmsUploadedImage").append(img,link,document.createTextNode(" "),insert);
-      $("cmsUploadImageFile").value="";message("cmsUploadImageMessage","Image uploaded and optimized. You can insert it into the HTML or reference "+data.path,true);
-    }catch(e){message("cmsUploadImageMessage",e.message);}finally{btn.disabled=false;}
-  };
-  $("cmsGenerateImage").onclick=async()=>{
-    const prompt=$("cmsImagePrompt").value.trim();if(prompt.length<8){message("cmsImageMessage","Describe the image you want (at least 8 characters).");return;}
-    const btn=$("cmsGenerateImage");btn.disabled=true;message("cmsImageMessage","Generating your VKT image…");
-    try{
-      const result=await request("/admin/cms/generate-image",{method:"POST",body:JSON.stringify({prompt,size:$("cmsImageSize").value})});
-      cmsLastImagePath=result.path;$("cmsGeneratedImage").innerHTML="";
-      const img=document.createElement("img");img.src=result.path;img.alt="AI-generated VKT website image";
-      const link=document.createElement("a");link.href=result.path;link.target="_blank";link.rel="noopener";link.textContent="Open generated image";
-      const insert=document.createElement("button");insert.type="button";insert.className="secondary";insert.textContent="Insert image into HTML";
-      insert.onclick=()=>{$("cmsHtml").value+='<img src="'+result.path+'" alt="VKT silk collection" loading="lazy">';cmsLoadEditor("html");cmsBuildPreview();};
-      $("cmsGeneratedImage").append(img,link,document.createTextNode(" "),insert);
-      message("cmsImageMessage","Image generated and saved: "+result.path,true);
-    }catch(e){message("cmsImageMessage",e.message);}finally{btn.disabled=false;}
-  };
 
 })();
 </script>
