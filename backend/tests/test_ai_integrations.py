@@ -239,3 +239,33 @@ def test_checkout_requires_exactly_one_saved_or_new_address():
         assert False, "Expected address validation"
     except ValidationError:
         pass
+
+
+def test_kiosk_tryon_uses_gpt_only_without_calling_pruna(monkeypatch):
+    import app.jobs as jobs
+
+    calls = []
+    def run_coroutine(coro):
+        try:
+            coro.send(None)
+        except StopIteration as result:
+            return result.value
+
+    async def pruna_should_not_run(*args, **kwargs):
+        calls.append("pruna")
+        raise AssertionError("Kiosk must not call Pruna")
+
+    async def gpt_success(*args, **kwargs):
+        calls.append(("gpt", kwargs.get("kiosk_mode")))
+        return b"kiosk-gpt-image"
+
+    monkeypatch.setattr(jobs.asyncio, "run", run_coroutine)
+    monkeypatch.setattr(jobs, "_run_pruna", pruna_should_not_run)
+    monkeypatch.setattr(jobs, "_run_openai_fallback", gpt_success)
+
+    result, provider = jobs._run_tryon_with_fallback(
+        b"customer-and-cloth", b"same-photo", "kiosk.jpg", "Kiosk camera cloth", kiosk_mode=True
+    )
+    assert result == b"kiosk-gpt-image"
+    assert provider == "GPT"
+    assert calls == [("gpt", True)]
