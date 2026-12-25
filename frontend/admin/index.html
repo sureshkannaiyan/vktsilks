@@ -1069,12 +1069,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(!user || !["super_admin","admin","staff"].includes(user.role)) {
       token="";
       user=null;
-      $("password").value="";
-      $("loginMessage").textContent="";
-      $("loginMessage").className="muted";
-      $("loginBtn").disabled=false;
-      $("loginBtn").textContent="Sign in";
-      // Customer accounts belong in the storefront, not the administration workspace.
+      token="";
+      user=null;
+      // Only staff and administrators may enter this workspace.
       window.location.replace("/");
       return;
     }
@@ -1107,7 +1104,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   const handoffToken=sessionStorage.getItem("vkt_admin_handoff_token");
   if(handoffToken) {
     sessionStorage.removeItem("vkt_admin_handoff_token");
-    $("loginMessage").textContent="Opening your administration dashboard…";
     (async()=>{
       try {
         token=handoffToken;
@@ -1115,9 +1111,13 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         await activateAdminWorkspace(handoffToken,authenticatedUser);
       } catch(e) {
         token="";
-        message("loginMessage","Secure sign-in handoff failed. Please sign in again. "+e.message);
+        user=null;
+        window.location.replace("/");
       }
     })();
+  } else {
+    // The storefront is the single sign-in entry point for every role.
+    window.location.replace("/");
   }
   $("profileTrigger").onclick=()=>{const open=$("profileMenu").classList.toggle("hidden")===false;$("profileTrigger").setAttribute("aria-expanded",String(open));};
   const closeProfile=()=>{$("profileMenu").classList.add("hidden");$("profileTrigger").setAttribute("aria-expanded","false");};
@@ -1132,7 +1132,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(!kiosk){alert("Please allow pop-ups to open the Virtual Try-On Kiosk.");return;}
     kiosk.addEventListener("load",()=>kiosk.postMessage({type:"VKT_ADMIN_KIOSK_AUTH",token},location.origin),{once:true});
   };
-  $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;try{sessionStorage.removeItem("vkt_admin_handoff_token");}catch(_){}$("appPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("password").value="";$("loginMessage").textContent="";$("loginMessage").className="muted";$("loginBtn").disabled=false;$("loginBtn").textContent="Sign in";};
+  $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;try{sessionStorage.removeItem("vkt_admin_handoff_token");}catch(_){}window.location.replace("https://vktsilksandsarees.in/");};
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===btn));
     document.querySelectorAll(".section").forEach(x=>x.classList.toggle("active",x.id===btn.dataset.tab));
