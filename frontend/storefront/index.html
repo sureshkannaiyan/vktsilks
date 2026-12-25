@@ -994,6 +994,15 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 .vkt-profile-menu button:hover,.vkt-profile-menu button:focus-visible{background:#f5e8ec;outline:none}
 .vkt-whatsapp-float span{display:none!important}
 </style>
+
+<style id="vkt-remove-catalogue-search">
+/* Search is intentionally not offered on either the public landing page or customer catalogue. */
+#shop .vkt-catalog-search,#shop form.search,#shop #q{display:none!important}
+#shop .vkt-catalog-toolbar{grid-template-columns:repeat(4,minmax(130px,1fr))!important;align-items:end!important}
+#shop .vkt-catalog-toolbar #vkt-apply-filters{grid-column:3!important;grid-row:2!important;justify-self:end!important}
+#shop .vkt-catalog-toolbar #vkt-clear-filters{grid-column:4!important;grid-row:2!important;justify-self:end!important}
+@media(max-width:1050px){#shop .vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}#shop .vkt-catalog-toolbar #vkt-apply-filters,#shop .vkt-catalog-toolbar #vkt-clear-filters{grid-row:auto!important;grid-column:auto!important;justify-self:stretch!important}}
+</style>
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
@@ -1092,10 +1101,6 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 </section>
 <section class="lower" id="shop"><h2>Shop by Category</h2><p>Explore traditional clothing and everyday textile essentials for the whole family.</p>
 <div class="vkt-catalog-toolbar" aria-label="Product catalogue filters">
- <form class="search vkt-catalog-search" onsubmit="event.preventDefault();searchSite()" role="search">
-  <input aria-label="Search products" id="q" placeholder="Search products, categories and brands…" type="search"/>
-  <button type="submit">Search</button>
- </form>
  <label>Category<select id="vkt-filter-category"><option value="">All collections</option></select></label>
  <label>Minimum price<input id="vkt-min-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Min"></label>
  <label>Maximum price<input id="vkt-max-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Max"></label>
