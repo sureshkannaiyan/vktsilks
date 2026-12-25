@@ -40,6 +40,7 @@ class ProductOut(BaseModel):
     stock_status: str = "out_of_stock"
     images: list[ProductImageOut] = []
     variants: list[ProductVariantOut] = []
+    campaign_base_price: Decimal | None = None
     campaign_price: Decimal | None = None
     discount_amount: Decimal = Decimal("0.00")
     campaign_id: int | None = None

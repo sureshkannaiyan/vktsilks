@@ -86,7 +86,7 @@ function catalogueQuery(){
  return q;
 }
 function productCard(p){
- const images=productImages(p),im=images[0]||'',price=productPrice(p),base=Number(p.sale_price??p.price??0);
+ const images=productImages(p),im=images[0]||'',price=productPrice(p),base=Number(p.campaign_base_price??p.retail_price??p.sale_price??p.price??0);
  const variants=p.variants||[],unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
  const variantUI=variants.length?'<label class="vkt-variant-label">Size / variant<select class="vkt-variant"><option value="">Choose option</option>'+variants.map(v=>'<option value="'+v.id+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_type+': '+v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('')+'</select></label>':'';
  const offer=Number(p.discount_amount)>0?'<span class="vkt-offer-badge">'+esc(p.campaign_name||'Special offer')+'</span>':'';
