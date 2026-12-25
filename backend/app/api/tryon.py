@@ -135,11 +135,13 @@ async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str,
         raise RuntimeError("OpenAI fallback API key is not configured.")
     if kiosk_mode:
         prompt = (
-            "Create a photorealistic VKT saree and garment try-on using ONE live-camera photograph. "
-            "The same photograph is supplied as both inputs. It shows the actual customer and the actual cloth they are holding in their hands, spreading across their front, or draping against their body. "
-            "Identify the visible textile/garment in this photograph and use that exact cloth as the garment reference. Dress the SAME person in the photograph with that cloth as a naturally worn saree or garment, according to the visible fabric and how it is being held or draped. "
-            "If the cloth is spread across the torso, interpret its visible pattern, colour, border, weave, zari and embroidery and realistically wrap/drape it as a saree on that person's body. If the cloth is held in the hands, infer the garment from the visible fabric and apply it to the same person. "
-            "Do not treat the cloth as a second person. Do not invent a different fabric, print, colour, border or embellishment. Preserve the customer's exact identity, face, skin tone, body shape, pose, hands, hair and background. Remove visual obstruction from the cloth only as needed to show the garment worn naturally; keep a realistic, modest blouse and saree drape. "
+            "Create a photorealistic, category-aware virtual clothing try-on from ONE live-camera photograph. "
+            "The same photograph is supplied as both inputs. It contains the actual customer and the real clothing item or fabric they are holding, displaying, or wearing for reference. "
+            "First identify the visible apparel type and then apply it appropriately to the SAME customer. Supported apparel includes sarees, chudidhar/salwar suits, kurtis, dresses, tops, T-shirts, shirts, trousers, jeans, men's clothing, women's clothing, and other everyday or traditional garments. "
+            "Do not assume every item is a saree. Match the garment construction and natural way it is worn: create a realistic saree drape for sarees; a coordinated top and bottom with a natural dupatta where visible for chudidhar/salwar suits; and the correct fit, sleeves, neckline, collar, buttons, length and silhouette for shirts, T-shirts, tops, dresses and other garments. "
+            "If the customer is holding or spreading a loose fabric, infer the most plausible garment only from the visible textile and context; do not force a saree drape when the item is clearly another clothing type. "
+            "Preserve the exact visible garment's colour, print, pattern, weave, texture, border, zari, embroidery, stitching and design details. Do not invent a different garment, pattern, colour or embellishment. "
+            "The customer in the photograph is the ONLY wearer. Preserve their identity, face, skin tone, body shape, proportions, hair, pose, hands and background. Adapt the garment naturally to their body without changing their appearance or creating another person. "
             "Do not add text, logos, watermarks, extra people, jewellery or unrelated accessories. Return only the finished photorealistic try-on image."
         )
     else:
