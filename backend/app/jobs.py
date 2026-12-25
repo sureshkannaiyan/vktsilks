@@ -28,8 +28,20 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
         return asyncio.run(_run_pruna(person, garment, garment_name, prompt=kiosk_prompt)), "primary"
     except Exception as primary_error:
         primary_response = getattr(primary_error, "response", None)
-        primary_low = provider_credits_low(primary_error) or (
-            getattr(primary_response, "status_code", None) == 402
+        primary_status = getattr(primary_response, "status_code", None) or getattr(primary_error, "status_code", None)
+        primary_detail = " ".join((
+            str(primary_error),
+            str(getattr(primary_response, "text", "") or ""),
+            str(getattr(primary_response, "content", b"") or b""),
+        )).lower()
+        primary_low = (
+            provider_credits_low(primary_error)
+            or primary_status == 402
+            or any(term in primary_detail for term in (
+                "insufficient_quota", "insufficient credit", "insufficient credits",
+                "wallet balance", "low balance", "payment required",
+                "billing limit", "quota exceeded", "out of credits",
+            ))
         )
         # GPT is the required fallback whenever Pruna fails, including provider
         # timeout, API/configuration errors, and insufficient Pruna wallet balance.
