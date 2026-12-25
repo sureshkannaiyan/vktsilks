@@ -52,8 +52,8 @@ class RegisterIn(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
-        if not any(c.isupper() for c in value) or not any(c.islower() for c in value) or not any(not c.isalnum() for c in value):
-            raise ValueError("Password must contain uppercase, lowercase and a special character.")
+        if not any(c.isupper() for c in value) or not any(c.islower() for c in value) or not any(c.isdigit() for c in value) or not any(not c.isalnum() for c in value):
+            raise ValueError("Password must contain uppercase, lowercase, a number and a special character.")
         return value
 
     phone: str | None = None
