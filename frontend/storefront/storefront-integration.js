@@ -775,16 +775,28 @@ function tryOn(product, preferredVariantId=null){
   try{
    const response=await fetch(API+'/virtual-tryon/jobs',{method:'POST',headers:{Authorization:'Bearer '+token},body:data});
    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.detail||'Virtual Try-On could not be queued.');
-   let state=result.status||'queued';
+   let state=result.status||'queued',completedJob=result;
    for(let attempt=0;attempt<180;attempt++){
     if(state==='completed')break;if(state==='failed')throw new Error('Virtual Try-On could not complete. Please try again.');
     if(state==='expired')throw new Error('This Try-On result has expired. Please create a new one.');
     setStatus(state==='processing'?'Creating your VKT look…':state==='retrying'?'A provider is temporarily unavailable. Retrying…':'Your request is queued. Preparing your look…');
-    await new Promise(resolve=>setTimeout(resolve,2000));const job=await api('/virtual-tryon/jobs/'+encodeURIComponent(result.job_id));state=job.status;if(state==='failed')throw new Error(job.message||'Virtual Try-On failed.');
+    await new Promise(resolve=>setTimeout(resolve,2000));
+    const job=await api('/virtual-tryon/jobs/'+encodeURIComponent(result.job_id));
+    completedJob=job;state=job.status;
+    if(state==='failed')throw new Error(job.message||'Virtual Try-On failed.');
    }
    if(state!=='completed'){setStatus('Your Try-On is still processing. Find it in My Account → Try-On History.');return;}
-   const imageResponse=await fetch(result.result_url,{headers:{Authorization:'Bearer '+token}});if(!imageResponse.ok)throw new Error('The generated image could not be loaded.');
-   const blob=await imageResponse.blob();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);showGeneratedResult(previewUrl,result.result_url);setStatus('Your VKT Virtual Try-On is ready and saved to your history.');
+   // The initial enqueue response may contain a placeholder/preview URL. Always prefer the
+   // completed job's final result URL returned by the polling endpoint.
+   const finalResultUrl=completedJob.result_url||completedJob.image_url||result.result_url;
+   if(!finalResultUrl||/vkt-brand-logo|brand-logo|placeholder/i.test(finalResultUrl))throw new Error('The completed Try-On image URL is missing. Please check Try-On History or try again.');
+   const imageResponse=await fetch(finalResultUrl,{headers:{Authorization:'Bearer '+token}});
+   if(!imageResponse.ok)throw new Error('The generated image could not be loaded.');
+   const blob=await imageResponse.blob();
+   if(!blob.type.startsWith('image/'))throw new Error('The Try-On service did not return a valid generated image.');
+   if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);
+   showGeneratedResult(previewUrl,finalResultUrl);
+   setStatus('Your VKT Virtual Try-On is ready and saved to your history.');
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
   finally{busy=false;updateGenerate();}
  };
