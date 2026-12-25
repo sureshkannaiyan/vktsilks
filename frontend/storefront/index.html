@@ -1073,6 +1073,15 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 #account .vkt-account-nav button{width:100%;min-height:44px;text-align:left!important;padding:11px 13px!important;border-radius:9px!important;font-size:14px!important}
 #account .vkt-account-nav button.active{background:#74163f!important;color:#fff!important}
 }
+</style><style id="vkt-account-mobile-sticky-menu">
+@media(max-width:700px){
+ #account.vkt-page-overlay>.modal{overflow-y:auto!important;overscroll-behavior-y:contain;scroll-padding-top:64px;-webkit-overflow-scrolling:touch}
+ #account .vkt-account-menu-toggle{position:sticky!important;top:0!important;z-index:40!important;margin-top:0!important;background:#fffaf2!important;box-shadow:0 4px 12px #4c173025!important}
+ #account .vkt-account-nav.vkt-menu-open{position:relative;z-index:39;max-height:min(62vh,520px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ #account .vkt-account-nav .vkt-account-menu-logout{display:flex!important;align-items:center;gap:10px;margin-top:6px!important;border-top:1px solid #eadcc8!important;color:#74163f!important;font-weight:700!important;background:#fff3f2!important}
+ #account .vkt-account-nav .vkt-account-menu-logout span{font-size:17px}
+ #account .vkt-account-footer{display:none!important}
+}
 </style></head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>🚚 Fast Delivery · India &amp; International</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 82200 33325</span></div>
@@ -1537,7 +1546,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
 @media(max-width:1000px){#shop .vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}#shop .vkt-catalog-toolbar .btn,#shop .vkt-clear-filter{width:100%}}
 @media(max-width:600px){#shop .vkt-catalog-toolbar{grid-template-columns:1fr 1fr;padding:11px;gap:8px}#shop .vkt-catalog-toolbar label:first-child,#shop .vkt-catalog-toolbar label:nth-child(4){grid-column:1/-1}#shop .vkt-catalog-toolbar input,#shop .vkt-catalog-toolbar select{height:39px;font-size:13px}#shop .vkt-catalog-meta{font-size:11px}#shop .product{padding:7px}#shop .product h3{font-size:14px}#shop .product .vkt-product-description{font-size:11px}#shop .product .vkt-add{font-size:11px;padding:8px 5px}#shop .product .vkt-wish{padding:6px}#shop .product .vkt-tryon{font-size:11px;padding:8px 5px}#vkt-product-viewer .vkt-detail-panel{grid-template-columns:1fr;padding:16px;gap:12px}#vkt-product-viewer .vkt-detail-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}#vkt-product-viewer .vkt-detail-copy h2{font-size:23px}}
 </style>
-<script src="/storefront-integration.js?v=20261225-7" defer></script>
+<script src="/storefront-integration.js?v=20261225-8" defer></script>
 
 <style id="vkt-live-customer-reviews">
 .vkt-live-reviews{overflow:hidden;padding:clamp(24px,4vw,48px) 0}
