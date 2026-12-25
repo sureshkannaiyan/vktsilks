@@ -136,7 +136,7 @@ async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str,
     if kiosk_mode:
         prompt = (
             "Create a photorealistic, category-aware virtual clothing try-on from ONE live-camera photograph. "
-            "The same photograph is supplied as both inputs. It contains the actual customer and the real clothing item or fabric they are holding, displaying, or wearing for reference. "
+            "This single photograph contains the actual customer and the real clothing item or fabric they are holding, displaying, or wearing for reference. Use the customer as the wearer and the held garment as the clothing reference. "
             "First identify the visible apparel type and then apply it appropriately to the SAME customer. Supported apparel includes sarees, chudidhar/salwar suits, kurtis, dresses, tops, T-shirts, shirts, trousers, jeans, men's clothing, women's clothing, and other everyday or traditional garments. "
             "Do not assume every item is a saree. Match the garment construction and natural way it is worn: create a realistic saree drape for sarees; a coordinated top and bottom with a natural dupatta where visible for chudidhar/salwar suits; and the correct fit, sleeves, neckline, collar, buttons, length and silhouette for shirts, T-shirts, tops, dresses and other garments. "
             "If the customer is holding or spreading a loose fabric, infer the most plausible garment only from the visible textile and context; do not force a saree drape when the item is clearly another clothing type. "
