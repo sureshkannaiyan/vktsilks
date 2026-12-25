@@ -1144,6 +1144,58 @@ def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), act
     return {"section_key": key, "title": section.title, "is_published": section.is_published, "is_active": False}
 
 
+@router.put("/cms/designs/{section_key}")
+def cms_update_design(section_key: str, payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
+    if section is None:
+        raise HTTPException(status_code=404, detail="CMS design not found.")
+    if not (payload.html.strip() or payload.css.strip() or payload.javascript.strip()):
+        raise HTTPException(status_code=422, detail="Add HTML, CSS or JavaScript before saving a design.")
+    section.title = payload.title.strip()
+    section.section_data = {"html": payload.html, "css": payload.css, "javascript": payload.javascript, "editor_version": 2, "updated_existing_design": True}
+    section.sort_order = payload.sort_order
+    section.is_visible = payload.is_visible
+    section.is_published = False
+    section.updated_by = actor.id
+    active = _cms_setting(db, "cms_active_design_key")
+    if active and active.value == section_key:
+        active.value = ""
+        active.updated_by = actor.id
+    seasonal = _cms_setting(db, "cms_seasonal_schedule")
+    if seasonal and seasonal.value:
+        try: saved_schedule = json.loads(seasonal.value)
+        except (TypeError, ValueError): saved_schedule = None
+        if saved_schedule and saved_schedule.get("section_key") == section_key:
+            seasonal.value = ""
+            seasonal.updated_by = actor.id
+    _audit(db, actor, "cms.design_updated", "cms_design", section_key, {"title": section.title})
+    db.commit()
+    return {"section_key": section_key, "title": section.title, "is_published": False, "is_active": False}
+
+
+@router.delete("/cms/designs/{section_key}")
+def cms_delete_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
+    if section is None:
+        raise HTTPException(status_code=404, detail="CMS design not found.")
+    for setting_key in ("cms_active_design_key", "cms_permanent_design_key"):
+        setting = _cms_setting(db, setting_key)
+        if setting and setting.value == section_key:
+            setting.value = ""
+            setting.updated_by = actor.id
+    seasonal = _cms_setting(db, "cms_seasonal_schedule")
+    if seasonal and seasonal.value:
+        try: saved_schedule = json.loads(seasonal.value)
+        except (TypeError, ValueError): saved_schedule = None
+        if saved_schedule and saved_schedule.get("section_key") == section_key:
+            seasonal.value = ""
+            seasonal.updated_by = actor.id
+    _audit(db, actor, "cms.design_deleted", "cms_design", section_key, {"title": section.title})
+    db.delete(section)
+    db.commit()
+    return {"section_key": section_key, "deleted": True}
+
+
 @router.post("/cms/designs/{section_key}/activate")
 def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
     section = db.scalar(select(HomepageSection).where(
@@ -2944,9 +2996,9 @@ def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get
     design = db.scalar(select(HomepageSection).where(
         HomepageSection.section_key == payload.permanent_section_key,
         HomepageSection.section_type == "custom_html",
-        HomepageSection.is_published.is_(True), HomepageSection.is_visible.is_(True)))
+        HomepageSection.is_visible.is_(True)))
     if design is None:
-        raise HTTPException(status_code=422, detail="Publish a visible popup design first.")
+        raise HTTPException(status_code=422, detail="Select a saved design before publishing.")
     schedule = None
     if payload.seasonal_section_key:
         if payload.seasonal_section_key != payload.permanent_section_key:
@@ -2991,6 +3043,17 @@ def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get
     else:
         seasonal_setting.value = json.dumps(schedule) if schedule else ""
         seasonal_setting.updated_by = actor.id
+    design.is_published = True
+    design.is_visible = True
+    design.updated_by = actor.id
+    active = _cms_setting(db, "cms_active_design_key")
+    if active is None:
+        active = SiteSetting(key="cms_active_design_key", value=payload.permanent_section_key, updated_by=actor.id)
+        db.add(active)
+    else:
+        active.value = payload.permanent_section_key
+        active.updated_by = actor.id
     _audit(db, actor, "cms.popup_schedule_updated", "cms", "landing_popup", {"schedule": schedule})
+    _audit(db, actor, "cms.design_published", "cms_design", payload.permanent_section_key, {"schedule": schedule})
     db.commit()
-    return {"permanent_section_key": payload.permanent_section_key, "seasonal_schedule": schedule}
+    return {"permanent_section_key": payload.permanent_section_key, "seasonal_schedule": schedule, "is_published": True}
