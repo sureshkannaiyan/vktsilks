@@ -417,7 +417,28 @@ async function showCustomerDashboard(user){
    }catch(_){image.replaceWith(Object.assign(document.createElement('span'),{textContent:'Image unavailable'}));}
   });
   box.querySelectorAll('.vkt-order-details').forEach(btn=>btn.addEventListener('click',()=>showCustomerOrder(Number(btn.dataset.orderId),box)));
-  box.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{box.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));box.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==btn.dataset.tab);}));
+  const accountNav=box.querySelector('.vkt-account-nav');
+  if(accountNav&&!box.querySelector('.vkt-account-menu-toggle')){
+   const menuToggle=document.createElement('button');
+   menuToggle.type='button';menuToggle.className='vkt-account-menu-toggle';
+   menuToggle.setAttribute('aria-expanded','false');
+   menuToggle.innerHTML='<span class="vkt-burger-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Account Menu</span></span><span class="vkt-account-menu-chevron" aria-hidden="true">▾</span>';
+   accountNav.parentNode.insertBefore(menuToggle,accountNav);
+   menuToggle.addEventListener('click',()=>{
+    const opened=accountNav.classList.toggle('vkt-menu-open');
+    menuToggle.setAttribute('aria-expanded',String(opened));
+    menuToggle.querySelector('.vkt-account-menu-chevron').textContent=opened?'▴':'▾';
+   });
+  }
+  box.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{
+   box.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));
+   box.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==btn.dataset.tab);
+   if(window.matchMedia('(max-width:700px)').matches&&accountNav){
+    accountNav.classList.remove('vkt-menu-open');
+    const toggle=box.querySelector('.vkt-account-menu-toggle');
+    if(toggle){toggle.setAttribute('aria-expanded','false');toggle.querySelector('.vkt-account-menu-chevron').textContent='▾';}
+   }
+  }));
   const addressList=box.querySelector('#vkt-address-list'),addressForm=box.querySelector('#vkt-address-form');let editingAddressId=null;
   function renderAddresses(){
    addressList.innerHTML=safeAddresses.length?safeAddresses.map(a=>'<article class="vkt-account-card"><div><strong>'+esc(a.full_name||'')+(a.is_default?' · Default':'')+'</strong><small>'+esc([a.phone,a.address_line1,a.address_line2,a.city,a.state,a.postal_code,a.country].filter(Boolean).join(', '))+'</small></div><div><button type="button" class="vkt-address-edit" data-id="'+a.id+'">Edit</button><button type="button" class="vkt-address-delete" data-id="'+a.id+'">Delete</button></div></article>').join(''):'<p class="vkt-account-empty">No saved delivery addresses.</p>';
