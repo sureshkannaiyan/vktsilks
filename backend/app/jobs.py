@@ -14,26 +14,22 @@ from .services.ai_credits import AICreditsLow, provider_credits_low
 
 
 def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, product_name: str, kiosk_mode: bool = False) -> tuple[bytes, str]:
-    """Use GPT exclusively for kiosk; catalogue try-on uses Pruna with GPT fallback."""
+    """Use Pruna first and GPT as fallback for catalogue try-on; keep kiosk separate."""
     if kiosk_mode:
-        # Kiosk uses the single captured customer+cloth photo and must never call Pruna.
+        # Kiosk is a separate one-photo workflow and remains GPT-only.
         try:
-            return asyncio.run(_run_openai_fallback(person, garment, product_name, kiosk_mode=True)), "GPT"
+            return asyncio.run(
+                _run_openai_fallback(person, garment, product_name, kiosk_mode=True)
+            ), "GPT"
         except Exception as error:
             if provider_credits_low(error):
                 raise AICreditsLow(["GPT"]) from error
             raise
+
+    # Customer product try-on supplies two distinct images:
+    # person = customer's webcam/upload photo; garment = selected catalogue image.
     try:
-        # Pruna AI is the mandatory primary provider for both catalogue and kiosk
-        # try-on. Do not let a stale environment override silently skip it.
-        kiosk_prompt = (
-            "This is a single-photo VKT showroom kiosk try-on. Both uploaded inputs are the SAME customer photograph. "
-            "The photograph contains the customer and the real cloth they are holding, spreading over their torso, or draping against their body. "
-            "Extract the visible cloth itself (not the person or background) and dress the SAME customer in that exact fabric as a naturally worn saree/garment. "
-            "Use the cloth's real colour, print, weave, zari, embroidery and border. If held in hands, infer and realistically drape it on the customer; if spread on the body, convert that visible arrangement into a complete natural saree drape. "
-            "Preserve the customer's identity, face, skin tone, body shape, pose, hands and background. Never copy/create another person. Do not invent a different textile. Never include the VKT logo, any store/company/brand logo, emblem, badge, signage, label, caption, text or watermark in the generated image, even if any branding is visible in the input photo. Keep the background natural and unbranded. Return only the photorealistic try-on image."
-        ) if kiosk_mode else None
-        return asyncio.run(_run_pruna(person, garment, garment_name, prompt=kiosk_prompt)), "primary"
+        return asyncio.run(_run_pruna(person, garment, garment_name)), "Pruna AI"
     except Exception as primary_error:
         primary_response = getattr(primary_error, "response", None)
         primary_status = getattr(primary_response, "status_code", None)
@@ -48,9 +44,6 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
             str(getattr(primary_response, "text", "") or ""),
             str(getattr(primary_response, "content", b"") or b""),
         )).lower()
-        # Keep the HTTP 402 check independent of provider-specific error parsing:
-        # Pruna reports wallet exhaustion as Payment Required, even when its
-        # response body does not use a standard quota/billing error code.
         primary_low = primary_status == 402 or provider_credits_low(primary_error) or any(
             term in primary_detail for term in (
                 "insufficient_quota", "insufficient credit", "insufficient credits",
@@ -58,10 +51,8 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
                 "billing limit", "quota exceeded", "out of credits",
             )
         )
-        # GPT is the required fallback whenever Pruna fails, including provider
-        # timeout, API/configuration errors, and insufficient Pruna wallet balance.
         try:
-            return (asyncio.run(_run_openai_fallback(person, garment, product_name, kiosk_mode=True)) if kiosk_mode else asyncio.run(_run_openai_fallback(person, garment, product_name))), "fallback"
+            return asyncio.run(_run_openai_fallback(person, garment, product_name)), "GPT"
         except Exception as fallback_error:
             low_providers = ["Pruna AI"] if primary_low else []
             if provider_credits_low(fallback_error):
@@ -69,8 +60,6 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
             if low_providers:
                 raise AICreditsLow(low_providers) from fallback_error
             raise
-
-
 def process_tryon_job(job_id: int) -> dict[str, object]:
     """Run one persisted Virtual Try-On job in an RQ worker process."""
     db: Session = SessionLocal()

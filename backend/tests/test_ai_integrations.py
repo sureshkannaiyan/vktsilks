@@ -189,7 +189,7 @@ def test_pruna_is_always_primary_even_if_legacy_provider_setting_says_openai(mon
 
     result, provider = jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
     assert result == b"pruna-image"
-    assert provider == "primary"
+    assert provider == "Pruna AI"
     assert calls == ["pruna"]
 
 
@@ -221,7 +221,7 @@ def test_tryon_fallback_success_does_not_block_when_pruna_wallet_is_low(monkeypa
 
     result, provider = jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
     assert result == b"generated-image"
-    assert provider == "fallback"
+    assert provider == "GPT"
 
 
 def test_checkout_requires_exactly_one_saved_or_new_address():
