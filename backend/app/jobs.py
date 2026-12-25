@@ -31,7 +31,7 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
             "The photograph contains the customer and the real cloth they are holding, spreading over their torso, or draping against their body. "
             "Extract the visible cloth itself (not the person or background) and dress the SAME customer in that exact fabric as a naturally worn saree/garment. "
             "Use the cloth's real colour, print, weave, zari, embroidery and border. If held in hands, infer and realistically drape it on the customer; if spread on the body, convert that visible arrangement into a complete natural saree drape. "
-            "Preserve the customer's identity, face, skin tone, body shape, pose, hands and background. Never copy/create another person. Do not invent a different textile or add text, logos or watermark. Return only a photorealistic try-on image."
+            "Preserve the customer's identity, face, skin tone, body shape, pose, hands and background. Never copy/create another person. Do not invent a different textile. Never include the VKT logo, any store/company/brand logo, emblem, badge, signage, label, caption, text or watermark in the generated image, even if any branding is visible in the input photo. Keep the background natural and unbranded. Return only the photorealistic try-on image."
         ) if kiosk_mode else None
         return asyncio.run(_run_pruna(person, garment, garment_name, prompt=kiosk_prompt)), "primary"
     except Exception as primary_error:
