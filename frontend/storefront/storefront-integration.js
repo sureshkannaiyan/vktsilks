@@ -718,6 +718,9 @@ async function launchRazorpay(order,box,button){
    const reason=response.error?.description||response.error?.reason||'Payment was not completed.';
    showPaymentRecovery(reason);
   });
+  checkout.on('modal.ondismiss',()=>{
+   showPaymentRecovery('Payment window closed before payment was completed. Your products remain saved.');
+  });
   checkout.open();
  }catch(e){showPaymentRecovery(e.message||'Unable to start online payment. Your cart has been kept unchanged.');}
 }
