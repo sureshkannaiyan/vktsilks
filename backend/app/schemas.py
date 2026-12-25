@@ -27,6 +27,7 @@ class ProductOut(BaseModel):
     description: str
     price: Decimal
     delivery_fee: Decimal = Decimal("0.00")
+    gst_percentage: Decimal | None = None
     sale_price: Decimal | None
     retail_price: Decimal | None = None
     wholesale_price: Decimal | None = None
