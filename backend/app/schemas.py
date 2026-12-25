@@ -45,6 +45,8 @@ class ProductOut(BaseModel):
     discount_amount: Decimal = Decimal("0.00")
     campaign_id: int | None = None
     campaign_name: str | None = None
+    campaign_discount_type: str | None = None
+    campaign_discount_value: Decimal | None = None
 
 class TryOnJobOut(BaseModel):
     id: int
