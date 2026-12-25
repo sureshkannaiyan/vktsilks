@@ -730,12 +730,14 @@ async function add(p,variantId,button,quantity=1,pricingMode='retail'){
 async function wish(p,button){if(!ensureLogin())return;setBusy(button,true,'Saving…');try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});showActionToast('Added to wishlist');}catch(e){note(e.message);}finally{setBusy(button,false);}}
 function tryOn(product, preferredVariantId=null){
  if(!ensureLogin())return;
+ const kioskMode=!product;
+ let selectedProduct=product||null,selectedVariantId=preferredVariantId||null;
  const overlay=document.createElement('div');overlay.id='vkt-kiosk-mode';overlay.className='vkt-kiosk-overlay';
  const escAttr=value=>esc(String(value??''));
  overlay.innerHTML='<div class="vkt-kiosk-workspace" role="dialog" aria-modal="true" aria-labelledby="vkt-kiosk-title">'+
  '<header class="vkt-workspace-head"><div class="vkt-kiosk-brandline"><img src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><strong>VKT Silks &amp; Sarees</strong><span class="vkt-kiosk-divider"></span><span class="vkt-kiosk-titleline">♧ Virtual Try-On Kiosk</span></div><button type="button" class="vkt-kiosk-dashboard" aria-label="Return to dashboard" title="Return to dashboard">⌂ Dashboard</button><button type="button" class="vkt-kiosk-close" aria-label="Close Virtual Try-On">×</button></header>'+
  '<div class="vkt-workspace-body"><aside id="vkt-product-drawer" class="vkt-product-drawer is-collapsed"><div class="vkt-drawer-heading"><div><strong>Explore collection</strong><small>Choose a product to try</small></div><button type="button" id="vkt-drawer-close" aria-label="Close product drawer">×</button></div><div class="vkt-category-list" id="vkt-category-list"><span class="vkt-drawer-loading">Loading categories…</span></div><div class="vkt-drawer-products" id="vkt-drawer-products"></div><div class="vkt-drawer-pick"><div id="vkt-picked-label" aria-live="polite">Select a product to try on</div><select id="vkt-picked-variant" aria-label="Choose size or colour" hidden></select></div></aside>'+
- '<main class="vkt-live-main"><div class="vkt-live-toolbar"><button type="button" id="vkt-toggle-drawer">⌂ Change Product</button><div class="vkt-mode-switch"><button type="button" class="is-active" data-mode="catalogue">Virtual Try-On</button><button type="button" data-mode="cloth">My cloth</button></div><span id="vkt-camera-label">Front camera</span></div>'+
+ '<main class="vkt-live-main"><div class="vkt-live-toolbar" id="vkt-live-toolbar"><button type="button" id="vkt-toggle-drawer">⌂ Change Product</button><div class="vkt-mode-switch"><button type="button" class="is-active" data-mode="catalogue">Virtual Try-On</button><button type="button" data-mode="cloth">My cloth</button></div><span id="vkt-camera-label">Front camera</span></div>'+
  '<div class="vkt-live-stage" id="vkt-live-stage"><video id="vkt-live-video" autoplay muted playsinline></video><img id="vkt-live-preview" alt="Captured photograph" hidden><div class="vkt-live-empty" id="vkt-live-empty"><span>✦</span><strong>Your camera preview will appear here</strong><small>Allow camera access to begin</small></div></div>'+
  '<div class="vkt-capture-strip" id="vkt-capture-strip"><div class="vkt-capture-card"><div><strong>1. Your photo</strong><small id="vkt-person-state">Required · full-length photo</small></div><button type="button" id="vkt-capture-person" disabled>◎ Capture</button><label>Upload<input type="file" id="vkt-person-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div><div class="vkt-capture-card vkt-garment-capture" id="vkt-garment-capture"><div><strong>2. Cloth photo</strong><small id="vkt-garment-state">Spread the cloth clearly in frame</small></div><button type="button" id="vkt-capture-garment" disabled>◎ Capture cloth</button><label>Upload<input type="file" id="vkt-garment-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div></div>'+
  '<div class="vkt-live-actions" id="vkt-live-actions"><button type="button" id="vkt-generate" disabled>✦ Generate Try-On</button></div> <p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><p class="vkt-kiosk-credit">Virtual Try-on by Menmozhi Technologies Pvt Ltd</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
@@ -744,10 +746,14 @@ function tryOn(product, preferredVariantId=null){
  const video=$id('vkt-live-video'),preview=$id('vkt-live-preview'),empty=$id('vkt-live-empty'),status=$id('vkt-kiosk-status');
  const actions=$id('vkt-live-actions');
  const changeProduct=$id('vkt-toggle-drawer');changeProduct.hidden=true;changeProduct.style.display='none';
+ // Product try-on uses the already selected catalogue item; kiosk mode has no catalogue.
+ $id('vkt-product-drawer').hidden=true;$id('vkt-product-drawer').style.display='none';
+ $id('vkt-live-toolbar').hidden=true;
+ $id('vkt-capture-strip').hidden=true;$id('vkt-capture-strip').style.display='none';
  const variantPicker=$id('vkt-picked-variant');variantPicker.hidden=true;variantPicker.style.display='none';
  const personUpload=$id('vkt-person-upload');personUpload.hidden=true;personUpload.style.display='none';
  
- let stream=null,facing='user',personFile=null,garmentFile=null,selectedProduct=null,selectedVariantId=null,mode='catalogue',previewUrl=null,processingPreviewUrl=null,busy=false,cameraRequest=0,resultView=null;
+ let stream=null,facing='user',personFile=null,garmentFile=null,mode=kioskMode?'cloth':'catalogue',previewUrl=null,processingPreviewUrl=null,busy=false,cameraRequest=0,resultView=null;
  let products=[],categories=[];
  const variantsFor=p=>(p?.variants||[]).filter(v=>Number(v.stock_quantity)>0);
  function setStatus(message,error=false){status.textContent=message;status.classList.toggle('is-error',error);}
@@ -784,7 +790,7 @@ function tryOn(product, preferredVariantId=null){
  function updateGenerate(){
   const hasProduct=!!selectedProduct;
   const cameraReady=!!stream&&video.readyState>=2&&video.videoWidth>0;
-  $id('vkt-generate').disabled=!cameraReady||busy;
+  $id('vkt-generate').disabled=!cameraReady||(!kioskMode&&!hasProduct)||busy;
  }
  function photoState(){
   $id('vkt-person-state').textContent=personFile?'Photo ready':'Required · full-length photo';
@@ -934,7 +940,9 @@ function tryOn(product, preferredVariantId=null){
    setStatus('Photo captured. Starting Virtual Try-On generation…');
   }catch(error){busy=false;updateGenerate();setStatus(error.message||'Unable to capture photo.',true);return;}
   updateGenerate();setStatus('Submitting your secure Try-On request…');
-  const data=new FormData();data.append('consent','true');data.append('kiosk_mode','true');data.append('person_image',personFile);
+  const data=new FormData();data.append('consent','true');data.append('person_image',personFile);
+  if(kioskMode){data.append('kiosk_mode','true');}
+  else{data.append('kiosk_mode','false');data.append('product_id',String(selectedProduct.id));if(selectedVariantId)data.append('variant_id',String(selectedVariantId));}
   try{
    const response=await fetch(API+'/virtual-tryon/jobs',{method:'POST',headers:{Authorization:'Bearer '+token},body:data});
    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.detail||'Virtual Try-On could not be queued.');
@@ -961,6 +969,7 @@ function tryOn(product, preferredVariantId=null){
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
   finally{busy=false;updateGenerate();}
  };
+ if(!kioskMode)setStatus('Selected garment: '+(selectedProduct?.name||'Selected product')+'. Capture your photo to see the look.');
  startCamera();photoState();
 }
 function showCart(){
