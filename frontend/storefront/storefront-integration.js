@@ -240,7 +240,7 @@ function updateStorefrontAccountButton(user){
  if(!menu){
   menu=document.createElement('div');menu.id='vkt-profile-menu';menu.className='vkt-profile-menu';menu.hidden=true;
   menu.innerHTML='<button type="button" data-profile-tab="orders">My Orders</button><button type="button" data-profile-tab="addresses">Addresses</button><button type="button" data-profile-tab="wishlist">Wishlist</button><button type="button" data-profile-tab="profile">My Profile</button>';
-  button.parentElement.style.position='relative';button.parentElement.append(menu);
+  document.body.append(menu);
   menu.addEventListener('click',async event=>{
    const item=event.target.closest('[data-profile-tab]');if(!item)return;
    menu.hidden=true;
@@ -252,7 +252,16 @@ function updateStorefrontAccountButton(user){
  button.onclick=async event=>{
   event.preventDefault();event.stopPropagation();
   if(!token){showModal('account');return;}
-  menu.hidden=!menu.hidden;
+  const willOpen=menu.hidden;
+  menu.hidden=!willOpen;
+  if(willOpen){
+   const rect=button.getBoundingClientRect(),gap=8,menuWidth=Math.min(280,window.innerWidth-24);
+   const left=Math.max(12,Math.min(rect.right-menuWidth,window.innerWidth-menuWidth-12));
+   menu.style.left=left+'px';
+   menu.style.top=Math.min(window.innerHeight-20,rect.bottom+gap)+'px';
+   const menuRect=menu.getBoundingClientRect();
+   if(menuRect.bottom>window.innerHeight-12)menu.style.top=Math.max(12,rect.top-menuRect.height-gap)+'px';
+  }
  };
  if(!document.documentElement.dataset.vktProfileMenuBound){
   document.addEventListener('click',event=>{if(!event.target.closest('.signin-tool')&&!event.target.closest('#vkt-profile-menu')){const current=document.getElementById('vkt-profile-menu');if(current)current.hidden=true;}});
