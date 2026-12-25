@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import io
 import uuid
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -341,6 +341,8 @@ def _authorise_tryon_job(db: Session, job: TryOnJob, user: User, *, allow_kiosk_
 def get_tryon_history(
     limit: int = 20,
     offset: int = 0,
+    date_from: date | None = None,
+    date_to: date | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -358,6 +360,12 @@ def get_tryon_history(
     else:
         raise HTTPException(status_code=403, detail="Virtual Try-On history is restricted to administration roles and customers.")
 
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="Start date must be on or before end date.")
+    if date_from:
+        conditions.append(TryOnJob.created_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        conditions.append(TryOnJob.created_at < datetime.combine(date_to + timedelta(days=1), time.min))
     total = db.scalar(select(func.count(TryOnJob.id)).where(*conditions)) or 0
     jobs = db.scalars(
         select(TryOnJob).where(*conditions)

@@ -600,7 +600,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <div id="dashboardAnalytics" class="dashboard-analytics"></div>
       </section>
       <section id="tryonHistory" class="section">
-        <div class="panel"><div class="dashboard-panel-heading"><h2>Virtual Try-On History</h2><button id="refreshTryonHistory" class="secondary" type="button">Refresh history</button></div><p class="muted" id="tryonHistoryDescription">View customer details and Virtual Try-On generation timelines. Only Super Admin can view uploaded photographs and AI-generated results.</p><p id="tryonHistoryMessage" class="muted" role="status"></p><div id="superAdminTryonHistoryList" class="vkt-super-tryon-history-list"></div></div>
+        <div class="panel"><div class="dashboard-panel-heading"><h2>Virtual Try-On History</h2><button id="refreshTryonHistory" class="secondary" type="button">Refresh history</button></div><div class="dashboard-period-controls" style="margin:0 0 14px"><label>From <input id="tryonHistoryStartDate" type="date"></label><label>To <input id="tryonHistoryEndDate" type="date"></label><button id="applyTryonHistoryDates" class="secondary" type="button">Apply</button><button id="clearTryonHistoryDates" class="secondary" type="button">Clear dates</button></div><p id="tryonHistoryMessage" class="muted" role="status" aria-live="polite"></p><div id="superAdminTryonHistoryList" class="vkt-super-tryon-history-list"></div><div id="tryonHistoryPager" class="row" style="justify-content:flex-end;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap"><span id="tryonHistoryPageLabel" class="muted" aria-live="polite"></span><button id="tryonHistoryPrevious" class="secondary" type="button" aria-label="Previous try-on history page" title="Previous">‹</button><button id="tryonHistoryNext" class="secondary" type="button" aria-label="Next try-on history page" title="Next">›</button></div></div>
       </section>
       <section id="campaigns" class="section">
         <div class="grid">
@@ -1124,13 +1124,20 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(btn.dataset.tab==="tryonHistory"&&["super_admin","admin","staff"].includes(user?.role))loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
+  const tryonHistoryPageSize=20;
+  let tryonHistoryOffset=0;
   async function loadTryonHistory(){
     if(!["super_admin","admin","staff"].includes(user?.role))throw new Error("You are not permitted to view administration Virtual Try-On history.");
     const canViewImages=user.role==="super_admin";
-    const payload=await request("/virtual-tryon/history?limit=100");
+    const params=new URLSearchParams({limit:String(tryonHistoryPageSize),offset:String(tryonHistoryOffset)});
+    const from=$("tryonHistoryStartDate").value,to=$("tryonHistoryEndDate").value;
+    if(from)params.set("date_from",from);
+    if(to)params.set("date_to",to);
+    const payload=await request("/virtual-tryon/history?"+params.toString());
     const root=$("superAdminTryonHistoryList");root.innerHTML="";
-    if(!payload.items?.length){root.textContent="No Virtual Try-On jobs have been created yet.";return;}
-    payload.items.forEach(job=>{
+    const total=Number(payload.total||0),items=payload.items||[];
+    if(!items.length){root.textContent="No Virtual Try-On jobs found for the selected dates."; }
+    items.forEach(job=>{
       const card=document.createElement("article");card.className="vkt-super-tryon-card";
       const heading=document.createElement("div");heading.className="vkt-super-tryon-heading";
       const identity=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("small");
@@ -1155,9 +1162,18 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       }
       root.append(card);
     });
-    message("tryonHistoryMessage","Showing "+payload.items.length+" of "+payload.total+" jobs."+(!canViewImages?" Images are restricted to Super Admin.":""),true);
+    const first=total?tryonHistoryOffset+1:0,last=Math.min(tryonHistoryOffset+items.length,total);
+    $("tryonHistoryPageLabel").textContent="Showing "+first+"–"+last+" of "+total+" jobs · Page "+(Math.floor(tryonHistoryOffset/tryonHistoryPageSize)+1)+" of "+Math.max(1,Math.ceil(total/tryonHistoryPageSize));
+    $("tryonHistoryPrevious").disabled=tryonHistoryOffset<=0;
+    $("tryonHistoryNext").disabled=tryonHistoryOffset+items.length>=total;
+    $("tryonHistoryPager").classList.toggle("hidden",total<=tryonHistoryPageSize);
+    message("tryonHistoryMessage",total+" try-on job(s)"+(from||to?" in the selected date range.":"."),true);
   }
-  $("refreshTryonHistory").onclick=()=>loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
+  $("refreshTryonHistory").onclick=()=>{tryonHistoryOffset=0;loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
+  $("applyTryonHistoryDates").onclick=()=>{tryonHistoryOffset=0;loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
+  $("clearTryonHistoryDates").onclick=()=>{$("tryonHistoryStartDate").value="";$("tryonHistoryEndDate").value="";tryonHistoryOffset=0;loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
+  $("tryonHistoryPrevious").onclick=()=>{tryonHistoryOffset=Math.max(0,tryonHistoryOffset-tryonHistoryPageSize);loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
+  $("tryonHistoryNext").onclick=()=>{tryonHistoryOffset+=tryonHistoryPageSize;loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
   async function loadReviews(){
     const status=$("reviewStatusFilter").value;
     const rows=await request("/admin/reviews?status="+encodeURIComponent(status)+"&limit=200");
