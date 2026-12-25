@@ -512,7 +512,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     @media(max-width:1180px){#orders .orders-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}#orders .orders-filter-grid>input{grid-column:span 2}}
     @media(max-width:760px){#orders .panel{padding:14px}#orders .orders-heading{align-items:flex-start;flex-direction:column;gap:10px}#orders .orders-actions{width:100%}#orders .orders-actions button:first-child{flex:1}#orders .orders-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#orders .orders-filter-grid>input{grid-column:1/-1}#orders .orders-filter-grid>label{font-size:11px}#orders .orders-filter-grid>label input{font-size:12px}#orders .data-table{min-width:850px}}
     @media(max-width:420px){#orders .orders-filter-grid{grid-template-columns:minmax(0,1fr)}#orders .orders-filter-grid>input{grid-column:auto}#orders .orders-actions button{font-size:12px}}
-  </style>
+  .cms-simple{max-width:1040px;margin:0 auto}.cms-simple-preview{margin-top:20px;padding:14px;border:1px solid #ead9b6;border-radius:13px;background:#fffaf2}.cms-simple-preview iframe{display:block;width:100%;height:520px;border:1px solid #ead9b6;border-radius:9px;background:#fff;margin-top:10px}.cms-schedule{margin-top:22px;padding-top:18px;border-top:1px solid #ead9b6}.cms-weekdays{display:flex;gap:12px;flex-wrap:wrap}.cms-weekdays label{display:flex;align-items:center;gap:5px}.cms-weekdays input{width:auto}.cms-saved{margin-top:18px;padding-top:14px;border-top:1px solid #ead9b6}.cms-simple-actions{gap:10px;flex-wrap:wrap;margin-top:12px}@media(max-width:600px){.cms-simple-preview iframe{height:420px}.cms-simple-actions button{flex:1}}</style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
 .shell,.section,.section[data-tab="dashboard"],#dashboardSummary,#dashboardAnalytics,
@@ -926,47 +926,20 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 
 
       <section id="cms" class="section">
-        <div class="grid cms-layout">          <div class="panel wide" style="order:1">
-            <div class="row cms-heading"><div><h2>Website Designer</h2><p class="muted">Tell us what you want in plain language. The designer creates or updates your VKT webpage, then you can preview, save, and publish it.</p></div><span class="status">AI website designer</span></div>
-            <div class="cms-toolbar" hidden>
-              <div><label>Page / section key</label><input id="cmsSectionKey" maxlength="100" value="home_custom_design" placeholder="home_custom_design"></div>
-              <div><label>Section title</label><input id="cmsSectionTitle" maxlength="220" placeholder="New VKT collection experience"></div>
-              <div><label>Display order</label><input id="cmsSortOrder" type="number" value="10"></div>
-              <div><label>Visibility</label><select id="cmsVisible"><option value="true">Visible</option><option value="false">Hidden</option></select></div>
-            </div>
-            <div class="cms-editor-tabs" hidden><button type="button" class="secondary active" data-cms-editor="html">HTML</button><button type="button" class="secondary" data-cms-editor="css">CSS</button><button type="button" class="secondary" data-cms-editor="javascript">JavaScript</button></div>
-            <label id="cmsCodeLabel" for="cmsHtml" hidden>HTML source</label>
-            <textarea hidden id="cmsHtml" class="cms-code" spellcheck="false" placeholder="<section class='vkt-hero'>...</section>"></textarea>
-            <textarea hidden id="cmsCss" class="cms-code hidden" spellcheck="false" placeholder="/* Responsive VKT styles */"></textarea>
-            <textarea hidden id="cmsJavascript" class="cms-code hidden" spellcheck="false" placeholder="// Optional page interactions"></textarea>
-            <div class="row cms-actions"><button type="button" class="secondary" id="cmsPreviewBtn">Preview webpage</button><button type="button" class="secondary" id="cmsSaveDraftBtn">Save draft</button><button type="button" id="cmsPublishBtn">Publish webpage</button></div><p class="hint">Your permanent homepage and previous published versions are preserved. You can restore an earlier version at any time.</p>
-            <p id="cmsSaveMessage" class="muted" role="status"></p>
-          </div>
-          <div class="panel wide" style="order:0">
-            <div class="row"><div><h3>Design conversation</h3><p class="muted">Example: “Create a festive Pongal landing page with maroon and gold, showcase new silk sarees, and make it mobile-friendly.”</p></div></div>
-            <div id="cmsChatMessages" class="cms-chat-messages" aria-live="polite"><p class="muted">Tell Astra what you want to create or change.</p></div>
-            <label for="cmsAIPrompt">Your design instruction</label>
-            <textarea id="cmsAIPrompt" rows="3" maxlength="4000" placeholder="Design a premium silk saree collection hero with maroon and antique gold, responsive layout and elegant motion."></textarea>
-            <div class="row"><button type="button" id="cmsAskAI">Send to Astra</button><button type="button" class="secondary" id="cmsApplyAI" disabled hidden>Apply generated code</button><button type="button" class="secondary" id="cmsClearChat">New chat</button></div>
-            <p id="cmsAIMessage" class="muted" role="status"></p>
-          </div>
-          <div class="panel wide cms-publishing-panel"><details><summary><strong>Permanent homepage & seasonal schedule</strong></summary><div class="cms-publishing-inner"><h2>Landing page publishing</h2><p class="muted">The permanent page stays live by default. A scheduled seasonal page temporarily replaces it and automatically falls back after its end date.</p><div class="grid"><div><label for="cmsPermanentPage">Permanent landing page</label><select id="cmsPermanentPage"><option value="">Select a published design</option></select></div><div><label for="cmsSeasonalPage">Seasonal campaign page</label><select id="cmsSeasonalPage"><option value="">No seasonal campaign</option></select></div><div><label for="cmsSeasonalStart">Campaign starts</label><input id="cmsSeasonalStart" type="datetime-local"></div><div><label for="cmsSeasonalEnd">Campaign ends</label><input id="cmsSeasonalEnd" type="datetime-local"></div></div><div class="row"><button type="button" id="cmsSavePublishing">Save publishing schedule</button><button type="button" class="secondary" id="cmsClearSeasonal">Remove seasonal schedule</button></div><p id="cmsPublishingMessage" class="muted"></p></div></details></div>
-                    <div class="panel wide" hidden>
-            <h2>AI image generation</h2>
-            <p class="muted">Generate original VKT website banners and campaign visuals. Images are saved to the public media library as WebP.</p>
-            <label for="cmsImagePrompt">Image description</label><textarea id="cmsImagePrompt" rows="3" maxlength="3000" placeholder="A premium maroon Kanchipuram silk saree displayed elegantly, wide luxury ecommerce banner."></textarea>
-            <div class="row"><select id="cmsImageSize" aria-label="Image orientation"><option value="1536x1024">Landscape banner</option><option value="1024x1536">Portrait</option><option value="1024x1024">Square</option></select><button type="button" id="cmsGenerateImage">Generate image</button></div>
-            <div id="cmsGeneratedImage" class="cms-generated-image"></div><hr><h3>Upload your own image</h3><p class="muted">Upload JPEG, PNG or WebP. Images are validated and optimized to WebP before being added to your design.</p><div class="row"><input id="cmsUploadImageFile" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="secondary" id="cmsUploadImageBtn">Upload image</button></div><div id="cmsUploadedImage" class="cms-generated-image"></div><p id="cmsUploadImageMessage" class="muted" role="status"></p><p id="cmsImageMessage" class="muted" role="status"></p>
-          </div>
-          <div class="panel wide">
-            <div class="row"><h2>Responsive preview</h2><select id="cmsPreviewWidth" aria-label="Preview device"><option value="100%">Desktop</option><option value="768px">Tablet</option><option value="390px">Mobile</option></select></div>
-            <div class="cms-preview-frame"><iframe id="cmsPreviewFrame" title="CMS page preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div>
-          </div>
-          <div class="panel wide"><details><summary><strong>Saved versions & restore</strong></summary><h2>Saved design versions</h2><p class="muted">Preview, edit, and activate a previously saved design. Only the active published design is shown in place of CMS custom sections; the original homepage remains the fallback.</p><button type="button" class="secondary" id="cmsRefreshSections">Refresh designs</button><div id="cmsSectionList" class="list"></div></details></div>
-        </div>
-      </section>
+<div class="panel wide cms-simple"><h2>Website Designer</h2><p class="muted">Describe what you want to display on the VKT landing page. Preview it, then publish it as a scheduled popup.</p>
+<div id="cmsChatMessages" class="cms-chat-messages" aria-live="polite"><p class="muted">What would you like to create?</p></div>
+<label for="cmsAIPrompt">Your requirement</label><textarea id="cmsAIPrompt" rows="5" maxlength="4000" placeholder="Create a festive offer popup with a maroon header, saree image, offer details and a Shop Now button. Make it responsive."></textarea>
+<div class="row"><button type="button" id="cmsAskAI">Send</button><button type="button" class="secondary" id="cmsClearChat">New chat</button></div><p id="cmsAIMessage" class="muted" role="status"></p>
+<input id="cmsSectionKey" type="hidden"><input id="cmsSectionTitle" type="hidden" value="VKT landing popup"><input id="cmsSortOrder" type="hidden" value="10"><input id="cmsVisible" type="hidden" value="true"><textarea hidden id="cmsHtml"></textarea><textarea hidden id="cmsCss"></textarea><textarea hidden id="cmsJavascript"></textarea>
+<div class="cms-simple-preview"><div class="row"><strong>Preview</strong><select id="cmsPreviewWidth"><option value="100%">Desktop</option><option value="768px">Tablet</option><option value="390px">Mobile</option></select></div><iframe id="cmsPreviewFrame" title="Popup preview" sandbox="allow-scripts allow-forms allow-popups"></iframe></div>
+<div class="row cms-simple-actions"><button type="button" class="secondary" id="cmsPreviewBtn">Refresh preview</button><button type="button" id="cmsPublishBtn">Publish</button></div><p id="cmsSaveMessage" class="muted" role="status"></p>
+<div class="cms-schedule"><h3>Display schedule</h3><label for="cmsScheduleType">Schedule type</label><select id="cmsScheduleType"><option value="date_range">From date &amp; time to date &amp; time</option><option value="weekly">Selected day(s) at a particular time</option></select>
+<div id="cmsDateRangeFields" class="grid"><div><label for="cmsSeasonalStart">Display from</label><input id="cmsSeasonalStart" type="datetime-local"></div><div><label for="cmsSeasonalEnd">Display until</label><input id="cmsSeasonalEnd" type="datetime-local"></div></div>
+<div id="cmsWeeklyFields" class="hidden"><label>Days</label><div class="cms-weekdays"><label><input type="checkbox" value="0" class="cms-weekday"> Sun</label><label><input type="checkbox" value="1" class="cms-weekday"> Mon</label><label><input type="checkbox" value="2" class="cms-weekday"> Tue</label><label><input type="checkbox" value="3" class="cms-weekday"> Wed</label><label><input type="checkbox" value="4" class="cms-weekday"> Thu</label><label><input type="checkbox" value="5" class="cms-weekday"> Fri</label><label><input type="checkbox" value="6" class="cms-weekday"> Sat</label></div><div class="grid"><div><label for="cmsDailyStart">Show at</label><input id="cmsDailyStart" type="time"></div><div><label for="cmsDailyEnd">Hide at</label><input id="cmsDailyEnd" type="time"></div></div></div>
+<div class="row cms-simple-actions"><button type="button" id="cmsSavePublishing">Save schedule</button><button type="button" class="secondary" id="cmsClearSeasonal">Clear schedule</button></div><p id="cmsPublishingMessage" class="muted" role="status"></p></div>
+<details class="cms-saved"><summary>Saved designs</summary><button type="button" class="secondary" id="cmsRefreshSections">Refresh</button><div id="cmsSectionList" class="list"></div></details></div></section>
 
-      <section id="emails" class="section">
+<section id="emails" class="section">
         <div class="grid">
           <div class="panel wide">
             <h2>Compose customer message</h2>
