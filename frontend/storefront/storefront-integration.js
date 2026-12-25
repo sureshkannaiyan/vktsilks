@@ -511,11 +511,14 @@ function tryOn(product, preferredVariantId=null){
  const variantsFor=p=>(p?.variants||[]).filter(v=>Number(v.stock_quantity)>0);
  function setStatus(message,error=false){status.textContent=message;status.classList.toggle('is-error',error);}
  function showKioskCountdown(value){
-  let layer=$id('vkt-kiosk-countdown');
-  if(!layer){layer=document.createElement('div');layer.id='vkt-kiosk-countdown';layer.className='vkt-kiosk-countdown';$id('vkt-live-stage').append(layer);}
-  layer.textContent=String(value);layer.hidden=false;
+  const stage=$id('vkt-live-stage');
+  let layer=document.getElementById('vkt-kiosk-countdown');
+  if(!layer){layer=document.createElement('div');layer.id='vkt-kiosk-countdown';layer.setAttribute('aria-live','assertive');layer.setAttribute('role','status');document.body.append(layer);}
+  const rect=stage.getBoundingClientRect();
+  Object.assign(layer.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',zIndex:'2147483000',display:'flex',alignItems:'center',justifyContent:'center',background:'rgba(35,8,58,.58)',color:'#fff',fontSize:'clamp(96px,24vw,260px)',fontWeight:'900',lineHeight:'1',textShadow:'0 4px 28px #210638',pointerEvents:'none',borderRadius:getComputedStyle(stage).borderRadius});
+  layer.textContent=String(value);
  }
- function hideKioskCountdown(){const layer=$id('vkt-kiosk-countdown');if(layer)layer.remove();}
+ function hideKioskCountdown(){const layer=document.getElementById('vkt-kiosk-countdown');if(layer)layer.remove();}
  function showKioskScanner(){
   let scanner=$id('vkt-kiosk-processing');
   if(!scanner){scanner=document.createElement('div');scanner.id='vkt-kiosk-processing';scanner.className='vkt-kiosk-processing';scanner.innerHTML='<span class="vkt-kiosk-scanline"></span><span class="vkt-kiosk-scan-glow"></span><span class="vkt-kiosk-processing-label">Creating your VKT look…</span>';$id('vkt-live-stage').append(scanner);}
