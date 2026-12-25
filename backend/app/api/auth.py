@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..db import get_db
@@ -48,6 +48,14 @@ class RegisterIn(BaseModel):
     full_name: str
     email: EmailStr
     password: str = Field(min_length=8, max_length=12)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        if not any(c.isupper() for c in value) or not any(c.islower() for c in value) or not any(not c.isalnum() for c in value):
+            raise ValueError("Password must contain uppercase, lowercase and a special character.")
+        return value
+
     phone: str | None = None
 
 

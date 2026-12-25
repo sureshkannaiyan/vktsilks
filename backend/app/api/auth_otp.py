@@ -4,7 +4,7 @@ import hmac
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,18 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 OTP_TTL_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_SECONDS = 60
+
+
+def _validate_password_strength(value: str) -> str:
+    if not 8 <= len(value) <= 12:
+        raise ValueError("Password must be 8–12 characters long.")
+    if not any(char.isupper() for char in value):
+        raise ValueError("Password must contain at least one uppercase letter.")
+    if not any(char.islower() for char in value):
+        raise ValueError("Password must contain at least one lowercase letter.")
+    if not any(not char.isalnum() for char in value):
+        raise ValueError("Password must contain at least one special character.")
+    return value
 
 
 def _digest(email: str, purpose: str, code: str) -> str:
@@ -66,6 +78,12 @@ class RegisterOTPRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=180)
     email: EmailStr
     password: str = Field(min_length=8, max_length=12)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
+
     phone: str | None = Field(default=None, max_length=30)
 
 
@@ -84,6 +102,11 @@ class RegisterVerify(RegisterOTPRequest):
 
 class ResetVerify(OTPVerify):
     new_password: str = Field(min_length=8, max_length=12)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
 
 
 def _issue(db: Session, email: str, purpose: str, request: Request):

@@ -27,8 +27,8 @@ def test_registration_login_and_password_reset_flow(monkeypatch):
     monkeypatch.setattr(auth_otp, "_send_otp", lambda db, email, code, purpose: sent_codes.append((email, code, purpose)))
     client = TestClient(app)
     email = "vkt-otp-flow@example.com"
-    original_password = "Vkt" + "12345"
-    new_password = "Silk" + "6789"
+    original_password = "Vkt" + "1234@"
+    new_password = "Silk" + "6789@"
 
     try:
         requested = client.post("/api/v1/auth/register/request-otp", json={

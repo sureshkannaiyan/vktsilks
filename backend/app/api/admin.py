@@ -5,7 +5,7 @@ import httpx
 from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from sqlalchemy import select, func, or_, delete
 from sqlalchemy.orm import Session, selectinload
 from redis import Redis
@@ -989,6 +989,14 @@ class UserCreateIn(BaseModel):
     full_name: str = Field(min_length=2, max_length=180)
     email: EmailStr
     password: str = Field(min_length=8, max_length=12)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        if not any(c.isupper() for c in value) or not any(c.islower() for c in value) or not any(not c.isalnum() for c in value):
+            raise ValueError("Password must contain uppercase, lowercase and a special character.")
+        return value
+
     role: Literal["admin", "staff"]
 
 
