@@ -546,7 +546,8 @@ async function openAccount(){
   const box=$('#account .modal');
   if(box){
    showModal('account');
-   box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Your session is still active</h2><p>We could not load your dashboard right now. Please retry without signing in again.</p><p role="status">'+esc(error?.message||'Temporary connection issue.')+'</p><button class="btn" id="vkt-account-retry">Retry dashboard</button><button class="btn" id="vkt-account-continue">Continue shopping</button>';
+   box.innerHTML='<button class="x" id="vkt-session-error-close" type="button" aria-label="Close">×</button><h2>Your session is still active</h2><p>We could not load your dashboard right now. Please retry without signing in again.</p><p role="status">'+esc(error?.message||'Temporary connection issue.')+'</p><button class="btn" id="vkt-account-retry">Retry dashboard</button><button class="btn" id="vkt-account-continue">Continue shopping</button>';
+   box.querySelector('#vkt-session-error-close')?.addEventListener('click',()=>hideModal('account'));
    box.querySelector('#vkt-account-retry')?.addEventListener('click',()=>openAccount());
    box.querySelector('#vkt-account-continue')?.addEventListener('click',()=>{hideModal('account');setCustomerCatalogueMode(true);$('#shop')?.scrollIntoView({behavior:'smooth',block:'start'});});
   }else note(error?.message||'Unable to load your dashboard. Your session is retained.');
