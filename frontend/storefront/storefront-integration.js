@@ -576,7 +576,8 @@ async function openWishlist(){
 function ensureLogin(){if(token)return true;login();return false;}
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.data?.type!=='VKT_ADMIN_KIOSK_AUTH'||typeof event.data.token!=='string')return;
- token=event.data.token;try{localStorage.setItem('vkt_access_token',token);}catch(_){}
+ token=event.data.token;
+ try{sessionStorage.setItem('vkt_admin_handoff_token',token);localStorage.setItem('vkt_access_token',token);}catch(_){}
  tryOn(null);
 });
 async function add(p,variantId,button,quantity=1,pricingMode='retail'){
@@ -743,7 +744,7 @@ function tryOn(product, preferredVariantId=null){
   const stageTip=$id('vkt-stage-tip');if(stageTip)stageTip.hidden=true;
   photoState();setStatus(mode==='cloth'?'Capture your photo, then capture a separate cloth reference.':'Choose a catalogue product and capture your photo.');
  }
- overlay.querySelector('.vkt-kiosk-close').onclick=close;overlay.querySelector('.vkt-kiosk-dashboard').onclick=()=>{close();window.location.assign('/admin/');};overlay.addEventListener('click',e=>{if(e.target===overlay)close();});document.addEventListener('keydown',onKey);
+ overlay.querySelector('.vkt-kiosk-close').onclick=close;overlay.querySelector('.vkt-kiosk-dashboard').onclick=()=>{try{if(token)sessionStorage.setItem('vkt_admin_handoff_token',token);}catch(_){}close();window.location.assign('/admin/');};overlay.addEventListener('click',e=>{if(e.target===overlay)close();});document.addEventListener('keydown',onKey);
  $id('vkt-toggle-drawer').onclick=()=>$id('vkt-product-drawer').classList.toggle('is-collapsed');
  $id('vkt-drawer-close').onclick=()=>$id('vkt-product-drawer').classList.add('is-collapsed');
  $id('vkt-picked-variant').onchange=e=>{selectedVariantId=e.target.value?Number(e.target.value):null;};
