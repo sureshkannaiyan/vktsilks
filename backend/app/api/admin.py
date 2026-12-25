@@ -1503,8 +1503,6 @@ def get_crm_customer_360(
             "phone": customer.phone, "source": customer.source,
             "lifecycle_status": customer.lifecycle_status,
             "communication_consent": customer.communication_consent,
-            "daily_tryon_limit": customer.daily_tryon_limit,
-            "tryon_used_today": tryon_used_today,
             "notes": customer.notes, "created_at": customer.created_at,
         },
         "leads": [{
@@ -2579,26 +2577,37 @@ class CustomerConsentIn(BaseModel):
     communication_consent: bool
 
 
-class CustomerTryOnLimitIn(BaseModel):
-    daily_tryon_limit: int | None = Field(default=None, ge=0, le=1000)
+class GlobalCustomerTryOnLimitIn(BaseModel):
+    daily_limit: int | None = Field(default=None, ge=0, le=1000)
 
 
-@router.patch("/crm/customers/{customer_id}/tryon-limit")
-def update_customer_tryon_limit(
-    customer_id: int,
-    payload: CustomerTryOnLimitIn,
+@router.get("/tryon-settings/daily-limit")
+def get_global_customer_tryon_limit(
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
-    customer = db.scalar(select(Customer).where(Customer.id == customer_id).with_for_update())
-    if customer is None:
-        raise HTTPException(status_code=404, detail="Customer not found")
-    customer.daily_tryon_limit = payload.daily_tryon_limit
-    _audit(db, actor, "crm.customer_tryon_limit_updated", "customer", str(customer.id), {
-        "daily_tryon_limit": customer.daily_tryon_limit,
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "customer_daily_tryon_limit"))
+    return {"daily_limit": setting.value if setting else None, "unlimited": setting is None or setting.value is None}
+
+
+@router.put("/tryon-settings/daily-limit")
+def update_global_customer_tryon_limit(
+    payload: GlobalCustomerTryOnLimitIn,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "customer_daily_tryon_limit"))
+    if setting is None:
+        setting = SiteSetting(key="customer_daily_tryon_limit", value=payload.daily_limit, updated_by=actor.id)
+        db.add(setting)
+    else:
+        setting.value = payload.daily_limit
+        setting.updated_by = actor.id
+    _audit(db, actor, "tryon.global_daily_limit_updated", "site_setting", "customer_daily_tryon_limit", {
+        "daily_limit": payload.daily_limit,
     })
     db.commit()
-    return {"customer_id": customer.id, "daily_tryon_limit": customer.daily_tryon_limit}
+    return {"daily_limit": payload.daily_limit, "unlimited": payload.daily_limit is None}
 
 
 @router.patch("/crm/customers/{customer_id}/consent")

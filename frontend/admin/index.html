@@ -596,6 +596,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <button data-tab="inventory">Inventory</button>
         <button data-tab="orders">Orders</button>
         <button data-tab="tryonHistory" id="tryonHistoryTab">Virtual Try-On</button>
+        <button data-tab="tryonSettings" id="tryonSettingsTab">Try-On Settings</button>
         <button data-tab="reviews">Product Reviews</button>
         <button data-tab="shipping">Delivery & Shipping</button>
         <button data-tab="reports">Reports & Analytics</button>
@@ -614,6 +615,17 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       <section id="dashboard" class="section active">
         <div class="panel"><div class="dashboard-panel-heading"><h2>Business overview</h2><div class="dashboard-period-controls"><label>From <input id="dashboardStartDate" type="date"></label><label>To <input id="dashboardEndDate" type="date"></label><button id="dashboardApplyPeriod" class="secondary" type="button">Apply</button><select id="dashboardQuickPeriod" aria-label="Quick date range"><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select></div><button id="refreshDashboard" class="dashboard-refresh-icon" type="button" title="Refresh dashboard" aria-label="Refresh dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6.5L20 12M4 12l2 5.5A7 7 0 0 0 18.4 15"/></svg></button></div><div id="dashboardSummary" class="grid" style="margin-top:16px"></div></div>
         <div id="dashboardAnalytics" class="dashboard-analytics"></div>
+      </section>
+      <section id="tryonSettings" class="section">
+        <div class="panel" style="max-width:720px">
+          <h2>Virtual Try-On Settings</h2>
+          <p class="muted">Set one global daily allowance. This same maximum applies independently to every customer account. The counter resets at midnight India time. Kiosk Mode is not affected.</p>
+          <label for="globalDailyTryonLimit">Maximum Virtual Try-Ons per customer per day</label>
+          <input id="globalDailyTryonLimit" type="number" min="0" max="1000" step="1" placeholder="Unlimited">
+          <p class="muted">0 = disable customer Virtual Try-On · Blank = unlimited · Failed generations do not consume the allowance.</p>
+          <button id="saveGlobalTryonLimit" type="button">Save global setting</button>
+          <p id="globalTryonLimitMessage" class="muted" role="status" aria-live="polite"></p>
+        </div>
       </section>
       <section id="tryonHistory" class="section">
         <div class="panel"><div class="dashboard-panel-heading"><h2>Virtual Try-On History</h2><button id="refreshTryonHistory" class="secondary" type="button">Refresh history</button></div><div class="dashboard-period-controls" style="margin:0 0 14px"><label>From <input id="tryonHistoryStartDate" type="date"></label><label>To <input id="tryonHistoryEndDate" type="date"></label><button id="applyTryonHistoryDates" class="secondary" type="button">Apply</button><button id="clearTryonHistoryDates" class="secondary" type="button">Clear dates</button></div><p id="tryonHistoryMessage" class="muted" role="status" aria-live="polite"></p><div id="superAdminTryonHistoryList" class="vkt-super-tryon-history-list"></div><div id="tryonHistoryPager" class="row" style="justify-content:flex-end;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap"><span id="tryonHistoryPageLabel" class="muted" aria-live="polite"></span><button id="tryonHistoryPrevious" class="secondary" type="button" aria-label="Previous try-on history page" title="Previous">‹</button><button id="tryonHistoryNext" class="secondary" type="button" aria-label="Next try-on history page" title="Next">›</button></div></div>
@@ -1092,7 +1104,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       $("usersTab").classList.remove("hidden");
       await Promise.all([loadSettings(),loadSections(),loadUsers()]);
     } else $("usersTab").classList.add("hidden");
-    if(["super_admin","admin","staff"].includes(user.role)) await loadCMSSections();
+    if(["super_admin","admin","staff"].includes(user.role)) {
+      await Promise.all([loadCMSSections(),loadGlobalTryonLimit()]);
+    }
   }
   $("loginBtn").onclick = async () => {
     $("loginMessage").textContent="Signing in…";
@@ -2203,23 +2217,13 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       const heading=document.createElement("h3");heading.textContent=c.full_name;
       const summary=document.createElement("p");summary.textContent="Orders: "+(s.total_orders||0)+" · Lifetime value: ₹"+Number(s.lifetime_value||0).toLocaleString("en-IN",{minimumFractionDigits:2})+" · "+(s.repeat_customer?"Repeat customer":"Single / no purchase");
       const contact=document.createElement("p");contact.textContent=[c.phone,c.email,c.source,"Lifecycle: "+c.lifecycle_status].filter(Boolean).join(" · ");
-      const tryonLimitBox=document.createElement("div");tryonLimitBox.className="panel";tryonLimitBox.style.margin="12px 0";
-      const tryonLimitTitle=document.createElement("strong");tryonLimitTitle.textContent="Daily Virtual Try-On limit";
-      const tryonUsage=document.createElement("p");tryonUsage.className="muted";tryonUsage.textContent="Used today: "+Number(c.tryon_used_today||0)+(c.daily_tryon_limit===null||c.daily_tryon_limit===undefined?" · No daily limit": " / "+c.daily_tryon_limit+" per day");
-      const tryonLimitRow=document.createElement("div");tryonLimitRow.className="row";tryonLimitRow.style.alignItems="end";
-      const tryonLimitLabel=document.createElement("label");tryonLimitLabel.textContent="Maximum Try-Ons per day";
-      const tryonLimitInput=document.createElement("input");tryonLimitInput.type="number";tryonLimitInput.min="0";tryonLimitInput.max="1000";tryonLimitInput.step="1";tryonLimitInput.placeholder="Unlimited";tryonLimitInput.value=c.daily_tryon_limit===null||c.daily_tryon_limit===undefined?"":String(c.daily_tryon_limit);tryonLimitInput.setAttribute("aria-label","Maximum Virtual Try-Ons per day");tryonLimitLabel.append(tryonLimitInput);
-      const saveTryonLimit=document.createElement("button");saveTryonLimit.type="button";saveTryonLimit.className="secondary";saveTryonLimit.textContent="Save limit";
-      saveTryonLimit.onclick=async()=>{const raw=tryonLimitInput.value.trim();const value=raw===""?null:Number(raw);if(value!==null&&(!Number.isInteger(value)||value<0||value>1000)){message("customerMessage","Enter a whole number from 0 to 1000, or leave blank for Unlimited.");return;}saveTryonLimit.disabled=true;try{await request("/admin/crm/customers/"+id+"/tryon-limit",{method:"PATCH",body:JSON.stringify({daily_tryon_limit:value})});message("customerMessage",value===null?"Daily Try-On limit removed.":"Daily Try-On limit set to "+value+".",true);await loadCustomer360(id);}catch(e){message("customerMessage",e.message);}finally{saveTryonLimit.disabled=false;}};
-      const limitHelp=document.createElement("small");limitHelp.className="muted";limitHelp.textContent="0 = disabled · Blank = unlimited · Resets daily at midnight India time. Failed generations do not use the allowance.";
-      tryonLimitRow.append(tryonLimitLabel,saveTryonLimit);tryonLimitBox.append(tryonLimitTitle,tryonUsage,tryonLimitRow,limitHelp);
       const consent=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.checked=!!c.communication_consent;check.onchange=async()=>{try{await request("/admin/crm/customers/"+id+"/consent",{method:"PATCH",body:JSON.stringify({communication_consent:check.checked})});message("customerMessage","Communication consent updated.",true);}catch(e){check.checked=!check.checked;message("customerMessage",e.message);}};consent.append(check,document.createTextNode(" Customer has consented to marketing communication"));
       const type=document.createElement("select");["note","call","visit","enquiry","email","whatsapp","try_on"].forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v.replace("_"," ");type.append(o)});
       const note=document.createElement("input");note.placeholder="Interaction details";const add=document.createElement("button");add.className="secondary";add.textContent="Add to timeline";add.onclick=async()=>{try{await request("/admin/crm/customers/"+id+"/activities",{method:"POST",body:JSON.stringify({activity_type:type.value,details:{note:note.value}})});await loadCustomer360(id);}catch(e){message("customerMessage",e.message)}};
       const timeline=document.createElement("div");timeline.className="list";
       const entries=[...(p.activities||[]).map(x=>({date:x.occurred_at,label:x.activity_type,detail:JSON.stringify(x.details||{})})),...(p.orders||[]).map(x=>({date:x.created_at,label:"Order "+x.order_number,detail:x.status+" · ₹"+x.grand_total})),...(p.follow_ups||[]).map(x=>({date:x.due_at,label:"Follow-up",detail:x.status+" · "+x.notes})),...(p.leads||[]).map(x=>({date:x.created_at,label:"Lead: "+x.title,detail:x.stage+" · "+x.channel}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
       entries.forEach(x=>{const item=document.createElement("div");item.className="item";const t=document.createElement("div"),b=document.createElement("strong"),d=document.createElement("div");b.textContent=x.label;d.className="muted";d.textContent=new Date(x.date).toLocaleString()+" · "+x.detail;t.append(b,d);item.append(t);timeline.append(item)});if(!entries.length)timeline.textContent="No activity recorded yet.";
-      root.append(heading,summary,contact,tryonLimitBox,consent,type,note,add,document.createElement("hr"),timeline);
+      root.append(heading,summary,contact,consent,type,note,add,document.createElement("hr"),timeline);
     }catch(e){message("customerMessage",e.message)}
   }
   $("searchCustomers").onclick=()=>loadCustomers($("customerSearch").value).catch(e=>message("customerMessage",e.message));
@@ -2384,6 +2388,22 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   $("saveSettingBtn").onclick=async()=>{
     try{const key=$("settingKey").value,raw=$("settingValue").value;let value=raw;if(key==="social_links"){value=JSON.parse(raw);}await request("/admin/site-settings/"+key,{method:"PUT",body:JSON.stringify({value})});message("brandingMessage","Setting saved.",true);await loadSettings();}
     catch(e){message("brandingMessage",e.message);}
+  };
+  async function loadGlobalTryonLimit(){
+    try{
+      const data=await request("/admin/tryon-settings/daily-limit");
+      $("globalDailyTryonLimit").value=data.daily_limit===null||data.daily_limit===undefined?"":String(data.daily_limit);
+      message("globalTryonLimitMessage",data.unlimited?"Current setting: Unlimited.":"Current setting: "+data.daily_limit+" Try-Ons per customer per day.",true);
+    }catch(e){message("globalTryonLimitMessage",e.message);}
+  }
+  $("saveGlobalTryonLimit").onclick=async()=>{
+    const raw=$("globalDailyTryonLimit").value.trim();
+    const value=raw===""?null:Number(raw);
+    if(value!==null&&(!Number.isInteger(value)||value<0||value>1000)){message("globalTryonLimitMessage","Enter a whole number from 0 to 1000, or leave blank for Unlimited.");return;}
+    const button=$("saveGlobalTryonLimit");button.disabled=true;
+    try{const data=await request("/admin/tryon-settings/daily-limit",{method:"PUT",body:JSON.stringify({daily_limit:value})});message("globalTryonLimitMessage",data.unlimited?"Global daily limit saved: Unlimited.":"Global daily limit saved: "+data.daily_limit+" per customer per day.",true);}
+    catch(e){message("globalTryonLimitMessage",e.message);}
+    finally{button.disabled=false;}
   };
   async function loadSettings(){
     const data=await request("/admin/site-settings");$("settingsList").innerHTML="";
