@@ -32,7 +32,7 @@ def public_homepage(db: Session = Depends(get_db)):
             if schedule.get("schedule_type") == "weekly":
                 start_time = datetime.strptime(schedule["daily_start_time"], "%H:%M").time()
                 end_time = datetime.strptime(schedule["daily_end_time"], "%H:%M").time()
-                if local_now.weekday() in schedule.get("weekdays", []) and start_time < end_time and start_time <= local_now.time().replace(tzinfo=None) < end_time:
+                if ((local_now.weekday() + 1) % 7) in schedule.get("weekdays", []) and start_time < end_time and start_time <= local_now.time().replace(tzinfo=None) < end_time:
                     active_key = schedule["section_key"]
                     active_expires_at = datetime.combine(local_now.date(), end_time, tzinfo=local_now.tzinfo).astimezone(timezone.utc).isoformat()
             else:
