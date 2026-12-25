@@ -81,7 +81,14 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
             raise FileNotFoundError("The private customer image is no longer available.")
         person = input_path.read_bytes()
 
-        if job.product_id is not None:
+        kiosk_mode = job.garment_name == "KIOSK_SELF_CAPTURED_CLOTH"
+        if kiosk_mode:
+            # The kiosk uses one camera frame containing both the customer and held garment.
+            # Do not create or require a second uploaded garment image.
+            garment = person
+            garment_filename = "kiosk-camera-capture.jpg"
+            garment_label = "Kiosk camera cloth"
+        elif job.product_id is not None:
             product = db.scalar(
                 select(Product)
                 .options(selectinload(Product.images))
@@ -117,11 +124,16 @@ def process_tryon_job(job_id: int) -> dict[str, object]:
         else:
             raise RuntimeError("The Try-On job has no garment reference.")
 
-        kiosk_mode = job.garment_name == "KIOSK_SELF_CAPTURED_CLOTH"
-        result, provider_used = (
-            _run_tryon_with_fallback(person, garment, garment_filename, garment_label, kiosk_mode=True)
-            if kiosk_mode else _run_tryon_with_fallback(person, garment, garment_filename, garment_label)
-        )
+        if kiosk_mode:
+            result, provider_used = _run_tryon_with_fallback(
+                person, garment, garment_filename, garment_label, kiosk_mode=True
+            )
+        else:
+            # Preserve the original four-argument call contract for normal product try-on
+            # and existing provider adapters/mocks that do not accept kiosk_mode.
+            result, provider_used = _run_tryon_with_fallback(
+                person, garment, garment_filename, garment_label
+            )
 
         result = _normalise_image(
             result, max(settings.max_upload_mb * 4, 20) * 1024 * 1024
