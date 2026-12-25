@@ -142,7 +142,9 @@ def test_tryon_provider_wallet_exhaustion_is_reported_to_customer(monkeypatch):
         except StopIteration as result:
             return result.value
 
-    async def pruna_low(*args):
+    async def pruna_low(*args, **kwargs):
+        # _run_pruna is called with the kiosk prompt keyword even in non-kiosk mode.
+        # Accept the production call signature so the test exercises the intended 402 response.
         raise failed_response(402, {"detail": "wallet balance insufficient"})
 
     async def gpt_low(*args):
