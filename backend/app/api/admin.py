@@ -2996,7 +2996,7 @@ def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get
     design = db.scalar(select(HomepageSection).where(
         HomepageSection.section_key == payload.permanent_section_key,
         HomepageSection.section_type == "custom_html",
-        HomepageSection.is_published.is_(True), HomepageSection.is_visible.is_(True)))
+        HomepageSection.is_visible.is_(True)))
     if design is None:
         raise HTTPException(status_code=422, detail="Select a saved design before publishing.")
     schedule = None
