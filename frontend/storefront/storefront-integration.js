@@ -74,7 +74,8 @@ function cartImageUrl(path){if(!path)return '';return path.startsWith('/')||path
 function updateCartBadge(count){const badge=$('#count');if(badge){badge.textContent=String(Math.max(0,Number(count)||0));badge.setAttribute('aria-label',String(count||0)+' items in cart');}const tool=$('.cart-tool');if(tool)tool.setAttribute('aria-label','Shopping cart, '+Math.max(0,Number(count)||0)+' items');}
 async function refreshCartBadge(){if(!token){updateCartBadge(0);return;}try{const cart=await api('/cart');updateCartBadge((cart.items||[]).reduce((sum,item)=>sum+Number(item.quantity||0),0));}catch(_){}}
 
-let catalogueSkip=0,catalogueHasMore=true,catalogueLoading=false,catalogueObserver=null,catalogueSentinel=null;
+let catalogueSkip=0,catalogueHasMore=true,catalogueLoading=false,catalogueObserver=null,catalogueSentinel=null,cataloguePage=0,catalogueScrollDirection=0,catalogueLastScrollY=window.scrollY||0,catalogueIgnoreScrollUntil=0;
+window.addEventListener('scroll',()=>{if(Date.now()<catalogueIgnoreScrollUntil)return;const y=window.scrollY||0;catalogueScrollDirection=y>catalogueLastScrollY?1:y<catalogueLastScrollY?-1:catalogueScrollDirection;catalogueLastScrollY=y;},{passive:true});
 function productPrice(p){return Number(p.campaign_price??p.sale_price??p.price??0);}
 function productImages(p){return (p.images||[]).slice().sort((a,b)=>Number(Boolean(b.is_primary))-Number(Boolean(a.is_primary))).map(x=>x.image_path?(x.image_path.startsWith('/')||x.image_path.startsWith('http')?x.image_path:'/media/'+x.image_path):'').filter(Boolean);}
 function catalogueQuery(){
@@ -193,34 +194,75 @@ async function loadProductReviews(product,modal){
   };
  }catch(error){host.innerHTML='<div class="vkt-review-heading"><h3>Customer reviews</h3><p>Reviews are temporarily unavailable. Please try again later.</p></div>';}
 }
-async function load(reset=true){
+async function load(reset=true,direction=1){
  if(catalogueLoading)return;
- if(reset){catalogueSkip=0;catalogueHasMore=true;products=[];}
- if(!catalogueHasMore)return;
+ const targetPage=reset?0:Math.max(0,cataloguePage+direction);
+ if(!reset&&direction>0&&!catalogueHasMore)return;
+ if(!reset&&direction<0&&cataloguePage<=0)return;
  catalogueLoading=true;
  const grid=$('#shop .products'),count=$('#vkt-result-count');
- if(reset&&grid)grid.innerHTML='<p>Loading VKT collections…</p>';
+ if(!grid){catalogueLoading=false;return;}
+ const ensureControls=()=>{
+  let top=document.getElementById('vkt-product-set-top'),topSentinel=document.getElementById('vkt-product-set-top-sentinel');
+  let bottom=document.getElementById('vkt-product-set-bottom'),bottomSentinel=document.getElementById('vkt-product-set-bottom-sentinel');
+  if(!top){top=document.createElement('div');top.id='vkt-product-set-top';top.className='vkt-product-set-nav vkt-product-set-nav-top';grid.before(top);}
+  if(!topSentinel){topSentinel=document.createElement('div');topSentinel.id='vkt-product-set-top-sentinel';topSentinel.className='vkt-product-set-sentinel';top.before(topSentinel);}
+  if(!bottomSentinel){bottomSentinel=document.createElement('div');bottomSentinel.id='vkt-product-set-bottom-sentinel';bottomSentinel.className='vkt-product-set-sentinel';grid.after(bottomSentinel);}
+  if(!bottom){bottom=document.createElement('div');bottom.id='vkt-product-set-bottom';bottom.className='vkt-product-set-nav vkt-product-set-nav-bottom';bottomSentinel.after(bottom);}
+  top.innerHTML='<button type="button" class="vkt-product-set-arrow" data-product-set-prev aria-label="Load previous product set">↑ <span>Previous set</span></button><span class="vkt-product-set-status" data-product-set-status></span>';
+  bottom.innerHTML='<span class="vkt-product-set-status" data-product-set-status></span><button type="button" class="vkt-product-set-arrow" data-product-set-next aria-label="Load next product set"><span>Next set</span> ↓</button>';
+  top.querySelector('[data-product-set-prev]').onclick=()=>load(false,-1);
+  bottom.querySelector('[data-product-set-next]').onclick=()=>load(false,1);
+  return {top,topSentinel,bottom,bottomSentinel};
+ };
+ const controls=ensureControls();
  try{
+  catalogueSkip=targetPage*24;
   const batch=await api('/products?'+catalogueQuery());
   if(!Array.isArray(batch))throw Error('Catalogue response was not valid.');
-  products=reset?batch:products.concat(batch);
-  catalogueHasMore=batch.length===24;catalogueSkip+=batch.length;
-  if(grid)grid.innerHTML=products.length?products.map(productCard).join(''):'<p>No products match these filters. Try changing your search or price range.</p>';
-  bindProductCards(grid||document);
-  if(count)count.textContent=products.length+' product'+(products.length===1?'':'s')+' shown'+(catalogueHasMore?' · More collections available':'');
+  if(!reset&&direction>0&&!batch.length){catalogueHasMore=false;throw Object.assign(new Error('You have viewed all available products.'),{silent:true});}
+  if(!batch.length&&targetPage>0){catalogueHasMore=false;throw Object.assign(new Error('You have viewed all available products.'),{silent:true});}
+  products=batch;
+  cataloguePage=targetPage;
+  catalogueHasMore=batch.length===24;
+  grid.innerHTML=products.length?products.map(productCard).join(''):'<p>No products match these filters. Try changing your search or price range.</p>';
+  bindProductCards(grid);
+  const label='Set '+(cataloguePage+1)+' · '+products.length+' product'+(products.length===1?'':'s');
+  if(count)count.textContent=label+(catalogueHasMore?' · Scroll down for the next set':' · End of collection');
+  document.querySelectorAll('[data-product-set-status]').forEach(el=>el.textContent=label);
+  const previous=controls.top.querySelector('[data-product-set-prev]'),next=controls.bottom.querySelector('[data-product-set-next]');
+  previous.disabled=cataloguePage===0;
+  next.disabled=!catalogueHasMore;
   if(catalogueObserver){catalogueObserver.disconnect();catalogueObserver=null;}
-  catalogueSentinel=document.getElementById('vkt-product-load-sentinel');
-  if(!catalogueSentinel){catalogueSentinel=document.createElement('div');catalogueSentinel.id='vkt-product-load-sentinel';catalogueSentinel.className='vkt-product-load-sentinel';catalogueSentinel.setAttribute('aria-live','polite');grid?.after(catalogueSentinel);}
-  catalogueSentinel.innerHTML=catalogueHasMore?'<span class="vkt-products-loading-indicator">Scroll to load more products…</span>':'<span class="vkt-products-end">You have viewed all available products.</span>';
-  if(catalogueHasMore&&'IntersectionObserver' in window){
-   catalogueObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&!catalogueLoading&&catalogueHasMore)load(false);},{root:null,rootMargin:'700px 0px',threshold:0});
-   catalogueObserver.observe(catalogueSentinel);
-  }else if(catalogueHasMore){
-   catalogueSentinel.innerHTML='<button type="button" class="btn" id="vkt-load-more">Load more products</button>';
-   catalogueSentinel.querySelector('#vkt-load-more').onclick=()=>load(false);
+  if('IntersectionObserver' in window){
+   catalogueObserver=new IntersectionObserver(entries=>{
+    if(catalogueLoading||Date.now()<catalogueIgnoreScrollUntil)return;
+    for(const entry of entries){
+     if(!entry.isIntersecting)continue;
+     if(entry.target.id==='vkt-product-set-top-sentinel'&&catalogueScrollDirection<0&&cataloguePage>0){load(false,-1);break;}
+     if(entry.target.id==='vkt-product-set-bottom-sentinel'&&catalogueScrollDirection>0&&catalogueHasMore){load(false,1);break;}
+    }
+   },{root:null,rootMargin:'100px 0px',threshold:0});
+   catalogueObserver.observe(controls.topSentinel);
+   catalogueObserver.observe(controls.bottomSentinel);
   }
- }catch(e){if(count)count.textContent='Catalogue could not be loaded';note('Unable to load catalogue: '+e.message);}
- finally{catalogueLoading=false;}
+  if(!reset){
+   catalogueIgnoreScrollUntil=Date.now()+650;
+   if(direction>0){const y=grid.getBoundingClientRect().top+window.scrollY-88;window.scrollTo({top:Math.max(0,y),behavior:'auto'});}
+   else{const y=grid.getBoundingClientRect().bottom+window.scrollY-window.innerHeight+56;window.scrollTo({top:Math.max(0,y),behavior:'auto'});}
+   catalogueScrollDirection=0;
+  }else if(cataloguePage===0){
+   catalogueIgnoreScrollUntil=Date.now()+350;
+   catalogueScrollDirection=0;
+  }
+ }catch(e){
+  if(!e.silent){if(count)count.textContent='Catalogue could not be loaded';note('Unable to load catalogue: '+e.message);}
+  else{
+   const next=controls.bottom.querySelector('[data-product-set-next]');if(next)next.disabled=true;
+   document.querySelectorAll('[data-product-set-status]').forEach(el=>el.textContent='End of collection');
+   if(count)count.textContent='End of collection';
+  }
+ }finally{catalogueLoading=false;}
 }
 async function loadCategories(){
  const configured=["Handloom Sarees","Cotton Sarees","Silk Cotton Sarees","Soft Silk Sarees","Original Silk Sarees","Venkatagiri Silk Sarees","Gadwal Silk Sarees","Pure Silk Sarees","Bridal Silk Sarees","Fancy Sarees","Mulmul Sarees","Hand Printed Sarees","Banarasi Silk Sarees","Surat Sarees","Jaipur Cotton Sarees","Khadi Sarees","Chudidhar and Materials","Salwar Materials","Stitched Salwars","Aari Work Blouses","Stitched and Semi-Stitched","Cotton Blouses","Ajrakh Printed Shirts","9 Yards and 10 Yards Sarees","Pochampalli Sarees"];
@@ -1368,3 +1410,13 @@ fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configure
 })();
 (()=>{if(document.querySelector('script[data-vkt-chatbot-loader]'))return;const script=document.createElement('script');script.src='/chatbot-widget.js';script.defer=true;script.dataset.vktChatbotLoader='true';document.head.append(script);})();
 (()=>{if(document.getElementById('vkt-product-pagination-style'))return;const style=document.createElement('style');style.id='vkt-product-pagination-style';style.textContent="#vkt-product-load-sentinel{display:flex;justify-content:center;align-items:center;min-height:54px;width:100%;padding:12px;color:var(--vkt-muted,#756b61);font-size:13px;text-align:center;}\n#vkt-product-load-sentinel .vkt-products-loading-indicator:before{content:'';display:inline-block;width:13px;height:13px;margin-right:9px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;animation:vktProductSpin .7s linear infinite;}\n@keyframes vktProductSpin{to{transform:rotate(360deg)}}\n@media(max-width:640px){#vkt-product-load-sentinel{min-height:42px;padding:8px;font-size:12px;}}";document.head.append(style);})();
+
+(()=>{if(document.getElementById('vkt-product-set-navigation-style'))return;const style=document.createElement('style');style.id='vkt-product-set-navigation-style';style.textContent=`
+.vkt-product-set-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;margin:8px 0;color:var(--vkt-muted,#756b61);font-size:11px}
+.vkt-product-set-arrow{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;padding:4px 9px;border:1px solid #e6d8c9;border-radius:18px;background:#fffaf4;color:#74294b;font:600 11px/1.2 inherit;cursor:pointer}
+.vkt-product-set-arrow:disabled{opacity:.35;cursor:not-allowed}
+.vkt-product-set-arrow:hover:not(:disabled){background:#f6e9ed;border-color:#d8b8c5}
+.vkt-product-set-status{font-size:11px;color:var(--vkt-muted,#756b61)}
+.vkt-product-set-sentinel{height:2px;width:100%;pointer-events:none}
+@media(max-width:640px){.vkt-product-set-nav{min-height:30px;margin:5px 0}.vkt-product-set-arrow{min-height:26px;padding:4px 8px;font-size:10px}.vkt-product-set-status{font-size:10px}}
+`;document.head.append(style);})();
