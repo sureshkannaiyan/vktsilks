@@ -471,7 +471,14 @@ async function showCustomerDashboard(user){
   }));
   box.querySelector('#vkt-support-form')?.addEventListener('submit',async ev=>{ev.preventDefault();const form=ev.currentTarget;const button=form.querySelector('button[type=submit]');button.disabled=true;button.textContent='Submitting…';try{const result=await api('/account/issues',{method:'POST',body:JSON.stringify({subject:form.elements.subject.value,message:form.elements.message.value})});box.querySelector('#vkt-support-message').textContent='Your request #'+result.id+' has been sent to VKT Support.';form.reset();}catch(error){box.querySelector('#vkt-support-message').textContent=error.message||'Unable to submit your request.';}finally{button.disabled=false;button.textContent='Submit support request';}});
   box.querySelector('#vkt-start-password-reset')?.addEventListener('click',()=>{hideModal('account');login();$('#vkt-auth-links [data-auth-action="forgot"]')?.click();const emailInput=$('#vkt-auth')?.elements?.email;if(emailInput)emailInput.value=profile.email||user?.email||'';});
-  $('#vkt-account-logout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');note('You have been signed out.');});
+  $('#vkt-account-logout')?.addEventListener('click',()=>{
+  token='';
+  localStorage.removeItem('vkt_access_token');
+  setCustomerCatalogueMode(false);
+  updateStorefrontAccountButton(null);
+  hideModal('account');
+  window.location.replace('https://vktsilksandsarees.in/');
+ });
   note('Signed in successfully.');
  }catch(e){
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Welcome back</h2><p>Signed in, but account details could not be loaded.</p><p>'+esc(e.message||'Please try again.')+'</p><button class="btn" id="vkt-account-retry">Retry</button><button class="btn" onclick="hideModal(\'account\')">Continue Shopping</button>';
@@ -486,7 +493,7 @@ async function openAccount(){
   const box=$('#account .modal');if(!box)return;
   showModal('account');
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Use the dedicated portal for administration.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-storefront-signout">Sign out</button>';
-  box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');});
+  box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');window.location.replace('https://vktsilksandsarees.in/');});
  }catch(_){
   token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();
  }
