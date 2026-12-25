@@ -5,7 +5,7 @@ import httpx
 from decimal import Decimal
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from sqlalchemy import select, func, or_, delete
 from sqlalchemy.orm import Session, selectinload
 from redis import Redis
