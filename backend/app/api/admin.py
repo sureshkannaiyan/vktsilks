@@ -1631,7 +1631,7 @@ class ProductManageIn(BaseModel):
     bulk_discount_type: Literal["percentage", "fixed"] | None = None
     bulk_discount_value: Decimal | None = Field(default=None, gt=0)
     delivery_fee: Decimal = Field(default=Decimal("0.00"), ge=0, le=100000, decimal_places=2)
-    gst_percentage: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
+    gst_percentage: Decimal = Field(ge=0, le=100, decimal_places=2)
     cost_price: Decimal | None = Field(default=None, ge=0)
     stock_quantity: int = Field(default=0, ge=0)
     is_active: bool = False
