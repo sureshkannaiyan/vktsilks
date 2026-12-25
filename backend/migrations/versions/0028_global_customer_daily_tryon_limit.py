@@ -6,7 +6,7 @@ Revises: 0027_customer_daily_tryon_limit
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0028_global_customer_daily_tryon_limit"
+revision = "0028_global_tryon_limit"
 down_revision = "0027_customer_daily_tryon_limit"
 branch_labels = None
 depends_on = None
