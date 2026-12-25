@@ -8,11 +8,15 @@ def test_registration_password_length_policy():
     valid = RegisterOTPRequest(full_name="Test Customer", email="customer@example.com", password=valid_password)
     assert len(valid.password) == 8
     with pytest.raises(ValidationError):
+        RegisterOTPRequest(full_name="Test Customer", email="customer@example.com", password="Abcdefg@")
+    with pytest.raises(ValidationError):
         RegisterOTPRequest(full_name="Test Customer", email="customer@example.com", password=("Abc" + "123"))
     with pytest.raises(ValidationError):
         RegisterOTPRequest(full_name="Test Customer", email="test@example.com", password=("Abcd" + "12345678@"))
 
 def test_reset_password_length_policy():
+    with pytest.raises(ValidationError):
+        ResetVerify(email="test@example.com", otp="123456", new_password="Abcdefg@")
     with pytest.raises(ValidationError):
         ResetVerify(email="test@example.com", otp="123456", new_password=("sh" + "ort"))
     with pytest.raises(ValidationError):
