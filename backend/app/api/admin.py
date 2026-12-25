@@ -2972,8 +2972,8 @@ def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get
                     datetime.strptime(value or "", "%H:%M")
                 except ValueError:
                     raise HTTPException(status_code=422, detail="Enter valid daily start and end times.")
-            if payload.daily_start_time == payload.daily_end_time:
-                raise HTTPException(status_code=422, detail="Start and end times must differ.")
+            if payload.daily_start_time >= payload.daily_end_time:
+                raise HTTPException(status_code=422, detail="Daily end time must be later than the start time.")
             schedule = {"section_key": payload.seasonal_section_key, "schedule_type": "weekly",
                         "weekdays": sorted(set(payload.weekdays)), "daily_start_time": payload.daily_start_time,
                         "daily_end_time": payload.daily_end_time, "timezone": payload.timezone}
