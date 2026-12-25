@@ -10,7 +10,7 @@ def test_registration_password_length_policy():
     with pytest.raises(ValidationError):
         RegisterOTPRequest(full_name="Test Customer", email="customer@example.com", password=("Abc" + "123"))
     with pytest.raises(ValidationError):
-        RegisterOTPRequest(full_name="Test Customer", email="test@example.com", password=("Abcd" + "1234567@"))
+        RegisterOTPRequest(full_name="Test Customer", email="test@example.com", password=("Abcd" + "12345678@"))
 
 def test_reset_password_length_policy():
     with pytest.raises(ValidationError):
