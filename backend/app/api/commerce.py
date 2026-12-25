@@ -604,6 +604,7 @@ def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User 
         "shipping_address": order.shipping_address_snapshot, "subtotal": order.subtotal,
         "discount_total": order.discount_total, "shipping_fee": order.shipping_fee,
         "grand_total": order.grand_total, "created_at": order.created_at,
+        "gst_number": order.gst_number,
         "shipment": ({
             "courier_name": shipment.courier_name, "awb_number": shipment.awb_number,
             "tracking_url": shipment.tracking_url, "status": shipment.status,
