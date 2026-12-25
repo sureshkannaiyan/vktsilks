@@ -1658,6 +1658,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     }catch(e){message("productCatalogueMessage",e.message);}
     finally{button.disabled=false;}
   };
+  const VKT_DEFAULT_PRODUCT_CATEGORIES=["Handloom Sarees","Cotton Sarees","Silk Cotton Sarees","Soft Silk Sarees","Original Silk Sarees","Venkatagiri Silk Sarees","Gadwal Silk Sarees","Pure Silk Sarees","Bridal Silk Sarees","Fancy Sarees","Mulmul Sarees","Hand Printed Sarees","Banarasi Silk Sarees","Surat Sarees","Jaipur Cotton Sarees","Khadi Sarees","Chudidhar and Materials","Salwar Materials","Stitched Salwars","Aari Work Blouses","Stitched and Semi-Stitched","Cotton Blouses","Ajrakh Printed Shirts","9 Yards and 10 Yards Sarees","Pochampalli Sarees"];
   let productPage=0,productTotal=0;
   const selectedProductIds=new Set();
   function updateProductSelectionMessage(){
@@ -1673,12 +1674,14 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     const result=await request("/admin/products/catalogue?"+params.toString());
     const categorySelect=$("productCategoryFilter"),selectedCategory=categorySelect.value;
     const productCategorySelect=$("productCategory"),selectedProductCategory=productCategorySelect.value;
+    const availableCategories=[...new Map([...VKT_DEFAULT_PRODUCT_CATEGORIES,...(result.categories||[]),...(selectedProductCategory?[selectedProductCategory]:[])]
+      .filter(category=>typeof category==="string"&&category.trim())
+      .map(category=>[category.trim().toLocaleLowerCase(),category.trim()])).values()];
     productCategorySelect.innerHTML='<option value="">Select product category *</option>';
-    (result.categories||[]).forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;productCategorySelect.append(option);});
-    if(selectedProductCategory&&!Array.from(productCategorySelect.options).some(option=>option.value===selectedProductCategory)){const option=document.createElement("option");option.value=selectedProductCategory;option.textContent=selectedProductCategory;productCategorySelect.append(option);}
+    availableCategories.forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;productCategorySelect.append(option);});
     productCategorySelect.value=selectedProductCategory;
     categorySelect.innerHTML='<option value="">All categories</option>';
-    (result.categories||[]).forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;categorySelect.append(option);});
+    availableCategories.forEach(category=>{const option=document.createElement("option");option.value=category;option.textContent=category;categorySelect.append(option);});
     categorySelect.value=selectedCategory;
     productTotal=result.total||0;
     const catalogueStatus=$("productCatalogueStatus");
