@@ -250,6 +250,7 @@ async function load(reset=true,direction=1){
    catalogueIgnoreScrollUntil=Date.now()+650;
    if(direction>0){const y=grid.getBoundingClientRect().top+window.scrollY-88;window.scrollTo({top:Math.max(0,y),behavior:'auto'});}
    else{const y=grid.getBoundingClientRect().bottom+window.scrollY-window.innerHeight+56;window.scrollTo({top:Math.max(0,y),behavior:'auto'});}
+   catalogueLastScrollY=window.scrollY||0;
    catalogueScrollDirection=0;
   }else if(cataloguePage===0){
    catalogueIgnoreScrollUntil=Date.now()+350;
