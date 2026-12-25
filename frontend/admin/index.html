@@ -416,6 +416,14 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 .signature-socials{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:7px}
 .signature-socials a{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;border:1px solid #ead9bd;border-radius:50%;color:#861044;text-decoration:none;font-weight:700;font-size:12px}
 @media(max-width:620px){.email-recipient-list{grid-template-columns:1fr}}
+
+/* Reports & analytics pagination */
+.report-pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px;padding:5px 0}
+.report-page-arrow{width:34px;height:32px;min-width:34px;padding:5px;display:inline-grid;place-items:center}
+.report-page-arrow svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.report-page-arrow:disabled{opacity:.38;cursor:not-allowed}
+.report-pagination .muted{font-size:12px;min-width:76px;text-align:center}
+
 /* Responsive signature editor modal */
 .email-signature-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:rgba(38,8,22,.58);backdrop-filter:blur(3px)}
 .email-signature-modal{width:min(860px,100%);max-height:min(92dvh,900px);overflow:auto;padding:clamp(16px,2.5vw,28px);border:1px solid #ead9b6;border-radius:20px;background:#fffdf9;box-shadow:0 24px 80px #26081655}
@@ -1285,10 +1293,35 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 
 
   let currentSalesReport=null;
+  function addReportPagination(target,pageSize=10){
+    const root=typeof target==="string"?$(target):target;
+    if(!root)return;
+    let pager=root.nextElementSibling;
+    if(!pager||!pager.classList.contains("report-pagination")){
+      pager=document.createElement("div");pager.className="report-pagination";
+      root.insertAdjacentElement("afterend",pager);
+    }
+    const items=Array.from(root.children).filter(el=>el.classList.contains("item"));
+    if(items.length<=pageSize){items.forEach(el=>el.hidden=false);pager.remove();return;}
+    let page=0;
+    const totalPages=Math.ceil(items.length/pageSize);
+    const render=()=>{
+      items.forEach((el,index)=>{el.hidden=index<page*pageSize||index>=(page+1)*pageSize;});
+      pager.innerHTML="";
+      const previous=document.createElement("button");previous.type="button";previous.className="secondary report-page-arrow";previous.setAttribute("aria-label","Previous page");previous.title="Previous page";previous.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';previous.disabled=page===0;
+      const info=document.createElement("span");info.className="muted";info.textContent=(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,items.length)+" of "+items.length;
+      const next=document.createElement("button");next.type="button";next.className="secondary report-page-arrow";next.setAttribute("aria-label","Next page");next.title="Next page";next.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';next.disabled=page>=totalPages-1;
+      previous.addEventListener("click",()=>{if(page>0){page--;render();}});
+      next.addEventListener("click",()=>{if(page<totalPages-1){page++;render();}});
+      pager.append(previous,info,next);
+    };
+    render();
+  }
   function reportRows(target,rows,labelFn){
     const root=$(target);root.innerHTML="";
-    if(!rows.length){root.textContent="No data for this period.";return;}
+    if(!rows.length){root.textContent="No data for this period.";addReportPagination(root);return;}
     rows.forEach(row=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("div");title.textContent=labelFn(row);sub.className="muted";sub.textContent=(row.units!==undefined?row.units+" units · ":"")+(row.orders!==undefined?row.orders+" orders · ":"")+"₹"+Number(row.revenue||0).toLocaleString("en-IN",{minimumFractionDigits:2});info.append(title,sub);el.append(info);root.append(el);});
+    addReportPagination(root);
   }
   async function loadProfitFinance(){
     const start=$("reportStart").value,end=$("reportEnd").value,query=(start?"?start_date="+start:"")+(end?(start?"&":"?")+"end_date="+end:"");
@@ -1299,7 +1332,9 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   }
   $("saveExpenseBtn").onclick=async()=>{try{const payload={expense_date:$("expenseDate").value,category:$("expenseCategory").value,description:$("expenseDescription").value,amount:Number($("expenseAmount").value),reference:$("expenseReference").value};await request("/admin/finance/expenses",{method:"POST",body:JSON.stringify(payload)});$("expenseAmount").value="";$("expenseDescription").value="";$("expenseReference").value="";message("expenseMessage","Expense saved.",true);await loadProfitFinance();}catch(e){message("expenseMessage",e.message);}};
   async function loadSalesReport(){
-    const params=new URLSearchParams();if($("reportStart").value)params.set("start_date",$("reportStart").value);if($("reportEnd").value)params.set("end_date",$("reportEnd").value);
+    const start=$("reportStart").value,end=$("reportEnd").value;
+    if(start&&end&&end<start){message("reportMessage","End date must be on or after start date.");return;}
+    const params=new URLSearchParams();if(start)params.set("start_date",start);if(end)params.set("end_date",end);
     try{
       const data=await request("/admin/reports/sales?"+params.toString());currentSalesReport=data;
       const summary=data.summary;const cards=[["Orders",summary.orders],["Revenue","₹"+Number(summary.revenue).toLocaleString("en-IN",{minimumFractionDigits:2})],["Paid revenue","₹"+Number(summary.paid_revenue).toLocaleString("en-IN",{minimumFractionDigits:2})],["Average order value","₹"+Number(summary.average_order_value).toLocaleString("en-IN",{minimumFractionDigits:2})],["Payment pending",summary.pending_payment_orders]];
@@ -1308,13 +1343,16 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       const mix=$("pricingMixReport");mix.innerHTML="";
       (data.sales_by_pricing_mode||[]).forEach(x=>{const row=document.createElement("div");row.className="item";const title=document.createElement("strong"),meta=document.createElement("span");title.textContent=x.pricing_mode.toUpperCase();meta.textContent=Number(x.orders||0)+" orders · "+Number(x.units||0)+" units · "+money(x.revenue);row.append(title,meta);mix.append(row);});
       if(!mix.children.length)mix.textContent="No retail or wholesale orders in this period.";
+      addReportPagination(mix);
       const bulk=$("bulkOfferReport");bulk.innerHTML="";const saved=document.createElement("div");saved.className="item";saved.innerHTML="<strong>Total bulk savings</strong><span>"+money(data.bulk_offers?.discount_saved||0)+"</span>";bulk.append(saved);
       (data.bulk_offers?.products||[]).forEach(x=>{const row=document.createElement("div");row.className="item";const name=document.createElement("strong"),meta=document.createElement("span");name.textContent=x.product;meta.textContent=x.units+" units · "+x.orders+" orders · saved "+money(x.discount_saved);row.append(name,meta);bulk.append(row);});
       if(!(data.bulk_offers?.products||[]).length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No bulk-discounted orders in this period. Historical orders before bulk discount snapshots were introduced are not included.";bulk.append(empty);}
+      addReportPagination(bulk);
       const retention=data.customer_retention||{};$("repeatCustomerReport").innerHTML="";
       [["Repeat customers",retention.repeat_customers||0],["Orders from repeat customers",retention.orders_from_repeat_customers||0],["Repeat customer rate",Number(retention.repeat_customer_rate_pct||0).toFixed(1)+"%"]].forEach(([label,value])=>{const row=document.createElement("div");row.className="item";const a=document.createElement("strong"),b=document.createElement("span");a.textContent=label;b.textContent=value;row.append(a,b);$("repeatCustomerReport").append(row);});
       const periods=data.period_comparison||{},periodRoot=$("periodComparisonReport");periodRoot.innerHTML="";
       [["Weekly",periods.weekly||[]],["Monthly",periods.monthly||[]],["Yearly",periods.yearly||[]]].forEach(([label,items])=>{const heading=document.createElement("strong");heading.textContent=label;periodRoot.append(heading);if(!items.length){const p=document.createElement("p");p.className="muted";p.textContent="No data";periodRoot.append(p);}items.slice(-8).forEach(x=>{const row=document.createElement("div");row.className="item";const a=document.createElement("span"),b=document.createElement("strong");a.textContent=x.period+" · "+x.orders+" orders";b.textContent=money(x.revenue);row.append(a,b);periodRoot.append(row);});});
+      addReportPagination(periodRoot);
       $("reportMessage").textContent="Report generated for "+(data.period.start_date||"all available dates")+" to "+(data.period.end_date||"today")+".";
       await loadProfitFinance();
       await loadCampaignPerformance();
@@ -1336,14 +1374,16 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         revenue.textContent=money(item.revenue);discount.textContent="Discount: "+money(item.discount_given);
         left.append(name,meta);right.append(revenue,discount);row.append(left,right);target.append(row);
       });
+      addReportPagination(target);
       messageBox.textContent="Campaign attribution report loaded.";
     }catch(e){messageBox.textContent="Campaign performance is available to Admin and Super Admin accounts: "+e.message;}
   }
   $("refreshCampaignReport").onclick=loadCampaignPerformance;
   async function loadProductActivity(){
-    const params=new URLSearchParams();
-    if($("productActivityStart").value)params.set("start_date",$("productActivityStart").value);
-    if($("productActivityEnd").value)params.set("end_date",$("productActivityEnd").value);
+    const params=new URLSearchParams(),start=$("productActivityStart").value,end=$("productActivityEnd").value;
+    if(start&&end&&end<start)throw new Error("End date must be on or after start date.");
+    if(start)params.set("start_date",start);
+    if(end)params.set("end_date",end);
     const data=await request("/admin/reports/product-activity"+(params.size?"?"+params.toString():""));
     const summary=$("productActivitySummary");summary.innerHTML="";
     [["Products added",data.totals.added,"＋"],["Products edited",data.totals.edited,"✎"],["Removed from catalogue",data.totals.unpublished,"−"],["Permanently removed",data.totals.removed,"×"]].forEach(([label,value,icon])=>{
@@ -1360,6 +1400,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       row.append(title,meta);daily.append(row);
     });
     if(!daily.children.length)daily.textContent="No product changes recorded for this period.";
+    addReportPagination(daily);
     const log=$("productActivityLog");log.innerHTML="";
     (data.activity||[]).slice(0,100).forEach(item=>{
       const row=document.createElement("div");row.className="item";
@@ -1370,6 +1411,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       left.append(title,meta);row.append(left,right);log.append(row);
     });
     if(!log.children.length)log.textContent="No recent product activity.";
+    addReportPagination(log);
     $("productActivityNote").textContent=data.note+(data.truncated?" Showing the latest 1,000 audit events; narrow the date range for a complete timeline.":"");
   }
   $("loadProductActivity").onclick=()=>loadProductActivity().catch(e=>message("productActivityNote",e.message));
