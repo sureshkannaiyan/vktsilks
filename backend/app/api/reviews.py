@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
@@ -148,25 +148,56 @@ def update_product_review(
 @router.get("/api/v1/admin/reviews")
 def admin_list_product_reviews(
     status: str = Query(default="all", pattern="^(pending|approved|hidden|rejected|all)$"),
-    limit: int = Query(default=100, ge=1, le=200),
+    date_from: date | None = None,
+    date_to: date | None = None,
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin")),
 ):
+    if date_from and date_to and date_to < date_from:
+        raise HTTPException(status_code=422, detail="To date must be on or after From date.")
     stmt = select(ProductReview, Product, Customer, Order).join(
         Product, Product.id == ProductReview.product_id
     ).join(Customer, Customer.id == ProductReview.customer_id).join(
         Order, Order.id == ProductReview.order_id
     )
+    count_stmt = select(func.count(ProductReview.id)).select_from(ProductReview).join(
+        Product, Product.id == ProductReview.product_id
+    ).join(Customer, Customer.id == ProductReview.customer_id).join(
+        Order, Order.id == ProductReview.order_id
+    )
+    filters = []
     if status != "all":
-        stmt = stmt.where(ProductReview.status == status)
-    rows = db.execute(stmt.order_by(ProductReview.created_at.desc()).limit(limit)).all()
-    return [{
+        filters.append(ProductReview.status == status)
+    if date_from:
+        filters.append(ProductReview.created_at >= datetime.combine(date_from, datetime.min.time()))
+    if date_to:
+        filters.append(ProductReview.created_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        filters.append(or_(
+            ProductReview.title.ilike(term), ProductReview.body.ilike(term),
+            Product.name.ilike(term), Customer.full_name.ilike(term),
+            Customer.email.ilike(term), Order.order_number.ilike(term),
+        ))
+    if filters:
+        stmt = stmt.where(*filters)
+        count_stmt = count_stmt.where(*filters)
+    total = int(db.scalar(count_stmt) or 0)
+    rows = db.execute(
+        stmt.order_by(ProductReview.created_at.desc(), ProductReview.id.desc())
+        .offset(offset).limit(limit)
+    ).all()
+    items = [{
         "id": review.id, "product_id": product.id, "product_name": product.name,
         "customer_name": customer.full_name, "customer_email": customer.email,
         "order_number": order.order_number, "rating": review.rating,
         "title": review.title, "body": review.body, "status": review.status,
         "admin_note": review.admin_note, "created_at": review.created_at,
     } for review, product, customer, order in rows]
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @router.patch("/api/v1/admin/reviews/{review_id}")

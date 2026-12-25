@@ -417,6 +417,14 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 .signature-socials a{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;border:1px solid #ead9bd;border-radius:50%;color:#861044;text-decoration:none;font-weight:700;font-size:12px}
 @media(max-width:620px){.email-recipient-list{grid-template-columns:1fr}}
 
+
+/* Product review moderation filters */
+.review-filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:14px 0}
+.review-filters label{display:flex;flex-direction:column;gap:5px;min-width:145px;font-size:13px;color:var(--muted,#756b70)}
+.review-filters .review-keyword{flex:1 1 230px}
+.review-filters input{width:100%;min-width:0}
+@media(max-width:620px){.review-filters{display:grid;grid-template-columns:1fr 1fr}.review-filters .review-keyword{grid-column:1/-1}.review-filters button{width:100%}}
+
 /* Reports & analytics pagination */
 .report-pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px;padding:5px 0}
 .report-page-arrow{width:34px;height:32px;min-width:34px;padding:5px;display:inline-grid;place-items:center}
@@ -778,9 +786,17 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 
       <section id="reviews" class="section">
         <div class="panel">
-          <div class="row" style="align-items:center;justify-content:space-between"><h2>Product Reviews & Ratings</h2><div class="row"><select id="reviewStatusFilter"><option value="all">All reviews</option><option value="approved">Published</option><option value="hidden">Hidden</option><option value="rejected">Rejected</option></select><button id="refreshReviews" class="secondary" type="button">Refresh</button></div></div>
-          <p class="muted">Verified-purchase reviews publish immediately. Super Admin can edit, hide, restore or permanently remove review text.</p>
+          <div class="row" style="align-items:center;justify-content:space-between;flex-wrap:wrap"><h2>Product Reviews & Ratings</h2><div class="row"><select id="reviewStatusFilter"><option value="all">All reviews</option><option value="approved">Published</option><option value="hidden">Hidden</option><option value="rejected">Rejected</option></select><button id="refreshReviews" class="secondary" type="button">Refresh</button></div></div>
+          <div class="review-filters">
+            <label>From <input id="reviewDateFrom" type="date"></label>
+            <label>To <input id="reviewDateTo" type="date"></label>
+            <label class="review-keyword">Word(s) <input id="reviewKeyword" type="search" maxlength="120" placeholder="Search review, product or customer"></label>
+            <button id="applyReviewFilters" class="secondary" type="button">Apply filters</button>
+            <button id="clearReviewFilters" class="secondary" type="button">Clear</button>
+          </div>
+          <p class="muted">Filter by date or keyword. Super Admin can edit reviews or hide them from the public website; hidden reviews remain available here for moderation.</p>
           <div id="reviewList" class="list"></div>
+          <div id="reviewPagination" class="report-pagination" aria-label="Review pages"></div>
           <p id="reviewMessage" class="muted" aria-live="polite"></p>
         </div>
       </section>
@@ -1182,11 +1198,20 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   $("clearTryonHistoryDates").onclick=()=>{$("tryonHistoryStartDate").value="";$("tryonHistoryEndDate").value="";tryonHistoryOffset=0;loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
   $("tryonHistoryPrevious").onclick=()=>{tryonHistoryOffset=Math.max(0,tryonHistoryOffset-tryonHistoryPageSize);loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
   $("tryonHistoryNext").onclick=()=>{tryonHistoryOffset+=tryonHistoryPageSize;loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));};
+  const reviewPageSize=10;
+  let reviewPageOffset=0;
   async function loadReviews(){
-    const status=$("reviewStatusFilter").value;
-    const rows=await request("/admin/reviews?status="+encodeURIComponent(status)+"&limit=200");
+    const status=$("reviewStatusFilter").value,from=$("reviewDateFrom").value,to=$("reviewDateTo").value,keyword=$("reviewKeyword").value.trim();
+    if(from&&to&&to<from){message("reviewMessage","To date must be on or after From date.");return;}
+    const params=new URLSearchParams({status,limit:String(reviewPageSize),offset:String(reviewPageOffset)});
+    if(from)params.set("date_from",from);
+    if(to)params.set("date_to",to);
+    if(keyword)params.set("q",keyword);
+    const data=await request("/admin/reviews?"+params.toString());
+    const rows=Array.isArray(data)?data:(data.items||[]);
+    const total=Number(Array.isArray(data)?rows.length:data.total||0);
     const list=$("reviewList");list.innerHTML="";
-    if(!rows.length){list.textContent="No reviews in this view.";return;}
+    if(!rows.length){list.textContent="No reviews match the selected filters."; }
     rows.forEach(row=>{
       const card=document.createElement("article");card.className="item";
       const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div"),body=document.createElement("p"),noteInput=document.createElement("input");
@@ -1199,17 +1224,31 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       if(user?.role==="super_admin"){
         const edit=document.createElement("button");edit.type="button";edit.className="secondary";edit.textContent="Edit text";
         edit.onclick=async()=>{const titleText=window.prompt("Edit review title",row.title||"");if(titleText===null)return;const bodyText=window.prompt("Edit review text",row.body||"");if(bodyText===null)return;try{await request("/admin/reviews/"+row.id+"/content",{method:"PATCH",body:JSON.stringify({title:titleText,body:bodyText})});message("reviewMessage","Review text updated.",true);await loadReviews();}catch(e){message("reviewMessage",e.message);}};
-        const visibility=document.createElement("button");visibility.type="button";visibility.className="secondary";visibility.textContent=row.status==="hidden"?"Restore to public":"Hide from public";
-        visibility.onclick=async()=>{try{await request("/admin/reviews/"+row.id+"/visibility",{method:"PATCH",body:JSON.stringify({hidden:row.status!=="hidden"})});message("reviewMessage",row.status==="hidden"?"Review restored.":"Review hidden from public.",true);await loadReviews();}catch(e){message("reviewMessage",e.message);}};
+        const visibility=document.createElement("button");visibility.type="button";visibility.className="secondary";visibility.textContent=row.status==="hidden"?"Restore to public":"Hide from public website";
+        visibility.onclick=async()=>{try{await request("/admin/reviews/"+row.id+"/visibility",{method:"PATCH",body:JSON.stringify({hidden:row.status!=="hidden"})});message("reviewMessage",row.status==="hidden"?"Review restored to the public website.":"Review hidden from the public website.",true);await loadReviews();}catch(e){message("reviewMessage",e.message);}};
         const remove=document.createElement("button");remove.type="button";remove.className="danger";remove.textContent="Permanently remove";
         remove.onclick=async()=>{if(!confirm("Permanently remove this review? This cannot be undone."))return;try{await request("/admin/reviews/"+row.id,{method:"DELETE"});message("reviewMessage","Review permanently removed.",true);await loadReviews();}catch(e){message("reviewMessage",e.message);}};
         actions.append(edit,visibility,remove);
       }
       card.append(actions);list.append(card);
     });
+    const pager=$("reviewPagination");pager.innerHTML="";
+    const totalPages=Math.ceil(total/reviewPageSize);
+    if(totalPages>1){
+      const previous=document.createElement("button");previous.type="button";previous.className="secondary report-page-arrow";previous.setAttribute("aria-label","Previous reviews");previous.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';previous.disabled=reviewPageOffset===0;
+      const label=document.createElement("span");label.className="muted";label.textContent=(reviewPageOffset+1)+"–"+Math.min(reviewPageOffset+rows.length,total)+" of "+total;
+      const next=document.createElement("button");next.type="button";next.className="secondary report-page-arrow";next.setAttribute("aria-label","Next reviews");next.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';next.disabled=reviewPageOffset+reviewPageSize>=total;
+      previous.onclick=()=>{reviewPageOffset=Math.max(0,reviewPageOffset-reviewPageSize);loadReviews().catch(e=>message("reviewMessage",e.message));};
+      next.onclick=()=>{reviewPageOffset+=reviewPageSize;loadReviews().catch(e=>message("reviewMessage",e.message));};
+      pager.append(previous,label,next);
+    }
+    $("reviewMessage").textContent=total+" review"+(total===1?"":"s")+" found.";
   }
   $("refreshReviews").onclick=()=>loadReviews().catch(e=>message("reviewMessage",e.message));
-  $("reviewStatusFilter").onchange=()=>loadReviews().catch(e=>message("reviewMessage",e.message));
+  $("reviewStatusFilter").onchange=()=>{reviewPageOffset=0;loadReviews().catch(e=>message("reviewMessage",e.message));};
+  $("applyReviewFilters").onclick=()=>{reviewPageOffset=0;loadReviews().catch(e=>message("reviewMessage",e.message));};
+  $("clearReviewFilters").onclick=()=>{$("reviewDateFrom").value="";$("reviewDateTo").value="";$("reviewKeyword").value="";$("reviewStatusFilter").value="all";reviewPageOffset=0;loadReviews().catch(e=>message("reviewMessage",e.message));};
+  $("reviewKeyword").addEventListener("keydown",event=>{if(event.key==="Enter"){reviewPageOffset=0;loadReviews().catch(e=>message("reviewMessage",e.message));}});
   let emailPageOffset=0;
   const emailPageSize=15;
   async function loadEmails(){
