@@ -2,6 +2,21 @@
 const API='/api/v1', $=s=>document.querySelector(s), $$=(s,root=document)=>[...root.querySelectorAll(s)];
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
 let pendingGuestProductAction=null;
+function syncStorefrontToken(){
+ try{
+  const stored=localStorage.getItem('vkt_access_token')||'';
+  if(stored!==token)token=stored;
+ }catch(_){}
+ return token;
+}
+window.addEventListener('storage',event=>{
+ if(event.key!=='vkt_access_token'&&event.key!==null)return;
+ syncStorefrontToken();
+ if(token){restoreStorefrontSession();refreshCartBadge();}
+ else updateStorefrontAccountButton(null);
+});
+window.addEventListener('focus',syncStorefrontToken);
+window.addEventListener('pageshow',syncStorefrontToken);
 const vktSessionKey='vkt_activity_session';
 let vktSessionId='';
 try{
@@ -635,8 +650,8 @@ async function openWishlist(){
   const content=$('#vkt-wishlist-content');if(content)content.innerHTML='<p class="vkt-account-empty">'+esc(error.message||'Unable to load your wishlist.')+'</p>';
  }
 }
-function ensureLogin(){if(token)return true;login();return false;}
-function requestGuestProductAction(product,action,options={}){if(token)return false;pendingGuestProductAction={productId:Number(product.id),action,variantId:options.variantId||null,quantity:Math.max(1,Number(options.quantity||1)),pricingMode:options.pricingMode||'retail'};const viewer=document.getElementById('vkt-product-viewer');if(viewer)viewer.style.display='none';login();return true;}
+function ensureLogin(){if(syncStorefrontToken())return true;login();return false;}
+function requestGuestProductAction(product,action,options={}){if(syncStorefrontToken())return false;pendingGuestProductAction={productId:Number(product.id),action,variantId:options.variantId||null,quantity:Math.max(1,Number(options.quantity||1)),pricingMode:options.pricingMode||'retail'};const viewer=document.getElementById('vkt-product-viewer');if(viewer)viewer.style.display='none';login();return true;}
 async function completeGuestProductAction(){const intent=pendingGuestProductAction;pendingGuestProductAction=null;if(!intent)return;const product=products.find(item=>Number(item.id)===intent.productId);if(!product){note('The selected product is no longer available. Please select it again.');return;}if(intent.action==='cart'){await add(product,intent.variantId,null,intent.quantity,intent.pricingMode);return;}if(intent.action==='buy'){if(await add(product,intent.variantId,null,intent.quantity,intent.pricingMode))showCart();return;}if(intent.action==='wishlist'){await wish(product,null);return;}if(intent.action==='tryon')tryOn(product,intent.variantId);}
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.data?.type!=='VKT_ADMIN_KIOSK_AUTH'||typeof event.data.token!=='string')return;
