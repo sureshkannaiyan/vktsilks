@@ -16,7 +16,7 @@ def test_reset_password_length_policy():
     with pytest.raises(ValidationError):
         ResetVerify(email="test@example.com", otp="123456", new_password=("sh" + "ort"))
     with pytest.raises(ValidationError):
-        ResetVerify(email="test@example.com", otp="123456", new_password=("Abcd" + "1234567@"))
+        ResetVerify(email="test@example.com", otp="123456", new_password=("Abcd" + "12345678@"))
 
 def test_otp_digest_is_keyed_and_purpose_bound():
     email = "test@example.com"
