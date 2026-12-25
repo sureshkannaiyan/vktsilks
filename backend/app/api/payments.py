@@ -242,9 +242,27 @@ def convert_unpaid_order_to_cod(
     ).order_by(Payment.id.desc()).with_for_update())
     if payment is None or payment.gateway != "razorpay" or payment.status in {"captured", "refunded", "expired"}:
         raise HTTPException(status_code=409, detail="No active unpaid online payment exists for this order.")
-    failure_data = (payment.gateway_response or {}).get("last_failed_attempt")
-    if not failure_data:
-        raise HTTPException(status_code=409, detail="Razorpay has not confirmed a failed payment attempt yet. Please retry online payment or wait a moment and try COD again.")
+    # A customer may close the Razorpay modal without generating a payment.failed
+    # callback. Verify the gateway order before converting to COD so a late/active
+    # authorized or captured payment cannot be converted into a duplicate COD order.
+    if not payment.gateway_order_id:
+        raise HTTPException(status_code=409, detail="The online payment reference is unavailable. Please contact support.")
+    import base64
+    credentials = (settings.razorpay_key_id + ":" + settings.razorpay_key_secret).encode()
+    request = urllib.request.Request(
+        "https://api.razorpay.com/v1/orders/" + payment.gateway_order_id + "/payments",
+        headers={"Authorization": "Basic " + base64.b64encode(credentials).decode()},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            gateway_payments = json.loads(response.read().decode()).get("items", [])
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Unable to verify the online payment status. Please try again.") from exc
+    if any(item.get("status") in {"authorized", "captured"} for item in gateway_payments):
+        raise HTTPException(status_code=409, detail="A payment is already authorized or completed. Please wait for payment verification before choosing COD.")
+    if any(item.get("status") in {"created"} for item in gateway_payments):
+        raise HTTPException(status_code=409, detail="A payment attempt is still processing. Please wait a moment and try COD again.")
     reservations = db.scalars(select(InventoryReservation).where(
         InventoryReservation.order_id == order.id
     ).with_for_update()).all()
