@@ -23,6 +23,14 @@ router = APIRouter(tags=["customer-commerce"])
 CENT = Decimal("0.01")
 
 
+def _gst_amount(taxable_amount: Decimal, gst_percentage: Decimal | None) -> Decimal:
+    """Calculate per-line GST on the discounted product amount; blank rates add no tax."""
+    rate = Decimal(str(gst_percentage)) if gst_percentage is not None else Decimal("0.00")
+    if rate <= 0 or taxable_amount <= 0:
+        return Decimal("0.00")
+    return (taxable_amount * rate / Decimal("100")).quantize(CENT)
+
+
 def _delivery_fee_per_product(db: Session) -> Decimal:
     setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "delivery_fee_per_product"))
     try:
@@ -240,7 +248,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
         line_discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = final_unit * row.quantity
         gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
-        gst_amount = (line_total * gst_percentage / Decimal("100")).quantize(CENT)
+        gst_amount = _gst_amount(line_total, gst_percentage)
         tax_total += gst_amount
         subtotal += line_base
         discounts += (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
@@ -356,7 +364,7 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
         eligible_line = (quote.final_price + extra) * row.quantity
         eligible_total += eligible_line
         gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
-        tax_total += (eligible_line * gst_percentage / Decimal("100")).quantize(CENT)
+        tax_total += _gst_amount(eligible_line, gst_percentage)
     coupon, discount = _coupon_quote(db, customer.id, str(payload.get("code") or ""), subtotal, eligible_total, lock=False)
     shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
     return {"code": coupon.code, "description": coupon.description, "discount_amount": discount,
