@@ -92,6 +92,34 @@ try {
   }
 
   await page.setViewportSize({ width: 360, height: 800 });
+
+  // Scheduled CMS announcements can cover the header controls during the
+  // smoke test. Dismiss them through their visible close control before
+  // testing the account modal; the popup is unrelated to responsive layout.
+  const cmsPopup = page.locator(".vkt-cms-popup-overlay:visible").first();
+  if (await cmsPopup.count()) {
+    const closeControl = cmsPopup.locator(
+      'button[aria-label*="close" i], button[title*="close" i], button:has-text("×"), button:has-text("✕")'
+    ).first();
+    if (await closeControl.count()) {
+      await closeControl.click({ force: true, timeout: 5000 }).catch(() => {});
+      await cmsPopup.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+    }
+    // A scheduled popup may be an iframe-backed creative with no accessible
+    // close button. Hide only that transient overlay in this isolated test
+    // page so it cannot intercept the sign-in interaction being tested.
+    if (await cmsPopup.isVisible().catch(() => false)) {
+      await cmsPopup.evaluate(el => {
+        el.style.setProperty("display", "none", "important");
+        el.setAttribute("aria-hidden", "true");
+      });
+    }
+  }
+  const tryOnAnnouncement = page.locator("#tryonAnnouncement.open");
+  if (await tryOnAnnouncement.count()) {
+    await page.locator(".tryon-pop-close").click({ force: true }).catch(() => {});
+  }
+
   const signInButton = page.locator(".signin-tool").first();
   if (await signInButton.count()) {
     await signInButton.click();
