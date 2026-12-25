@@ -899,7 +899,7 @@ async function showCheckout(){
    (hasSaved?'<section class="vkt-saved-address-choice"><h3>Choose delivery address</h3><label>Saved addresses<select id="vkt-checkout-address" name="address_id" required>'+options+'</select></label></section>':'<p class="vkt-checkout-hint">Add your delivery address to continue. You can save it to your account for next time.</p>')+
    '<button class="vkt-add-new-address" id="vkt-add-new-address" type="button">'+(hasSaved?'＋ Add another delivery address':'＋ Enter delivery address')+'</button>'+
    '<section id="vkt-new-address-wrap" '+(hasSaved?'hidden':'')+'>'+addressForm()+(hasSaved?'<button class="vkt-cancel-new-address" id="vkt-cancel-new-address" type="button">Use saved address instead</button>':'')+'</section>'+
-   '<div class="vkt-checkout-extras"><label class="vkt-checkout-notes"><textarea name="customer_notes" maxlength="1000" aria-label="Order notes (optional)" placeholder="Order notes (optional) — delivery instructions"></textarea></label>'+
+   '<div class="vkt-checkout-extras"><label class="vkt-checkout-field vkt-checkout-gst"><input name="gst_number" type="text" maxlength="15" minlength="15" pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z]Z[0-9A-Za-z]" autocapitalize="characters" autocomplete="off" placeholder=" " aria-label="GST number (optional)"><span>GST Number (optional)</span></label><small>Enter a valid 15-character GSTIN if you need it on your order record.</small><label class="vkt-checkout-notes"><textarea name="customer_notes" maxlength="1000" aria-label="Order notes (optional)" placeholder="Order notes (optional) — delivery instructions"></textarea></label>'+
    '<div class="vkt-coupon-box"><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div></div>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
@@ -1002,7 +1002,9 @@ async function showCheckout(){
    const paymentChoice=form.querySelector('input[name="payment_method"]:checked');
    if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('Please choose Online Payment or Cash on Delivery.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
-   let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
+   const gstNumber=String(fd.get('gst_number')||'').trim().toUpperCase();
+   if(gstNumber&&!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstNumber)){checkoutSubmitting=false;setCheckoutStatus('Enter a valid 15-character GST number or leave the field blank.',true);const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent=checkoutButtonLabel();}const gstField=form.querySelector('[name="gst_number"]');gstField?.focus();return;}
+   let payload={customer_notes:notes,...(gstNumber?{gst_number:gstNumber}:{}),...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
     if(!newWrap.hidden){
      const data={full_name:fd.get('full_name'),phone:fd.get('phone'),address_line1:fd.get('address_line1'),address_line2:fd.get('address_line2')||'',city:fd.get('city'),state:fd.get('state'),postal_code:fd.get('postal_code'),country:fd.get('country')||'India',is_default:false};
