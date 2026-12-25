@@ -52,7 +52,7 @@ async function api(path,opt={}){
  let h={'Content-Type':'application/json',...(opt.headers||{})};
  if(token)h.Authorization='Bearer '+token;
  let r=await fetch(API+path,{...opt,headers:h}),d=await r.json().catch(()=>({}));
- if(!r.ok)throw Error(apiErrorMessage(d.detail,r.status));
+ if(!r.ok){const error=new Error(apiErrorMessage(d.detail,r.status));error.status=r.status;throw error;}
  return d;
 }
 function note(m){if(typeof window.notify==='function')window.notify(m);else alert(m);}
@@ -538,8 +538,18 @@ async function openAccount(){
   showModal('account');
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Use the dedicated portal for administration.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-storefront-signout">Sign out</button>';
   box.querySelector('#vkt-storefront-signout')?.addEventListener('click',()=>{token='';localStorage.removeItem('vkt_access_token');try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');window.location.replace('https://vktsilksandsarees.in/');});
- }catch(_){
-  token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();
+ }catch(error){
+  if(error?.status===401||error?.status===403){
+   token='';localStorage.removeItem('vkt_access_token');updateStorefrontAccountButton(null);login();return;
+  }
+  // Network/server errors must not discard a valid customer session or force another login.
+  const box=$('#account .modal');
+  if(box){
+   showModal('account');
+   box.innerHTML='<button class="x" onclick="hideModal(\\'account\\')">×</button><h2>Your session is still active</h2><p>We could not load your dashboard right now. Please retry without signing in again.</p><p role="status">'+esc(error?.message||'Temporary connection issue.')+'</p><button class="btn" id="vkt-account-retry">Retry dashboard</button><button class="btn" id="vkt-account-continue">Continue shopping</button>';
+   box.querySelector('#vkt-account-retry')?.addEventListener('click',()=>openAccount());
+   box.querySelector('#vkt-account-continue')?.addEventListener('click',()=>{hideModal('account');setCustomerCatalogueMode(true);$('#shop')?.scrollIntoView({behavior:'smooth',block:'start'});});
+  }else note(error?.message||'Unable to load your dashboard. Your session is retained.');
  }
 }
 async function openWishlist(){
