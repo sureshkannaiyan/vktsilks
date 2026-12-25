@@ -13,6 +13,7 @@ class Product(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     price: Mapped[float] = mapped_column(Numeric(12, 2))
     delivery_fee: Mapped[float] = mapped_column(Numeric(12, 2), default=0, server_default="0")
+    gst_percentage: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
     sale_price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     retail_price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     wholesale_price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)

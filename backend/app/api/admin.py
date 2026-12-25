@@ -1623,6 +1623,7 @@ class ProductManageIn(BaseModel):
     bulk_discount_type: Literal["percentage", "fixed"] | None = None
     bulk_discount_value: Decimal | None = Field(default=None, gt=0)
     delivery_fee: Decimal = Field(default=Decimal("0.00"), ge=0, le=100000, decimal_places=2)
+    gst_percentage: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
     cost_price: Decimal | None = Field(default=None, ge=0)
     stock_quantity: int = Field(default=0, ge=0)
     is_active: bool = False
@@ -1698,7 +1699,7 @@ def _admin_product_payload(p: Product):
     return {
         "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
         "category": p.category, "description": p.description,
-        "price": p.price, "sale_price": p.sale_price, "cost_price": p.cost_price, "delivery_fee": p.delivery_fee,
+        "price": p.price, "sale_price": p.sale_price, "cost_price": p.cost_price, "delivery_fee": p.delivery_fee, "gst_percentage": p.gst_percentage,
         "retail_price": p.retail_price, "wholesale_price": p.wholesale_price,
         "retail_min_order_qty": p.retail_min_order_qty, "wholesale_min_order_qty": p.wholesale_min_order_qty,
         "bulk_min_quantity": p.bulk_min_quantity, "bulk_discount_type": p.bulk_discount_type,

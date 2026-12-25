@@ -23,6 +23,14 @@ router = APIRouter(tags=["customer-commerce"])
 CENT = Decimal("0.01")
 
 
+def _gst_amount(taxable_amount: Decimal, gst_percentage: Decimal | None) -> Decimal:
+    """Calculate per-line GST on the discounted product amount; blank rates add no tax."""
+    rate = Decimal(str(gst_percentage)) if gst_percentage is not None else Decimal("0.00")
+    if rate <= 0 or taxable_amount <= 0:
+        return Decimal("0.00")
+    return (taxable_amount * rate / Decimal("100")).quantize(CENT)
+
+
 def _delivery_fee_per_product(db: Session) -> Decimal:
     setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "delivery_fee_per_product"))
     try:
@@ -227,6 +235,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
     subtotal = Decimal("0.00")
     discounts = Decimal("0.00")
     total = Decimal("0.00")
+    tax_total = Decimal("0.00")
     for row, product in zip(rows, products):
         variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
@@ -238,6 +247,9 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
         line_base = base_unit * row.quantity
         line_discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = final_unit * row.quantity
+        gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
+        gst_amount = _gst_amount(line_total, gst_percentage)
+        tax_total += gst_amount
         subtotal += line_base
         discounts += (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         total += line_total
@@ -250,10 +262,12 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "delivery_fee": Decimal(str(product.delivery_fee or 0)).quantize(CENT),
             "campaign_discount": quote.discount_amount, "bulk_discount_amount": quote.bulk_discount_amount,
             "final_unit_price": final_unit,
-            "line_total": line_total, "campaign_name": quote.campaign_name,
+            "line_total": line_total, "gst_percentage": product.gst_percentage, "gst_amount": gst_amount,
+            "campaign_name": quote.campaign_name,
         })
     delivery_fee = sum((Decimal(str(item["delivery_fee"])) * int(item["quantity"]) for item in items), Decimal("0.00")).quantize(CENT)
-    return {"items": items, "subtotal": subtotal, "discount_total": discounts, "shipping_fee": delivery_fee, "grand_total": (total + delivery_fee).quantize(CENT)}
+    return {"items": items, "subtotal": subtotal, "discount_total": discounts, "tax_total": tax_total,
+            "shipping_fee": delivery_fee, "grand_total": (total + tax_total + delivery_fee).quantize(CENT)}
 
 
 @router.post("/api/v1/cart/items", status_code=201)
@@ -339,6 +353,7 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
     quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     subtotal = Decimal("0.00")
     eligible_total = Decimal("0.00")
+    tax_total = Decimal("0.00")
     for row, product in zip(rows, products):
         variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
@@ -346,12 +361,15 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
         quote = quotes[product.id]
         subtotal += (quote.base_price + extra) * row.quantity
-        eligible_total += (quote.final_price + extra) * row.quantity
+        eligible_line = (quote.final_price + extra) * row.quantity
+        eligible_total += eligible_line
+        gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
+        tax_total += _gst_amount(eligible_line, gst_percentage)
     coupon, discount = _coupon_quote(db, customer.id, str(payload.get("code") or ""), subtotal, eligible_total, lock=False)
     shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
     return {"code": coupon.code, "description": coupon.description, "discount_amount": discount,
             "shipping_fee": shipping,
-            "grand_total": (eligible_total - discount + shipping).quantize(CENT)}
+            "tax_total": tax_total, "grand_total": (eligible_total - discount + tax_total + shipping).quantize(CENT)}
 
 
 @router.post("/api/v1/checkout/cod", status_code=201)
@@ -380,6 +398,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     subtotal = Decimal("0.00")
     discount_total = Decimal("0.00")
     grand_total = Decimal("0.00")
+    tax_total = Decimal("0.00")
     for row, product in zip(rows, products):
         variant = db.scalar(select(ProductVariant).where(ProductVariant.id == row.variant_id).with_for_update()) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
@@ -396,16 +415,20 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         unit_final = quote.final_price + extra
         discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = unit_final * row.quantity
+        gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
+        gst_amount = _gst_amount(line_total, gst_percentage)
+        tax_total += gst_amount
         subtotal += unit_base * row.quantity
         discount_total += discount
-        grand_total += line_total
+        grand_total += line_total + gst_amount
         order_items.append({
             "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
             "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
-            "bulk_discount": quote.bulk_discount_amount, "line_total": line_total, "campaign_id": quote.campaign_id,
+            "bulk_discount": quote.bulk_discount_amount, "line_total": line_total, "gst_percentage": product.gst_percentage,
+            "gst_amount": gst_amount, "campaign_id": quote.campaign_id,
         })
 
-    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
+    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total - tax_total)
     grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
     discount_total += coupon_discount
     shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
@@ -417,7 +440,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         status="placed", payment_method="cod", payment_status="pending",
         subtotal=subtotal, discount_total=discount_total,
         coupon_code=coupon.code if coupon else None, coupon_discount=coupon_discount,
-        shipping_fee=shipping, grand_total=grand_total,
+        shipping_fee=shipping, tax_total=tax_total, grand_total=grand_total,
         customer_notes=payload.customer_notes,
     )
     db.add(order)
@@ -434,7 +457,8 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
             unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
-            discount_amount=data["discount"], bulk_discount_amount=data["bulk_discount"], line_total=data["line_total"],
+            discount_amount=data["discount"], bulk_discount_amount=data["bulk_discount"],
+            gst_percentage=data["gst_percentage"], gst_amount=data["gst_amount"], line_total=data["line_total"],
         ))
         if variant:
             variant.stock_quantity -= row.quantity
@@ -458,7 +482,8 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         pass
     return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_method": "cod", "payment_status": order.payment_status,
-            "subtotal": subtotal, "discount_total": discount_total, "shipping_fee": shipping, "grand_total": grand_total}
+            "subtotal": subtotal, "discount_total": discount_total, "tax_total": tax_total,
+            "shipping_fee": shipping, "grand_total": grand_total}
 
 
 @router.post("/api/v1/checkout/razorpay", status_code=201)
@@ -488,6 +513,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
     subtotal = Decimal("0.00")
     discount_total = Decimal("0.00")
     grand_total = Decimal("0.00")
+    tax_total = Decimal("0.00")
     for row, product in zip(rows, products):
         variant = db.scalar(select(ProductVariant).where(ProductVariant.id == row.variant_id).with_for_update()) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
@@ -504,16 +530,20 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         unit_final = quote.final_price + extra
         discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = unit_final * row.quantity
+        gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
+        gst_amount = _gst_amount(line_total, gst_percentage)
+        tax_total += gst_amount
         subtotal += unit_base * row.quantity
         discount_total += discount
-        grand_total += line_total
+        grand_total += line_total + gst_amount
         order_items.append({
             "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
             "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
-            "bulk_discount": quote.bulk_discount_amount, "line_total": line_total, "campaign_id": quote.campaign_id,
+            "bulk_discount": quote.bulk_discount_amount, "line_total": line_total, "gst_percentage": product.gst_percentage,
+            "gst_amount": gst_amount, "campaign_id": quote.campaign_id,
         })
 
-    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
+    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total - tax_total)
     grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
     discount_total += coupon_discount
     shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
@@ -525,7 +555,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         status="pending_payment", payment_method="razorpay", payment_status="pending",
         subtotal=subtotal, discount_total=discount_total,
         coupon_code=coupon.code if coupon else None, coupon_discount=coupon_discount,
-        shipping_fee=shipping, grand_total=grand_total,
+        shipping_fee=shipping, tax_total=tax_total, grand_total=grand_total,
         customer_notes=payload.customer_notes,
     )
     db.add(order)
@@ -542,7 +572,8 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             product_name_snapshot=product.name, sku_snapshot=product.sku,
             variant_snapshot=variant_snapshot, quantity=row.quantity,
             unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
-            discount_amount=data["discount"], bulk_discount_amount=data["bulk_discount"], line_total=data["line_total"],
+            discount_amount=data["discount"], bulk_discount_amount=data["bulk_discount"],
+            gst_percentage=data["gst_percentage"], gst_amount=data["gst_amount"], line_total=data["line_total"],
         ))
         if variant:
             variant.stock_quantity -= row.quantity
@@ -569,7 +600,8 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
     db.commit()
     return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_method": "razorpay", "payment_status": order.payment_status,
-            "subtotal": subtotal, "discount_total": discount_total, "shipping_fee": shipping, "grand_total": grand_total}
+            "subtotal": subtotal, "discount_total": discount_total, "tax_total": tax_total,
+            "shipping_fee": shipping, "grand_total": grand_total}
 
 
 @router.get("/api/v1/orders")
@@ -600,7 +632,7 @@ def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User 
         "id": order.id, "order_number": order.order_number, "status": order.status,
         "payment_method": order.payment_method, "payment_status": order.payment_status,
         "shipping_address": order.shipping_address_snapshot, "subtotal": order.subtotal,
-        "discount_total": order.discount_total, "shipping_fee": order.shipping_fee,
+        "discount_total": order.discount_total, "tax_total": order.tax_total, "shipping_fee": order.shipping_fee,
         "grand_total": order.grand_total, "created_at": order.created_at,
         "shipment": ({
             "courier_name": shipment.courier_name, "awb_number": shipment.awb_number,
@@ -615,6 +647,7 @@ def get_customer_order(order_id: int, db: Session = Depends(get_db), user: User 
             "product_name": item.product_name_snapshot, "sku": item.sku_snapshot,
             "variant": item.variant_snapshot, "quantity": item.quantity,
             "unit_price": item.unit_price, "discount_amount": item.discount_amount,
+            "gst_percentage": item.gst_percentage, "gst_amount": item.gst_amount,
             "line_total": item.line_total,
         } for item in items],
     }
