@@ -463,9 +463,9 @@ async function showCustomerDashboard(user){
    if(!reader)return;
    const isOpen=!reader.hidden;
    box.querySelectorAll('.vkt-message-inline').forEach(x=>{x.hidden=true;x.innerHTML='';});
-   box.querySelectorAll('.vkt-message-open').forEach(x=>x.textContent='Read message');
+   box.querySelectorAll('.vkt-message-open').forEach(x=>{x.textContent='Read message';x.setAttribute('aria-label','Read message');x.classList.remove('vkt-message-back');});
    if(isOpen)return;
-   reader.hidden=false;reader.innerHTML='<p class="vkt-account-empty">Opening message…</p>';button.textContent='Close message';
+   reader.hidden=false;reader.innerHTML='<p class="vkt-account-empty">Opening message…</p>';button.textContent='←';button.setAttribute('aria-label','Back to messages collection');button.classList.add('vkt-message-back');
    try{const message=await api('/account/messages/'+button.dataset.messageId);reader.innerHTML='<div class="vkt-message-content"><h4>'+esc(message.subject||'VKT message')+'</h4><small>'+esc(message.sent_at?new Date(message.sent_at).toLocaleString():'')+'</small><p style="white-space:pre-wrap;line-height:1.7">'+esc(message.body||'')+'</p></div>';}
    catch(error){reader.textContent=error.message||'Unable to open this message.';}
   }));
