@@ -3,8 +3,9 @@ from __future__ import annotations
 import base64
 import io
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 
 import httpx
@@ -24,6 +25,12 @@ from ..security import get_current_user
 from ..services.ai_credits import AICreditsLow
 
 router = APIRouter(prefix="/virtual-tryon", tags=["virtual-tryon"])
+
+
+def _india_day_start_utc_naive() -> datetime:
+    local_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    local_start = datetime.combine(local_now.date(), time.min, tzinfo=ZoneInfo("Asia/Kolkata"))
+    return local_start.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def _normalise_image(raw: bytes, max_bytes: int) -> bytes:
@@ -199,7 +206,7 @@ def create_tryon_job(
     elif (product_id is None) == (garment_image is None):
         raise HTTPException(status_code=422, detail="Choose one catalogue product or upload a separate garment photograph.")
     if user.role == "customer":
-        customer = db.scalar(select(Customer).where(Customer.user_id == user.id))
+        customer = db.scalar(select(Customer).where(Customer.user_id == user.id).with_for_update())
         if customer is None:
             raise HTTPException(status_code=403, detail="A customer account is required for Virtual Try-On.")
     elif user.role in {"super_admin", "admin", "staff"} and kiosk_mode:
@@ -211,7 +218,7 @@ def create_tryon_job(
         phone = (customer_phone or "").strip()
         if not name or not email or not phone:
             raise HTTPException(status_code=422, detail="Enter the customer's name, email address and contact number.")
-        customer = db.scalar(select(Customer).where(func.lower(Customer.email) == email))
+        customer = db.scalar(select(Customer).where(func.lower(Customer.email) == email).with_for_update())
         if customer is None:
             customer = Customer(full_name=name, email=email, phone=phone, source="showroom")
             db.add(customer)
@@ -224,6 +231,21 @@ def create_tryon_job(
         raise HTTPException(status_code=403, detail="Staff can use Virtual Try-On only in kiosk mode.")
     else:
         raise HTTPException(status_code=403, detail="Virtual Try-On is available to customers and authorized administration accounts.")
+
+    if customer is not None and not kiosk_mode and customer.daily_tryon_limit is not None:
+        day_start = _india_day_start_utc_naive()
+        used_today = int(db.scalar(select(func.count(TryOnJob.id)).where(
+            TryOnJob.customer_id == customer.id,
+            TryOnJob.created_at >= day_start,
+            TryOnJob.status.notin_(["failed", "deleted"]),
+        )) or 0)
+        if customer.daily_tryon_limit == 0 or used_today >= customer.daily_tryon_limit:
+            remaining = max(0, customer.daily_tryon_limit - used_today)
+            raise HTTPException(
+                status_code=429,
+                detail=f"Daily Virtual Try-On limit reached ({used_today}/{customer.daily_tryon_limit}). Please try again tomorrow.",
+                headers={"X-TryOn-Limit": str(customer.daily_tryon_limit), "X-TryOn-Used": str(used_today), "X-TryOn-Remaining": str(remaining)},
+            )
 
     product = None
     selected_variant = None
