@@ -780,11 +780,6 @@ function tryOn(product, preferredVariantId=null){
   if(!image){image=document.createElement('img');image.id='vkt-generated-image';image.alt='Generated Virtual Try-On result';image.className='vkt-generated-image-overlay';stage.append(image);}
   if(!switchButton){switchButton=document.createElement('button');switchButton.type='button';switchButton.id='vkt-back-live';switchButton.className='vkt-back-live-overlay';switchButton.textContent='◉ Live Camera';switchButton.setAttribute('aria-label','Switch back to live camera');switchButton.onclick=returnToLive;stage.append(switchButton);}
   image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;
-  let brandMark=$id('vkt-generated-brand-mark');
-  if(!brandMark){brandMark=document.createElement('img');brandMark.id='vkt-generated-brand-mark';brandMark.className='vkt-generated-brand-mark';brandMark.src='/assets/images/vkt-brand-logo.webp';brandMark.alt='VKT Silks & Sarees';stage.append(brandMark);}
-  let credit=$id('vkt-generated-credit');
-  if(!credit){credit=document.createElement('span');credit.id='vkt-generated-credit';credit.className='vkt-generated-credit';credit.textContent='Developed by Menmozhi Technologies Pvt Ltd';stage.append(credit);}
-  brandMark.hidden=false;credit.hidden=false;
   let qrWrap=$id('vkt-generated-qr-wrap');
   if(!qrWrap){qrWrap=document.createElement('a');qrWrap.id='vkt-generated-qr-wrap';qrWrap.className='vkt-generated-qr-wrap';qrWrap.target='_blank';qrWrap.rel='noopener';qrWrap.setAttribute('aria-label','Scan QR code to download your try-on image');const qr=document.createElement('img');qr.id='vkt-generated-qr';qr.alt='QR code to open and download your try-on image';const label=document.createElement('span');label.textContent='Scan to download';qrWrap.append(qr,label);stage.append(qrWrap);}
   const shareUrl=String(downloadUrl||'');
@@ -1240,12 +1235,11 @@ vktKioskStyle.textContent=`
 vktKioskStyle.textContent+=`
 #vkt-kiosk-mode .vkt-kiosk-dashboard{margin-left:auto;margin-right:8px;border:1px solid #8e174b;border-radius:18px;padding:8px 13px;background:#fff;color:#8e174b;font-weight:700;cursor:pointer;white-space:nowrap}
 #vkt-kiosk-mode .vkt-kiosk-dashboard:hover{background:#8e174b;color:#fff}
-#vkt-kiosk-mode .vkt-generated-brand-mark{position:absolute!important;top:12px!important;right:12px!important;z-index:12!important;width:clamp(48px,6vw,76px)!important;height:auto!important;max-height:44px!important;object-fit:contain!important;padding:3px!important;border-radius:6px!important;background:#fffdf0dd!important;box-shadow:0 1px 6px #0003!important}
 #vkt-kiosk-mode .vkt-generated-qr-wrap{position:absolute;right:12px;bottom:12px;z-index:12;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 6px 4px;border-radius:8px;background:#fff;box-shadow:0 2px 12px #0004;text-decoration:none;color:#541b39;font:600 9px/1.15 Arial,sans-serif}
 #vkt-kiosk-mode .vkt-generated-qr-wrap img{display:block;width:76px;height:76px;object-fit:contain}
 #vkt-kiosk-mode .vkt-generated-qr-wrap[hidden]{display:none!important}
 #vkt-kiosk-mode .vkt-stage-tip{display:none!important}
-@media(max-width:600px){#vkt-kiosk-mode .vkt-generated-brand-mark{width:48px!important;top:7px!important;right:7px!important}#vkt-kiosk-mode .vkt-generated-qr-wrap{right:7px;bottom:7px}#vkt-kiosk-mode .vkt-generated-qr-wrap img{width:62px;height:62px}#vkt-kiosk-mode .vkt-kiosk-dashboard{font-size:11px;padding:7px 9px}}
+@media(max-width:600px){#vkt-kiosk-mode .vkt-generated-qr-wrap{right:7px;bottom:7px}#vkt-kiosk-mode .vkt-generated-qr-wrap img{width:62px;height:62px}#vkt-kiosk-mode .vkt-kiosk-dashboard{font-size:11px;padding:7px 9px}}
 `;
 document.head.append(vktKioskStyle);
 const vktReferenceKioskStyle=document.createElement('style');
@@ -1287,8 +1281,6 @@ vktReferenceKioskStyle.textContent=`
 #vkt-kiosk-mode .vkt-kiosk-stars{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
 #vkt-kiosk-mode .vkt-kiosk-stars i{position:absolute;left:var(--star-x);top:var(--star-y);width:5px;height:5px;border-radius:50%;background:#fff8cf;box-shadow:0 0 8px 3px #f4c8ff;opacity:0;animation:vktKioskStar 2.6s ease-in-out var(--star-delay) infinite}
 #vkt-kiosk-mode .vkt-kiosk-processing-label{z-index:5}
-#vkt-kiosk-mode .vkt-generated-brand-mark{position:absolute!important;inset:16px 16px auto auto!important;top:16px!important;right:16px!important;z-index:10!important;width:clamp(64px,8vw,112px)!important;height:auto!important;max-height:58px!important;object-fit:contain!important;padding:4px!important;border-radius:8px!important;background:#fffdf0dd!important;box-shadow:0 2px 10px #0003!important}
-#vkt-kiosk-mode .vkt-generated-credit{position:absolute!important;left:50%!important;bottom:7px!important;transform:translateX(-50%)!important;z-index:10!important;color:#fff!important;font:500 8px/1.2 Arial,sans-serif!important;letter-spacing:.15px!important;text-shadow:0 1px 4px #000!important;white-space:nowrap!important;pointer-events:none!important}
 @keyframes vktKioskScanVertical{0%{left:0;opacity:.35}8%{opacity:1}92%{opacity:1}100%{left:100%;opacity:.35}}
 @keyframes vktKioskStar{0%,100%{opacity:0;transform:scale(.35) rotate(0)}35%,65%{opacity:1;transform:scale(1.25) rotate(45deg)}}
 @media(prefers-reduced-motion:reduce){#vkt-kiosk-mode .vkt-kiosk-scanline-vertical,#vkt-kiosk-mode .vkt-kiosk-stars i{animation:none;opacity:.45}}
