@@ -1413,7 +1413,7 @@ fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configure
 
 (()=>{if(document.getElementById('vkt-product-set-navigation-style'))return;const style=document.createElement('style');style.id='vkt-product-set-navigation-style';style.textContent=`
 .vkt-product-set-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;margin:8px 0;color:var(--vkt-muted,#756b61);font-size:11px}
-.vkt-product-set-arrow{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;padding:4px 9px;border:1px solid #e6d8c9;border-radius:18px;background:#fffaf4;color:#74294b;font:600 11px/1.2 inherit;cursor:pointer}
+.vkt-product-set-arrow{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;padding:4px 9px;border:1px solid #e6d8c9;border-radius:18px;background:#fffaf4;color:#74294b;font:600 11px/1.2 Arial,sans-serif;cursor:pointer}
 .vkt-product-set-arrow:disabled{opacity:.35;cursor:not-allowed}
 .vkt-product-set-arrow:hover:not(:disabled){background:#f6e9ed;border-color:#d8b8c5}
 .vkt-product-set-status{font-size:11px;color:var(--vkt-muted,#756b61)}
