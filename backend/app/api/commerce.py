@@ -416,7 +416,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = unit_final * row.quantity
         gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
-        gst_amount = (line_total * gst_percentage / Decimal("100")).quantize(CENT)
+        gst_amount = _gst_amount(line_total, gst_percentage)
         tax_total += gst_amount
         subtotal += unit_base * row.quantity
         discount_total += discount
@@ -428,7 +428,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             "gst_amount": gst_amount, "campaign_id": quote.campaign_id,
         })
 
-    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
+    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total - tax_total)
     grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
     discount_total += coupon_discount
     shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
@@ -531,7 +531,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
         line_total = unit_final * row.quantity
         gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
-        gst_amount = (line_total * gst_percentage / Decimal("100")).quantize(CENT)
+        gst_amount = _gst_amount(line_total, gst_percentage)
         tax_total += gst_amount
         subtotal += unit_base * row.quantity
         discount_total += discount
@@ -543,7 +543,7 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
             "gst_amount": gst_amount, "campaign_id": quote.campaign_id,
         })
 
-    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total)
+    coupon, coupon_discount = _coupon_quote(db, customer.id, payload.coupon_code, subtotal, grand_total - tax_total)
     grand_total = (grand_total - coupon_discount).quantize(Decimal("0.01"))
     discount_total += coupon_discount
     shipping = sum((Decimal(str(product.delivery_fee or 0)) * row.quantity for row, product in zip(rows, products)), Decimal("0.00")).quantize(CENT)
