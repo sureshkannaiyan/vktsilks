@@ -604,11 +604,12 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       </section>
       <section id="campaigns" class="section">
         <div class="grid">
-          <div class="panel">
-            <h2>Create campaign</h2>
+          <div class="panel" id="campaignEditorPanel">
+            <h2 id="campaignEditorTitle">Create campaign</h2>
             <label>Campaign name</label><input id="campName" placeholder="Weekend silk saree offer">
             <label>Description</label><textarea id="campDescription"></textarea>
             <div class="row"><div><label>Discount type</label><select id="campType"><option value="percentage">Percentage</option><option value="fixed">Fixed amount (₹)</option></select></div><div><label>Discount value</label><input id="campValue" type="number" min="0.01" step="0.01"></div></div>
+            <label>Maximum discount amount (₹, optional)</label><input id="campMaxDiscount" type="number" min="0.01" step="0.01" placeholder="No cap">
             <div class="row"><div><label>Starts</label><input id="campStart" type="datetime-local"></div><div><label>Ends</label><input id="campEnd" type="datetime-local"></div></div>
             <label>Campaign schedule</label><select id="campSchedule"><option value="short_term">Continuous short-term offer</option><option value="hourly">Daily time-window offer</option></select>
             <div id="hourlyScheduleFields" class="hidden">
@@ -621,7 +622,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
             <label>Target</label><select id="campTarget"><option value="all">All products</option><option value="category">Selected categories</option><option value="products">Selected product IDs</option></select>
             <label id="campTargetLabel" class="hidden">Categories (comma separated)</label><input id="campTargetValue" class="hidden" placeholder="Silk Sarees,Cotton Sarees">
             <label>Priority (lower number wins)</label><input id="campPriority" type="number" min="1" value="100">
-            <div style="margin-top:16px"><button id="createCampaignBtn">Save as draft</button></div><p id="campaignMessage" class="muted"></p>
+            <div class="row" style="margin-top:16px"><button id="createCampaignBtn" type="button">Save as draft</button><button id="cancelCampaignEdit" class="secondary hidden" type="button">Cancel edit</button></div><p id="campaignMessage" class="muted"></p>
           </div>
           <div class="panel"><h2>Campaigns</h2><p class="muted">Drafts do not affect prices. Activate a campaign only after checking its schedule and target.</p><button class="secondary" id="refreshCampaigns">Refresh campaigns</button><div id="campaignList" class="list"></div></div>
         </div>
@@ -1504,30 +1505,82 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     $("campTargetLabel").classList.toggle("hidden",!show);$("campTargetValue").classList.toggle("hidden",!show);
     $("campTargetLabel").textContent=$("campTarget").value==="category"?"Categories (comma separated)":"Product IDs (comma separated)";
   };
+  let editingCampaignId=null;
+  function resetCampaignEditor(){
+    editingCampaignId=null;
+    $("campaignEditorTitle").textContent="Create campaign";
+    $("createCampaignBtn").textContent="Save as draft";
+    $("cancelCampaignEdit").classList.add("hidden");
+    $("campName").value="";$("campDescription").value="";$("campType").value="percentage";$("campValue").value="";
+    $("campMaxDiscount").value="";$("campStart").value="";$("campEnd").value="";$("campSchedule").value="short_term";
+    $("campDailyStart").value="";$("campDailyEnd").value="";
+    $("campWeekdays").querySelectorAll("input").forEach(x=>x.checked=true);
+    $("campTarget").value="all";$("campTargetValue").value="";$("campPriority").value="100";
+    $("hourlyScheduleFields").classList.add("hidden");$("campTargetLabel").classList.add("hidden");$("campTargetValue").classList.add("hidden");
+  }
+  function editCampaign(c){
+    editingCampaignId=c.id;
+    $("campaignEditorTitle").textContent="Edit campaign #"+c.id;
+    $("createCampaignBtn").textContent="Update campaign";
+    $("cancelCampaignEdit").classList.remove("hidden");
+    $("campName").value=c.name||"";$("campDescription").value=c.description||"";
+    $("campType").value=c.discount_type;$("campValue").value=c.discount_value;
+    $("campMaxDiscount").value=c.max_discount_amount??"";
+    const asLocal=value=>{const date=new Date(value);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);};
+    $("campStart").value=asLocal(c.starts_at);$("campEnd").value=asLocal(c.ends_at);
+    $("campSchedule").value=c.campaign_type||"short_term";
+    $("hourlyScheduleFields").classList.toggle("hidden",$("campSchedule").value!=="hourly");
+    $("campDailyStart").value=c.daily_start_time||"";$("campDailyEnd").value=c.daily_end_time||"";
+    const weekdays=Array.isArray(c.weekdays)?c.weekdays:[0,1,2,3,4,5,6];
+    $("campWeekdays").querySelectorAll("input").forEach(x=>x.checked=weekdays.includes(Number(x.value)));
+    $("campTarget").value=c.apply_to_all?"all":(c.product_ids?.length?"products":"category");
+    $("campTargetValue").value=c.apply_to_all?"":(c.product_ids||[]).join(",")||(c.categories||[]).join(",");
+    const show=$("campTarget").value!=="all";
+    $("campTargetLabel").classList.toggle("hidden",!show);$("campTargetValue").classList.toggle("hidden",!show);
+    $("campTargetLabel").textContent=$("campTarget").value==="products"?"Product IDs (comma separated)":"Categories (comma separated)";
+    $("campTargetValue").placeholder=$("campTarget").value==="products"?"12,15,18":"Silk Sarees,Cotton Sarees";
+    $("campPriority").value=c.priority||100;
+    $("campaignEditorPanel").scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  $("cancelCampaignEdit").onclick=()=>{resetCampaignEditor();message("campaignMessage","Edit cancelled.",true);};
   $("campSchedule").onchange=()=> $("hourlyScheduleFields").classList.toggle("hidden",$("campSchedule").value!=="hourly");
   $("campTarget").onchange=()=>{const show=$("campTarget").value!=="all";$("campTargetLabel").classList.toggle("hidden",!show);$("campTargetValue").classList.toggle("hidden",!show);$("campTargetValue").placeholder=$("campTarget").value==="products"?"12,15,18":"Silk Sarees,Cotton Sarees";};
   $("createCampaignBtn").onclick=async()=>{
     try{
       const target=$("campTarget").value,value=$("campTargetValue").value.split(",").map(x=>x.trim()).filter(Boolean),schedule=$("campSchedule").value;
       const startValue=$("campStart").value,endValue=$("campEnd").value;
+      if(!$("campName").value.trim())throw new Error("Enter a campaign name.");
       if(!startValue||!endValue||new Date(endValue)<=new Date(startValue))throw new Error("Enter a valid campaign start and end date.");
+      if(target==="products"&&(!value.length||value.some(x=>!/^\\d+$/.test(x))))throw new Error("Enter valid comma-separated product IDs.");
+      if(target==="category"&&!value.length)throw new Error("Enter at least one product category.");
       const weekdays=Array.from($("campWeekdays").querySelectorAll("input:checked")).map(x=>Number(x.value));
-      const payload={name:$("campName").value.trim(),description:$("campDescription").value,discount_type:$("campType").value,discount_value:Number($("campValue").value),starts_at:new Date(startValue).toISOString(),ends_at:new Date(endValue).toISOString(),priority:Number($("campPriority").value),apply_to_all:target==="all",product_ids:target==="products"?value.map(Number):[],categories:target==="category"?value:[],campaign_type:schedule,daily_start_time:schedule==="hourly"?$("campDailyStart").value:null,daily_end_time:schedule==="hourly"?$("campDailyEnd").value:null,weekdays:schedule==="hourly"?weekdays:null};
+      const payload={name:$("campName").value.trim(),description:$("campDescription").value,discount_type:$("campType").value,discount_value:Number($("campValue").value),max_discount_amount:$("campMaxDiscount").value?Number($("campMaxDiscount").value):null,starts_at:new Date(startValue).toISOString(),ends_at:new Date(endValue).toISOString(),priority:Number($("campPriority").value),apply_to_all:target==="all",product_ids:target==="products"?value.map(Number):[],categories:target==="category"?value:[],campaign_type:schedule,daily_start_time:schedule==="hourly"?$("campDailyStart").value:null,daily_end_time:schedule==="hourly"?$("campDailyEnd").value:null,weekdays:schedule==="hourly"?weekdays:null};
       if(schedule==="hourly"&&(!payload.daily_start_time||!payload.daily_end_time||payload.daily_start_time>=payload.daily_end_time||!weekdays.length))throw new Error("Choose a valid daily time window and at least one weekday.");
-      const data=await request("/admin/campaigns",{method:"POST",body:JSON.stringify(payload)});
-      message("campaignMessage","Campaign saved as draft #"+data.id,true);await loadCampaigns();
+      const editing=editingCampaignId!==null;
+      const data=await request(editing?"/admin/campaigns/"+editingCampaignId:"/admin/campaigns",{method:editing?"PUT":"POST",body:JSON.stringify(payload)});
+      message("campaignMessage",editing?"Campaign updated successfully.":"Campaign saved as draft #"+data.id,true);
+      resetCampaignEditor();await loadCampaigns();
     }catch(e){message("campaignMessage",e.message);}
   };
   async function loadCampaigns(){
     const rows=await request("/admin/campaigns");$("campaignList").innerHTML="";
+    const canManage=["super_admin","admin"].includes(user.role);
     rows.forEach(c=>{
       const el=document.createElement("div");el.className="item";
-      const info=document.createElement("div");info.innerHTML="<strong></strong><div class='muted'></div>";info.querySelector("strong").textContent=c.name;info.querySelector(".muted").textContent=c.discount_type==="percentage"?c.discount_value+"% off": "₹"+c.discount_value+" off";
+      const info=document.createElement("div"),title=document.createElement("strong"),meta=document.createElement("div");
+      title.textContent=c.name;meta.className="muted";
+      meta.textContent=[c.discount_type==="percentage"?c.discount_value+"% off":"₹"+c.discount_value+" off",c.apply_to_all?"All products":(c.product_ids?.length?c.product_ids.length+" selected product(s)":(c.categories||[]).join(", ")),new Date(c.starts_at).toLocaleString()+" – "+new Date(c.ends_at).toLocaleString()].filter(Boolean).join(" · ");
+      info.append(title,meta);
       const right=document.createElement("div");right.className="row";right.style.flex="0 0 auto";
       const badge=document.createElement("span");badge.className="status";badge.textContent=c.status;right.append(badge);
-      if(c.status!=="ended"){const btn=document.createElement("button");btn.className="secondary";btn.textContent=c.status==="active"?"Pause":"Activate";btn.onclick=async()=>{try{await request("/admin/campaigns/"+c.id+"/status",{method:"PATCH",body:JSON.stringify({status:c.status==="active"?"paused":"active"})});await loadCampaigns();}catch(e){alert(e.message)}};right.append(btn);}
+      if(canManage){
+        if(c.status!=="ended"){const btn=document.createElement("button");btn.className="secondary";btn.textContent=c.status==="active"?"Pause":"Activate";btn.onclick=async()=>{try{await request("/admin/campaigns/"+c.id+"/status",{method:"PATCH",body:JSON.stringify({status:c.status==="active"?"paused":"active"})});await loadCampaigns();}catch(e){message("campaignMessage",e.message);}};right.append(btn);}
+        const edit=document.createElement("button");edit.className="secondary";edit.type="button";edit.textContent="Edit";edit.onclick=()=>editCampaign(c);right.append(edit);
+        const remove=document.createElement("button");remove.className="danger";remove.type="button";remove.textContent="Delete";remove.onclick=async()=>{if(!confirm("Delete campaign \""+c.name+"\"? This cannot be undone."))return;try{await request("/admin/campaigns/"+c.id,{method:"DELETE"});if(editingCampaignId===c.id)resetCampaignEditor();message("campaignMessage","Campaign deleted.",true);await loadCampaigns();}catch(e){message("campaignMessage",e.message);}};right.append(remove);
+      }
       el.append(info,right);$("campaignList").append(el);
     });
+    if(!rows.length)$("campaignList").textContent="No campaigns created yet.";
   }
   $("refreshCampaigns").onclick=()=>loadCampaigns().catch(e=>message("campaignMessage",e.message));
   async function loadCoupons(){
