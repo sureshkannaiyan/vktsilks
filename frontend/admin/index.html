@@ -1215,10 +1215,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     const counts=[["Matching messages",data.total],["Sent + archived",data.items.filter(x=>x.status==="sent").length],["Sent sync pending",data.items.filter(x=>x.status==="sent_archive_pending").length],["Failed",data.items.filter(x=>x.status==="failed").length]];
     counts.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const title=document.createElement("div");title.className="muted";title.textContent=label;const number=document.createElement("strong");number.textContent=value;card.append(title,number);$("emailSummary").append(card);});
     data.items.forEach(row=>{
-      const el=document.createElement("div");el.className="item vkt-admin-product-item";
-      const imagePath=p.images?.[0]?.image_path||"";
-      const thumbnail=document.createElement("div");thumbnail.className="vkt-admin-product-thumb";
-      if(imagePath){const img=document.createElement("img");img.src=imagePath.startsWith("/")||imagePath.startsWith("http")?imagePath:"/media/"+imagePath;img.alt=p.name+" product image";img.loading="lazy";img.decoding="async";thumbnail.append(img);}else{thumbnail.textContent="No image";}
+      const el=document.createElement("div");el.className="item";
       const info=document.createElement("div");const title=document.createElement("strong");title.textContent=row.subject;
       const sub=document.createElement("div");sub.className="muted";sub.textContent=[row.recipient,row.category,row.status,new Date(row.created_at).toLocaleString()].join(" · ");
       const detail=document.createElement("button");detail.className="secondary";detail.textContent="View";detail.onclick=()=>viewEmail(row.id);
@@ -1707,7 +1704,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     }
     const root=$("productList");root.innerHTML="";
     result.items.forEach(p=>{
-      const el=document.createElement("div");el.className="item";
+      const el=document.createElement("div");el.className="item vkt-admin-product-item";
+      const imagePath=p.images?.[0]?.image_path||"";
+      const thumbnail=document.createElement("div");thumbnail.className="vkt-admin-product-thumb";
+      if(imagePath){const img=document.createElement("img");img.src=imagePath.startsWith("/")||imagePath.startsWith("http")?imagePath:"/media/"+imagePath;img.alt=p.name+" product image";img.loading="lazy";img.decoding="async";thumbnail.append(img);}else{thumbnail.textContent="No image";}
       const info=document.createElement("div");
       const selection=document.createElement("label");selection.style.cssText="display:flex;align-items:center;gap:9px;margin:0 0 7px";
       const check=document.createElement("input");check.type="checkbox";check.dataset.productId=String(p.id);check.checked=selectedProductIds.has(p.id);check.style.width="auto";
