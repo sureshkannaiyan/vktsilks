@@ -1111,7 +1111,7 @@ class CMSDesignSaveIn(BaseModel):
 
 
 @router.get("/cms/designs")
-def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
     active = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
     active_key = active.value if active else None
     rows = db.scalars(select(HomepageSection).where(
@@ -1126,7 +1126,7 @@ def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(requir
 
 
 @router.post("/cms/designs", status_code=201)
-def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
     if not (payload.html.strip() or payload.css.strip() or payload.javascript.strip()):
         raise HTTPException(status_code=422, detail="Add HTML, CSS or JavaScript before saving a design.")
     key = "cms_design_" + uuid.uuid4().hex[:16]
@@ -1145,7 +1145,7 @@ def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), act
 
 
 @router.post("/cms/designs/{section_key}/activate")
-def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
     section = db.scalar(select(HomepageSection).where(
         HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"
     ))
@@ -1169,7 +1169,7 @@ def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: 
 async def cms_upload_image(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin")),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     """Upload a user-provided CMS image, validate its real image format and normalize it to WebP."""
     max_bytes = settings.max_upload_mb * 1024 * 1024
@@ -1237,7 +1237,7 @@ def _cms_response_text(payload: dict) -> str:
 async def cms_ai_design(
     payload: CMSAIDesignIn,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin")),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     if not settings.openai_api_key:
         raise HTTPException(status_code=503, detail="AI design is not configured. Add OPENAI_API_KEY to the server environment.")
@@ -1321,7 +1321,7 @@ async def cms_ai_design(
 async def cms_generate_image(
     payload: CMSImageGenerateIn,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("super_admin")),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     if not settings.openai_api_key:
         raise HTTPException(status_code=503, detail="Image generation is not configured. Add OPENAI_API_KEY to the server environment.")
@@ -2918,8 +2918,13 @@ def list_chat_interactions(
 class CMSSeasonalScheduleIn(BaseModel):
     permanent_section_key: str = Field(min_length=1, max_length=100)
     seasonal_section_key: str | None = Field(default=None, max_length=100)
+    schedule_type: Literal["date_range", "weekly"] = "date_range"
     starts_at: datetime | None = None
     ends_at: datetime | None = None
+    weekdays: list[int] = Field(default_factory=list, max_length=7)
+    daily_start_time: str | None = None
+    daily_end_time: str | None = None
+    timezone: str = Field(default="Asia/Kolkata", max_length=64)
 
 
 def _cms_setting(db: Session, key: str):
@@ -2927,11 +2932,68 @@ def _cms_setting(db: Session, key: str):
 
 
 @router.get("/cms/publishing")
-def cms_get_publishing(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin"))):
+def cms_get_publishing(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
     permanent = _cms_setting(db, "cms_permanent_design_key")
     seasonal = _cms_setting(db, "cms_seasonal_schedule")
     return {"permanent_section_key": permanent.value if permanent else None,
             "seasonal_schedule": json.loads(seasonal.value) if seasonal and seasonal.value else None}
+
+
+@router.put("/cms/publishing")
+def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    design = db.scalar(select(HomepageSection).where(
+        HomepageSection.section_key == payload.permanent_section_key,
+        HomepageSection.section_type == "custom_html",
+        HomepageSection.is_published.is_(True), HomepageSection.is_visible.is_(True)))
+    if design is None:
+        raise HTTPException(status_code=422, detail="Publish a visible popup design first.")
+    schedule = None
+    if payload.seasonal_section_key:
+        if payload.seasonal_section_key != payload.permanent_section_key:
+            raise HTTPException(status_code=422, detail="Schedule must reference the published popup.")
+        if payload.schedule_type == "date_range":
+            if not payload.starts_at or not payload.ends_at or payload.ends_at <= payload.starts_at:
+                raise HTTPException(status_code=422, detail="Choose a valid start and end date/time.")
+            start = payload.starts_at.replace(tzinfo=timezone.utc) if payload.starts_at.tzinfo is None else payload.starts_at
+            end = payload.ends_at.replace(tzinfo=timezone.utc) if payload.ends_at.tzinfo is None else payload.ends_at
+            schedule = {"section_key": payload.seasonal_section_key, "schedule_type": "date_range",
+                        "starts_at": start.astimezone(timezone.utc).isoformat(),
+                        "ends_at": end.astimezone(timezone.utc).isoformat(), "timezone": payload.timezone}
+        else:
+            from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+            if not payload.weekdays or any(day < 0 or day > 6 for day in payload.weekdays):
+                raise HTTPException(status_code=422, detail="Select one or more valid weekdays.")
+            try:
+                ZoneInfo(payload.timezone)
+            except ZoneInfoNotFoundError:
+                raise HTTPException(status_code=422, detail="Invalid timezone.")
+            for value in (payload.daily_start_time, payload.daily_end_time):
+                try:
+                    datetime.strptime(value or "", "%H:%M")
+                except ValueError:
+                    raise HTTPException(status_code=422, detail="Enter valid daily start and end times.")
+            if payload.daily_start_time == payload.daily_end_time:
+                raise HTTPException(status_code=422, detail="Start and end times must differ.")
+            schedule = {"section_key": payload.seasonal_section_key, "schedule_type": "weekly",
+                        "weekdays": sorted(set(payload.weekdays)), "daily_start_time": payload.daily_start_time,
+                        "daily_end_time": payload.daily_end_time, "timezone": payload.timezone}
+    permanent = _cms_setting(db, "cms_permanent_design_key")
+    if permanent is None:
+        permanent = SiteSetting(key="cms_permanent_design_key", value=payload.permanent_section_key, updated_by=actor.id)
+        db.add(permanent)
+    else:
+        permanent.value = payload.permanent_section_key
+        permanent.updated_by = actor.id
+    seasonal_setting = _cms_setting(db, "cms_seasonal_schedule")
+    if seasonal_setting is None:
+        seasonal_setting = SiteSetting(key="cms_seasonal_schedule", value=json.dumps(schedule) if schedule else "", updated_by=actor.id)
+        db.add(seasonal_setting)
+    else:
+        seasonal_setting.value = json.dumps(schedule) if schedule else ""
+        seasonal_setting.updated_by = actor.id
+    _audit(db, actor, "cms.popup_schedule_updated", "cms", "landing_popup", {"schedule": schedule})
+    db.commit()
+    return {"permanent_section_key": payload.permanent_section_key, "seasonal_schedule": schedule}
 
 
 @router.put("/cms/publishing")
