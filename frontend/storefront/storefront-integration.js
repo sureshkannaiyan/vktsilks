@@ -1,6 +1,7 @@
 (() => {
 const API='/api/v1', $=s=>document.querySelector(s), $$=(s,root=document)=>[...root.querySelectorAll(s)];
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
+let pendingGuestProductAction=null;
 const vktSessionKey='vkt_activity_session';
 let vktSessionId='';
 try{
@@ -151,10 +152,10 @@ function showProductDetails(p){
  modal.onclick=e=>{if(e.target===modal)modal.style.display='none';};
  const detailMode=modal.querySelector('#vkt-detail-pricing-mode'),detailQty=modal.querySelector('#vkt-detail-quantity'),detailPrice=modal.querySelector('#vkt-detail-current-price');
  detailMode?.addEventListener('change',()=>{const wholesaleMode=detailMode.value==='wholesale',nextPrice=wholesaleMode?Number(p.wholesale_price||p.price||0):Number(p.retail_price||p.sale_price||p.price||0),minimum=wholesaleMode?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(detailPrice)detailPrice.textContent=money(nextPrice);if(detailQty){detailQty.min=String(minimum);if(Number(detailQty.value)<minimum)detailQty.value=String(minimum);}});
- modal.querySelector('.vkt-add')?.addEventListener('click',e=>{if(!ensureLogin()){note('Please log in to add this product to your cart.');return;}if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(variants.length&&!sel?.value){note('Please select a size or variant.');sel?.focus();return;}add(p,sel?.value?Number(sel.value):null,e.currentTarget,qty,mode);});
- modal.querySelector('.vkt-buy-now')?.addEventListener('click',async e=>{if(!ensureLogin()){note('Please log in to buy this product.');return;}if(!confirmStoreAction('Buy '+p.name+' now and proceed to your cart?'))return;const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(variants.length&&!sel?.value){note('Please select a size or variant.');sel?.focus();return;}if(await add(p,sel?.value?Number(sel.value):null,e.currentTarget,qty,mode)){modal.style.display='none';showCart();}});
- modal.querySelector('.vkt-wish')?.addEventListener('click',e=>{if(!ensureLogin()){note('Please log in to add this product to your wishlist.');return;}if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);});
- modal.querySelector('.vkt-tryon')?.addEventListener('click',()=>{if(!ensureLogin()){note('Please log in to use Virtual Try-On.');return;}if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;const selector=modal.querySelector('#vkt-detail-variant');tryOn(p,selector?.value?Number(selector.value):null);});
+ modal.querySelector('.vkt-add')?.addEventListener('click',e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(variants.length&&!sel?.value){note('Please select a size or variant.');sel?.focus();return;}const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'cart',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;add(p,variantId,e.currentTarget,qty,mode);});
+ modal.querySelector('.vkt-buy-now')?.addEventListener('click',async e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(variants.length&&!sel?.value){note('Please select a size or variant.');sel?.focus();return;}const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'buy',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Buy '+p.name+' now and proceed to your cart?'))return;if(await add(p,variantId,e.currentTarget,qty,mode)){modal.style.display='none';showCart();}});
+ modal.querySelector('.vkt-wish')?.addEventListener('click',e=>{if(requestGuestProductAction(p,'wishlist'))return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);});
+ modal.querySelector('.vkt-tryon')?.addEventListener('click',()=>{const selector=modal.querySelector('#vkt-detail-variant'),variantId=selector?.value?Number(selector.value):null;if(variants.length&&!variantId){note('Please select a size or variant.');selector?.focus();return;}if(requestGuestProductAction(p,'tryon',{variantId}))return;if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;tryOn(p,variantId);});
  const waitlistForm=modal.querySelector('.vkt-back-stock-form');
  waitlistForm?.addEventListener('submit',async event=>{
   event.preventDefault();const button=waitlistForm.querySelector('button[type="submit"]'),message=waitlistForm.querySelector('.vkt-back-stock-message');
@@ -340,7 +341,7 @@ function login(){
       window.location.assign('/admin/');
       return;
      }
-     token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await openCustomerShoppingDashboard(d.user);return;
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await openCustomerShoppingDashboard(d.user);await completeGuestProductAction();return;
     }
     if(mode==='register'){
      await api('/auth/register/request-otp',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password})});
@@ -348,7 +349,7 @@ function login(){
     }
     if(mode==='register_verify'){
      const d=await api('/auth/register/verify',{method:'POST',body:JSON.stringify({full_name:values.full_name,phone:values.phone||null,email:values.email,password:values.password,otp:values.otp})});
-     token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await openCustomerShoppingDashboard(d.user);return;
+     token=d.access_token;localStorage.setItem('vkt_access_token',token);updateStorefrontAccountButton(d.user);await openCustomerShoppingDashboard(d.user);await completeGuestProductAction();return;
     }
     if(mode==='forgot'){
      await api('/auth/password/forgot',{method:'POST',body:JSON.stringify({email:values.email})});
@@ -574,6 +575,8 @@ async function openWishlist(){
  }
 }
 function ensureLogin(){if(token)return true;login();return false;}
+function requestGuestProductAction(product,action,options={}){if(token)return false;pendingGuestProductAction={productId:Number(product.id),action,variantId:options.variantId||null,quantity:Math.max(1,Number(options.quantity||1)),pricingMode:options.pricingMode||'retail'};const viewer=document.getElementById('vkt-product-viewer');if(viewer)viewer.style.display='none';login();return true;}
+async function completeGuestProductAction(){const intent=pendingGuestProductAction;pendingGuestProductAction=null;if(!intent)return;const product=products.find(item=>Number(item.id)===intent.productId);if(!product){note('The selected product is no longer available. Please select it again.');return;}if(intent.action==='cart'){await add(product,intent.variantId,null,intent.quantity,intent.pricingMode);return;}if(intent.action==='buy'){if(await add(product,intent.variantId,null,intent.quantity,intent.pricingMode))showCart();return;}if(intent.action==='wishlist'){await wish(product,null);return;}if(intent.action==='tryon')tryOn(product,intent.variantId);}
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||event.data?.type!=='VKT_ADMIN_KIOSK_AUTH'||typeof event.data.token!=='string')return;
  token=event.data.token;
