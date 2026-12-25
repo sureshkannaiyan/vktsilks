@@ -99,8 +99,9 @@ async def _run_pruna(person: bytes, garment: bytes, garment_name: str, prompt: s
                 "person_image": person_url,
                 "garment_images": [garment_url],
                 "prompt": prompt or (
-                    "Image 1 is the selected VKT garment/product reference. Image 2 is the customer "
-                    "captured by the live camera, and this customer is the ONLY person who may appear. "
+                    "The garment_images input contains the selected VKT garment/product reference. "
+                    "The person_image input contains the customer captured by the live camera; that customer "
+                    "is the ONLY person who may appear in the result. "
                     "Image 2 may be a flat product-only photo or a lifestyle/catalogue photo showing "
                     "a model or person wearing the product. In image 2, identify and use ONLY the "
                     "intended garment/product itself; ignore the reference model/person, face, skin, "
