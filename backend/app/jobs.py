@@ -27,7 +27,10 @@ def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, p
         ) if kiosk_mode else None
         return asyncio.run(_run_pruna(person, garment, garment_name, prompt=kiosk_prompt)), "primary"
     except Exception as primary_error:
-        primary_low = provider_credits_low(primary_error)
+        primary_low = provider_credits_low(primary_error) or (
+            isinstance(primary_error, httpx.HTTPStatusError)
+            and primary_error.response.status_code == 402
+        )
         # GPT is the required fallback whenever Pruna fails, including provider
         # timeout, API/configuration errors, and insufficient Pruna wallet balance.
         try:
