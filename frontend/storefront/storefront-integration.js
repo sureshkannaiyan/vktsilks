@@ -1179,29 +1179,27 @@ async function showCheckout(){
 async function renderPublishedCMSSections(){
  try{
   const sections=await api('/storefront/homepage');
-  const custom=(Array.isArray(sections)?sections:[]).filter(s=>s.section_type==='custom_html');
-  if(!custom.length)return;
-  const shop=$('#shop');if(!shop||document.querySelector('.vkt-cms-published-sections'))return;
-  const slot=document.createElement('div');slot.className='vkt-cms-published-sections';
-  custom.forEach(section=>{
-   const data=section.section_data||{},frame=document.createElement('iframe');
-   frame.title=section.title||'VKT custom website section';frame.loading='lazy';
-   frame.setAttribute('sandbox','allow-scripts allow-forms allow-popups');
-   const css=String(data.css||'').split('<'+'/style').join('<'+'\\/style');
-   const js=String(data.javascript||'').split('<'+'/script').join('<'+'\\/script');
-   const closeStyle='<'+'/style>',closeScript='<'+'/script>';
-   const resizeScript='try{const send=()=>parent.postMessage({type:"vkt-cms-height",height:Math.min(document.documentElement.scrollHeight,2400)},"*");new ResizeObserver(send).observe(document.documentElement);window.addEventListener("load",send);setTimeout(send,500)}catch(e){}';
-   frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}'+css+closeStyle+'</head><body>'+String(data.html||'')+'<script>'+resizeScript+js+closeScript+'</body></html>';
-   frame.style.cssText='display:block;width:100%;min-height:260px;height:640px;border:0;overflow:hidden';
-   slot.append(frame);
-  });
-  shop.parentNode.insertBefore(slot,shop);
-  window.addEventListener('message',event=>{
-   if(!event.data||event.data.type!=='vkt-cms-height')return;
-   const frame=[...slot.querySelectorAll('iframe')].find(item=>item.contentWindow===event.source);
-   if(frame)frame.style.height=Math.max(220,Math.min(2400,Number(event.data.height)||640))+'px';
-  });
- }catch(e){/* CMS content is optional; storefront remains usable when it is unavailable. */}
+  const popup=(Array.isArray(sections)?sections:[]).find(item=>item.section_type==='custom_html');
+  if(!popup||document.querySelector('.vkt-cms-popup-overlay'))return;
+  const data=popup.section_data||{},overlay=document.createElement('div');
+  overlay.className='vkt-cms-popup-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',popup.title||'VKT announcement');
+  overlay.innerHTML='<div class="vkt-cms-popup-backdrop"></div><div class="vkt-cms-popup-panel"><button type="button" class="vkt-cms-popup-close" aria-label="Close popup">×</button><iframe title="VKT announcement" sandbox="allow-scripts allow-forms allow-popups"></iframe></div>';
+  const frame=overlay.querySelector('iframe');
+  const css=String(data.css||'').split('<'+'/style').join('<'+'\\/style');
+  const js=String(data.javascript||'').split('<'+'/script').join('<'+'\\/script');
+  frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}</style><style>'+css+'</style></head><body>'+String(data.html||'')+'<script>'+js+'<'+'/script></body></html>';
+  const close=()=>overlay.remove();
+  overlay.querySelector('.vkt-cms-popup-close').addEventListener('click',close);
+  overlay.querySelector('.vkt-cms-popup-backdrop').addEventListener('click',close);
+  const expiresAt=Date.parse(popup.popup_expires_at||'');
+  if(Number.isFinite(expiresAt))window.setTimeout(close,Math.max(0,expiresAt-Date.now()));
+  const escapeHandler=event=>{if(event.key==='Escape'&&document.body.contains(overlay)){close();document.removeEventListener('keydown',escapeHandler);}};
+  document.addEventListener('keydown',escapeHandler);
+  const style=document.createElement('style');style.id='vkt-cms-popup-style';
+  style.textContent='.vkt-cms-popup-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:16px;box-sizing:border-box}.vkt-cms-popup-backdrop{position:absolute;inset:0;background:rgba(30,8,20,.72);backdrop-filter:blur(3px)}.vkt-cms-popup-panel{position:relative;width:min(920px,96vw);max-height:94dvh;overflow:auto;border-radius:16px;background:#fffaf2;box-shadow:0 24px 90px #16040d66}.vkt-cms-popup-panel iframe{display:block;width:100%;height:min(760px,88dvh);border:0}.vkt-cms-popup-close{position:sticky;top:8px;float:right;z-index:2;margin:8px 8px -44px 0;width:36px;height:36px;border:0;border-radius:50%;background:#8e174b;color:#fff;font-size:25px;cursor:pointer}@media(max-width:600px){.vkt-cms-popup-overlay{padding:8px}.vkt-cms-popup-panel{width:100%;max-height:97dvh}.vkt-cms-popup-panel iframe{height:92dvh}}';
+  if(!document.getElementById(style.id))document.head.append(style);
+  document.body.append(overlay);
+ }catch(e){/* Scheduled popup is optional and must not block storefront loading. */}
 }
 
 function bind(){

@@ -21,30 +21,36 @@ def public_site_settings(db: Session = Depends(get_db)):
 
 @router.get("/homepage")
 def public_homepage(db: Session = Depends(get_db)):
-    permanent_setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_permanent_design_key"))
-    legacy_active = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
-    permanent_key = permanent_setting.value if permanent_setting and permanent_setting.value else (legacy_active.value if legacy_active else None)
-    active_key = permanent_key
+    active_key = None
+    active_expires_at = None
     schedule_setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_seasonal_schedule"))
     if schedule_setting and schedule_setting.value:
         try:
             schedule = json.loads(schedule_setting.value)
-            starts = datetime.fromisoformat(schedule["starts_at"])
-            ends = datetime.fromisoformat(schedule["ends_at"])
-            now = datetime.now(timezone.utc)
-            if starts.tzinfo is None:
-                starts = starts.replace(tzinfo=timezone.utc)
-            if ends.tzinfo is None:
-                ends = ends.replace(tzinfo=timezone.utc)
-            if starts <= now < ends:
-                active_key = schedule["section_key"]
+            from zoneinfo import ZoneInfo
+            local_now = datetime.now(ZoneInfo(schedule.get("timezone") or "Asia/Kolkata"))
+            if schedule.get("schedule_type") == "weekly":
+                start_time = datetime.strptime(schedule["daily_start_time"], "%H:%M").time()
+                end_time = datetime.strptime(schedule["daily_end_time"], "%H:%M").time()
+                if local_now.weekday() in schedule.get("weekdays", []) and start_time < end_time and start_time <= local_now.time().replace(tzinfo=None) < end_time:
+                    active_key = schedule["section_key"]
+                    active_expires_at = datetime.combine(local_now.date(), end_time, tzinfo=local_now.tzinfo).astimezone(timezone.utc).isoformat()
+            else:
+                starts = datetime.fromisoformat(schedule["starts_at"])
+                ends = datetime.fromisoformat(schedule["ends_at"])
+                if starts.tzinfo is None:
+                    starts = starts.replace(tzinfo=timezone.utc)
+                if ends.tzinfo is None:
+                    ends = ends.replace(tzinfo=timezone.utc)
+                if starts <= datetime.now(timezone.utc) < ends:
+                    active_key = schedule["section_key"]
+                    active_expires_at = ends.astimezone(timezone.utc).isoformat()
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
-            active_key = permanent_key
+            active_key = None
     stmt = select(HomepageSection).where(
         HomepageSection.is_visible.is_(True), HomepageSection.is_published.is_(True)
     )
-    if active_key:
-        stmt = stmt.where((HomepageSection.section_type != "custom_html") | (HomepageSection.section_key == active_key))
+    stmt = stmt.where((HomepageSection.section_type != "custom_html") | (HomepageSection.section_key == active_key))
     sections = db.scalars(stmt.order_by(HomepageSection.sort_order.asc(), HomepageSection.id.asc())).all()
     return [{
         "section_key": section.section_key,
@@ -53,4 +59,5 @@ def public_homepage(db: Session = Depends(get_db)):
         "section_data": section.section_data,
         "image_path": section.image_path,
         "sort_order": section.sort_order,
+        "popup_expires_at": active_expires_at if section.section_type == "custom_html" else None,
     } for section in sections]
