@@ -1127,7 +1127,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   mobileMenu.onclick=()=>document.body.classList.add("mobile-nav-open");
   document.querySelectorAll(".nav [data-tab]").forEach(btn=>btn.addEventListener("click",()=>document.body.classList.remove("mobile-nav-open")));
   $("openTryonKiosk").onclick=()=>{
-    if(!user||!["super_admin","admin"].includes(user.role)){alert("Virtual Try-On Kiosk is available to Super Admin and Admin accounts.");return;}
+    if(!user||!["super_admin","admin","staff"].includes(user.role)){alert("Virtual Try-On Kiosk is available to Super Admin, Admin and Staff accounts.");return;}
     const kiosk=window.open("/?vktKiosk=1","_blank");
     if(!kiosk){alert("Please allow pop-ups to open the Virtual Try-On Kiosk.");return;}
     kiosk.addEventListener("load",()=>kiosk.postMessage({type:"VKT_ADMIN_KIOSK_AUTH",token},location.origin),{once:true});
