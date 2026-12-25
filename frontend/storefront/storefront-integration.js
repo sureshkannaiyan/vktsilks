@@ -424,6 +424,14 @@ async function showCustomerDashboard(user){
    menuToggle.setAttribute('aria-expanded','false');
    menuToggle.innerHTML='<span class="vkt-burger-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Account Menu</span></span><span class="vkt-account-menu-chevron" aria-hidden="true">▾</span>';
    accountNav.parentNode.insertBefore(menuToggle,accountNav);
+   const accountFooter=box.querySelector('.vkt-account-footer');
+   const logoutButton=accountFooter?.querySelector('#vkt-account-logout');
+   if(logoutButton){
+    logoutButton.classList.add('vkt-account-menu-logout');
+    logoutButton.innerHTML='<span aria-hidden="true">↪</span> Sign Out';
+    accountNav.appendChild(logoutButton);
+   }
+   accountFooter?.remove();
    menuToggle.addEventListener('click',()=>{
     const opened=accountNav.classList.toggle('vkt-menu-open');
     menuToggle.setAttribute('aria-expanded',String(opened));
