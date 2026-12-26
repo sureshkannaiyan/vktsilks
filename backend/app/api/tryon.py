@@ -453,7 +453,7 @@ def get_tryon_job(job_id: int, db: Session = Depends(get_db), user: User = Depen
         message = "A provider is temporarily unavailable. VKT is retrying your try-on automatically."
     elif job.status == "failed":
         message = "Virtual Try-On could not complete. Please try again."
-    return {"job_id": job.id, "status": job.status, "message": message}
+    return {"job_id": job.id, "status": job.status, "message": message, "provider": job.provider}
 
 
 @router.get("/jobs/{job_id}/input")
