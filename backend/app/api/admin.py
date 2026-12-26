@@ -18,7 +18,7 @@ from ..config import settings
 from ..models import Product, ProductVariant, ProductCategory, TryOnJob
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
-    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, InventoryMovement, Order, OrderItem, Payment, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
+    CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, CustomerAddress, WishlistItem, InventoryMovement, Order, OrderItem, Payment, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
 )
 from ..security import require_roles
 from ..services.email import send_email, send_order_email, send_order_status_email
@@ -605,6 +605,69 @@ def upsert_homepage_section(
     _audit(db, actor, "homepage_section.saved", "homepage_section", section_key)
     db.commit()
     return {"section_key": section.section_key, "is_published": section.is_published}
+
+
+@router.get("/registered-users")
+def list_registered_users(
+    q: str | None = None,
+    is_active: bool | None = None,
+    registered_from: date | None = None,
+    registered_to: date | None = None,
+    has_orders: bool | None = None,
+    has_wishlist: bool | None = None,
+    limit: int = 25,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    """Paginated customer-account directory with purchase and wishlist summaries."""
+    order_counts = select(Order.customer_id.label("customer_id"), func.count(Order.id).label("order_count")).where(
+        Order.status != "cancelled"
+    ).group_by(Order.customer_id).subquery()
+    wishlist_counts = select(WishlistItem.customer_id.label("customer_id"), func.count(WishlistItem.id).label("wishlist_count")).group_by(
+        WishlistItem.customer_id
+    ).subquery()
+    stmt = select(
+        User, Customer, func.coalesce(order_counts.c.order_count, 0), func.coalesce(wishlist_counts.c.wishlist_count)
+    ).join(Customer, Customer.user_id == User.id).outerjoin(order_counts, order_counts.c.customer_id == Customer.id).outerjoin(
+        wishlist_counts, wishlist_counts.c.customer_id == Customer.id
+    ).where(User.role == "customer")
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(or_(User.full_name.ilike(pattern), User.email.ilike(pattern), Customer.phone.ilike(pattern)))
+    if is_active is not None:
+        stmt = stmt.where(User.is_active.is_(is_active))
+    if registered_from:
+        stmt = stmt.where(User.created_at >= datetime.combine(registered_from, time.min))
+    if registered_to:
+        stmt = stmt.where(User.created_at < datetime.combine(registered_to + timedelta(days=1), time.min))
+    if has_orders is True:
+        stmt = stmt.where(func.coalesce(order_counts.c.order_count, 0) > 0)
+    elif has_orders is False:
+        stmt = stmt.where(func.coalesce(order_counts.c.order_count, 0) == 0)
+    if has_wishlist is True:
+        stmt = stmt.where(func.coalesce(wishlist_counts.c.wishlist_count, 0) > 0)
+    elif has_wishlist is False:
+        stmt = stmt.where(func.coalesce(wishlist_counts.c.wishlist_count, 0) == 0)
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = db.execute(stmt.order_by(User.created_at.desc(), User.id.desc()).offset(max(offset, 0)).limit(min(max(limit, 1), 100))).all()
+    items = []
+    for user, customer, order_count, wishlist_count in rows:
+        addresses = db.scalars(select(CustomerAddress).where(CustomerAddress.customer_id == customer.id).order_by(CustomerAddress.is_default.desc(), CustomerAddress.id.desc()).limit(1)).all()
+        address = addresses[0] if addresses else None
+        items.append({
+            "user_id": user.id, "customer_id": customer.id, "full_name": user.full_name,
+            "email": user.email, "phone": customer.phone, "is_active": user.is_active,
+            "registered_at": user.created_at, "order_count": int(order_count or 0),
+            "wishlist_count": int(wishlist_count or 0),
+            "address": ({
+                "full_name": address.full_name, "phone": address.phone,
+                "address_line1": address.address_line1, "address_line2": address.address_line2,
+                "city": address.city, "state": address.state, "postal_code": address.postal_code,
+                "country": address.country, "is_default": address.is_default,
+            } if address else None),
+        })
+    return {"items": items, "total": int(total), "limit": min(max(limit, 1), 100), "offset": max(offset, 0)}
 
 
 @router.post("/crm/customers", status_code=201)
@@ -1522,6 +1585,8 @@ def get_crm_customer_360(
     customer = db.get(Customer, customer_id)
     if customer is None:
         raise HTTPException(status_code=404, detail="Customer not found")
+    addresses = db.scalars(select(CustomerAddress).where(CustomerAddress.customer_id == customer_id).order_by(CustomerAddress.is_default.desc(), CustomerAddress.id.desc())).all()
+    wishlist = db.execute(select(WishlistItem, Product).join(Product, Product.id == WishlistItem.product_id).where(WishlistItem.customer_id == customer_id).order_by(WishlistItem.created_at.desc()).limit(100)).all()
     leads = db.scalars(select(CRMLead).where(CRMLead.customer_id == customer_id).order_by(CRMLead.created_at.desc())).all()
     follow_ups = db.scalars(select(CRMFollowUp).where(CRMFollowUp.customer_id == customer_id).order_by(CRMFollowUp.due_at.desc()).limit(50)).all()
     orders = db.scalars(select(Order).where(Order.customer_id == customer_id).order_by(Order.created_at.desc()).limit(50)).all()
@@ -1538,6 +1603,17 @@ def get_crm_customer_360(
         TryOnJob.status.notin_(["failed", "deleted"]),
     )) or 0)
     return {
+        "addresses": [{
+            "id": address.id, "full_name": address.full_name, "phone": address.phone,
+            "address_line1": address.address_line1, "address_line2": address.address_line2,
+            "city": address.city, "state": address.state, "postal_code": address.postal_code,
+            "country": address.country, "is_default": address.is_default,
+        } for address in addresses],
+        "wishlist": [{
+            "id": item.id, "product_id": product.id, "product_name": product.name,
+            "product_slug": product.slug, "price": float(product.price or 0),
+            "created_at": item.created_at,
+        } for item, product in wishlist],
         "customer": {
             "id": customer.id, "full_name": customer.full_name, "email": customer.email,
             "phone": customer.phone, "source": customer.source,
