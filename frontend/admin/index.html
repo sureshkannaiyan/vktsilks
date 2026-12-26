@@ -1731,41 +1731,33 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   }
   function addProductVariantRow(v={}){
     const wrap=document.createElement("div");wrap.className="variant-row";
-    const type=String(v.variant_type||"Colour").toLowerCase()==="size"?"Size":"Colour";
-    const typeBox=document.createElement("label");typeBox.textContent="Option type";
-    const typeSelect=document.createElement("select");typeSelect.dataset.variantField="variant_type";
-    ["Colour","Size"].forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;typeSelect.append(option);});
-    typeSelect.value=type;typeBox.append(typeSelect);wrap.append(typeBox);
-    const valueBox=document.createElement("div");valueBox.className="variant-value-control";wrap.append(valueBox);
-    const fields=[["SKU (optional)",v.sku||"","text","sku"],["Stock",v.stock_quantity??0,"number","stock_quantity"],["Extra price (₹)",v.additional_price??0,"number","additional_price"]];
-    fields.forEach(([label,value,inputType,key])=>{const box=document.createElement("label");box.textContent=label;const input=document.createElement("input");input.type=inputType;input.value=value;if(inputType==="number"){input.min="0";input.step=key==="additional_price"?"0.01":"1";}input.dataset.variantField=key;box.append(input);wrap.append(box);});
-    function renderValueControl(){
-      valueBox.innerHTML="";
-      if(typeSelect.value==="Colour"){
-        const box=document.createElement("label");box.textContent="Colour";
-        const input=document.createElement("input");input.type="text";input.placeholder="Enter colour (e.g. Red, Pink, Blue)";input.value=type==="Colour"?(v.variant_value||""):"";input.dataset.variantField="variant_value";box.append(input);valueBox.append(box);
-      }else{
-        const box=document.createElement("fieldset");box.className="variant-size-options";
-        const legend=document.createElement("legend");legend.textContent="Select sizes";box.append(legend);
-        const selected=type==="Size"?String(v.variant_value||"").split(",").map(x=>x.trim().toUpperCase()):[];
-        ["XS","S","M","L","XL","XXL","XXXL"].forEach(size=>{
-          const label=document.createElement("label");label.className="checkline";
-          const input=document.createElement("input");input.type="checkbox";input.value=size;input.dataset.variantSize="true";input.checked=selected.includes(size);
-          label.append(input,document.createTextNode(" "+size));box.append(label);
-        });valueBox.append(box);
-      }
-    }
-    typeSelect.addEventListener("change",()=>{v.variant_value="";renderValueControl();});
-    renderValueControl();
-    const remove=document.createElement("button");remove.type="button";remove.className="danger variant-remove";remove.textContent="Remove";remove.onclick=()=>wrap.remove();wrap.append(remove);$("productVariants").append(wrap);
+    const colour=String(v.variant_type||"").toLowerCase()==="colour"?String(v.variant_value||""):(v.colour||"");
+    const size=String(v.variant_type||"").toLowerCase()==="size"?String(v.variant_value||""):(v.size||"");
+    const colourBox=document.createElement("label");colourBox.textContent="Colour";
+    const colourInput=document.createElement("input");colourInput.type="text";colourInput.placeholder="Enter colour (e.g. Red, Pink, Blue)";colourInput.value=colour;colourInput.dataset.variantField="colour";colourBox.append(colourInput);wrap.append(colourBox);
+    const sizeBox=document.createElement("fieldset");sizeBox.className="variant-size-options";
+    const legend=document.createElement("legend");legend.textContent="Select sizes for this colour";sizeBox.append(legend);
+    const selected=size?[size.toUpperCase()]:String(v.variant_value||"").split(",").map(x=>x.trim().toUpperCase());
+    ["XS","S","M","L","XL","XXL","XXXL"].forEach(option=>{
+      const group=document.createElement("div");group.className="variant-size-config";
+      const label=document.createElement("label");label.className="checkline";
+      const check=document.createElement("input");check.type="checkbox";check.value=option;check.dataset.variantSize="true";check.checked=selected.includes(option);
+      label.append(check,document.createTextNode(" "+option));group.append(label);
+      const fields=[["SKU (optional)",v.sku||"","text","sku"],["Stock",v.stock_quantity??0,"number","stock_quantity"],["Extra price (₹)",v.additional_price??0,"number","additional_price"]];
+      fields.forEach(([title,value,inputType,key])=>{const field=document.createElement("label");field.textContent=title;const input=document.createElement("input");input.type=inputType;input.value=value;if(inputType==="number"){input.min="0";input.step=key==="additional_price"?"0.01":"1";}input.dataset.sizeField=key;group.append(field);field.append(input);});
+      sizeBox.append(group);
+    });
+    wrap.append(sizeBox);
+    const remove=document.createElement("button");remove.type="button";remove.className="danger variant-remove";remove.textContent="Remove colour";remove.onclick=()=>wrap.remove();wrap.append(remove);$("productVariants").append(wrap);
   }
   function readProductVariants(){
     return Array.from($("productVariants").querySelectorAll(".variant-row")).flatMap(row=>{
-      const value=key=>row.querySelector('[data-variant-field="'+key+'"]')?.value.trim()||"";
-      const variantType=value("variant_type");
-      const values=variantType==="Size"?Array.from(row.querySelectorAll("[data-variant-size]:checked")).map(input=>input.value):[value("variant_value")];
-      return values.filter(Boolean).map(variantValue=>({variant_type:variantType,variant_value:variantValue,sku:value("sku")||null,stock_quantity:Number(value("stock_quantity")||0),additional_price:Number(value("additional_price")||0)}));
-    });
+      const colour=row.querySelector('[data-variant-field="colour"]')?.value.trim()||"";
+      return Array.from(row.querySelectorAll("[data-variant-size]:checked")).map(check=>{
+        const group=check.closest(".variant-size-config"),value=key=>group.querySelector('[data-size-field="'+key+'"]')?.value.trim()||"";
+        return {variant_type:colour,variant_value:check.value,sku:value("sku")||null,stock_quantity:Number(value("stock_quantity")||0),additional_price:Number(value("additional_price")||0)};
+      });
+    }).filter(v=>v.variant_type);
   }
   $("addProductVariant").onclick=()=>addProductVariantRow();
   $("resetProductBtn").onclick=resetProductForm;
