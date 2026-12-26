@@ -162,7 +162,7 @@ async def _run_openai_fallback(person: bytes, garment: bytes, product_name: str,
     async with httpx.AsyncClient(timeout=httpx.Timeout(settings.tryon_timeout_seconds, connect=10)) as client:
         response = await client.post("https://api.openai.com/v1/images/edits",
             headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-            data={"model": settings.openai_image_model, "prompt": prompt, "quality": "high", "size": "auto"},
+            data={"model": "gpt-image-2.6-flare", "prompt": prompt, "quality": "high", "size": "auto"},
             files=([("image[]", ("person.jpg", person, "image/jpeg"))] if kiosk_mode else
                    [("image[]", ("garment.jpg", garment, "image/jpeg")),
                     ("image[]", ("person.jpg", person, "image/jpeg"))]))
