@@ -82,28 +82,31 @@ def create_product_review(
     ))
     if existing is not None:
         raise HTTPException(status_code=409, detail="You have already reviewed this product.")
-    delivered_order = db.scalar(
+    eligible_order = db.scalar(
         select(Order)
         .join(OrderItem, OrderItem.order_id == Order.id)
-        .outerjoin(Shipment, Shipment.order_id == Order.id)
         .where(
             Order.customer_id == customer.id,
             OrderItem.product_id == product_id,
-            or_(Order.status == "delivered", Shipment.status == "delivered"),
+            Order.status.notin_({"cancelled", "payment_review", "payment_failed"}),
+            or_(
+                Order.payment_method == "cod",
+                (Order.payment_method == "razorpay") & (Order.payment_status == "paid"),
+            ),
         )
         .order_by(Order.created_at.desc())
     )
-    if delivered_order is None:
-        raise HTTPException(status_code=403, detail="You can review this product after your order has been delivered.")
+    if eligible_order is None:
+        raise HTTPException(status_code=403, detail="You can review this product after placing a COD order or completing online payment.")
     review = ProductReview(
-        product_id=product_id, customer_id=customer.id, order_id=delivered_order.id,
+        product_id=product_id, customer_id=customer.id, order_id=eligible_order.id,
         rating=payload.rating, title=payload.title.strip(), body=payload.body.strip(),
         status="approved",
     )
     db.add(review)
     db.add(AuditEvent(
         actor_user_id=user.id, action="product.review_submitted",
-        entity_type="product_review", details={"product_id": product_id, "order_id": delivered_order.id},
+        entity_type="product_review", details={"product_id": product_id, "order_id": eligible_order.id},
     ))
     try:
         db.commit()
