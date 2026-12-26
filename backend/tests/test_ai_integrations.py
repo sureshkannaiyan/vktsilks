@@ -159,11 +159,11 @@ def test_tryon_provider_wallet_exhaustion_is_reported_to_customer(monkeypatch):
     with pytest.raises(AICreditsLow) as exc:
         jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
 
-    assert exc.value.providers == ["GPT"]
+    assert exc.value.providers == ["Pruna AI", "GPT"]
     assert "add AI credits" in str(exc.value)
 
 
-def test_gpt_image_is_primary_even_if_legacy_provider_setting_says_pruna(monkeypatch):
+def test_pruna_is_primary_for_customer_tryon_and_gpt_is_fallback(monkeypatch):
     import app.jobs as jobs
 
     calls = []
@@ -173,53 +173,55 @@ def test_gpt_image_is_primary_even_if_legacy_provider_setting_says_pruna(monkeyp
         except StopIteration as result:
             return result.value
 
-    async def pruna_must_not_run(*args, **kwargs):
+    async def pruna_success(*args, **kwargs):
         calls.append("pruna")
-        raise AssertionError("Pruna must not be called when GPT Image is configured")
+        return b"pruna-image"
+
+    async def gpt_must_not_run(*args, **kwargs):
+        calls.append("gpt")
+        raise AssertionError("GPT should only run when Pruna fails")
+
+    monkeypatch.setattr(jobs.asyncio, "run", run_coroutine)
+    monkeypatch.setattr(jobs, "_run_pruna", pruna_success)
+    monkeypatch.setattr(jobs, "_run_openai_fallback", gpt_must_not_run)
+
+    result, provider = jobs._run_tryon_with_fallback(
+        b"person", b"garment", "garment.jpg", "VKT saree"
+    )
+    assert result == b"pruna-image"
+    assert provider == "Pruna AI"
+    assert calls == ["pruna"]
+
+
+def test_customer_tryon_falls_back_to_gpt_when_pruna_fails(monkeypatch):
+    import app.jobs as jobs
+
+    calls = []
+    def run_coroutine(coro):
+        try:
+            coro.send(None)
+        except StopIteration as result:
+            return result.value
+
+    async def pruna_failure(*args, **kwargs):
+        calls.append("pruna")
+        raise RuntimeError("Pruna temporarily unavailable")
 
     async def gpt_success(*args, **kwargs):
         calls.append("gpt")
         return b"gpt-image"
 
     monkeypatch.setattr(jobs.asyncio, "run", run_coroutine)
-    monkeypatch.setattr(jobs, "_run_pruna", pruna_must_not_run)
+    monkeypatch.setattr(jobs, "_run_pruna", pruna_failure)
     monkeypatch.setattr(jobs, "_run_openai_fallback", gpt_success)
-    monkeypatch.setattr(jobs.settings, "tryon_provider", "pruna")
-    monkeypatch.setattr(jobs.settings, "tryon_fallback_enabled", True)
 
-    result, provider = jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
+    result, provider = jobs._run_tryon_with_fallback(
+        b"person", b"garment", "garment.jpg", "VKT saree"
+    )
     assert result == b"gpt-image"
     assert provider == "GPT"
-    assert calls == ["gpt"]
+    assert calls == ["pruna", "gpt"]
 
-def test_customer_tryon_uses_gpt_image_directly_without_pruna(monkeypatch):
-    import app.jobs as jobs
-
-    calls = []
-    def run_coroutine(coro):
-        try:
-            coro.send(None)
-        except StopIteration as result:
-            return result.value
-
-    async def pruna_must_not_run(*args, **kwargs):
-        calls.append("pruna")
-        raise AssertionError("Customer try-on must use GPT Image directly")
-
-    async def gpt_success(*args):
-        calls.append("gpt")
-        return b"generated-image"
-
-    monkeypatch.setattr(jobs.asyncio, "run", run_coroutine)
-    monkeypatch.setattr(jobs, "_run_pruna", pruna_must_not_run)
-    monkeypatch.setattr(jobs, "_run_openai_fallback", gpt_success)
-    monkeypatch.setattr(jobs.settings, "tryon_provider", "pruna")
-    monkeypatch.setattr(jobs.settings, "tryon_fallback_enabled", False)
-
-    result, provider = jobs._run_tryon_with_fallback(b"person", b"garment", "garment.jpg", "VKT saree")
-    assert result == b"generated-image"
-    assert provider == "GPT"
-    assert calls == ["gpt"]
 
 def test_checkout_requires_exactly_one_saved_or_new_address():
     from app.api.commerce import CheckoutIn
