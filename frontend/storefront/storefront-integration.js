@@ -116,7 +116,7 @@ function variantSelectionHTML(variants,detail=false){
  const colours=[...new Set(variants.map(v=>String(v.variant_type||"Colour")))];
  const colourOptions=colours.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
  const sizeOptions=variants.map(v=>'<option value="'+Number(v.id)+'" data-colour="'+esc(v.variant_type||"Colour")+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('');
- return '<div class="vkt-colour-size-picker"><label>Colour<select class="vkt-variant-colour"><option value="">Choose colour</option>'+colourOptions+'</select></label><label>Size<select class="vkt-variant-size"><option value="">Choose size</option>'+sizeOptions+'</select></label><select class="vkt-variant" '+(detail?'id="vkt-detail-variant"':'')+' hidden><option value="">Choose option</option>'+variants.map(v=>'<option value="'+Number(v.id)+'">'+esc(v.variant_type+': '+v.variant_value)+'</option>').join('')+'</select></div>';
+ return '<div class="vkt-colour-size-picker"><label>Colour<select class="vkt-variant-colour"><option value="">Choose colour</option>'+colourOptions+'</select></label><label>Size<select class="vkt-variant-size vkt-variant" '+(detail?'id="vkt-detail-variant"':'')+'><option value="">Choose size</option>'+sizeOptions+'</select></label></div>';
 }
 function bindVariantSelection(root){
  const colour=root.querySelector('.vkt-variant-colour'),size=root.querySelector('.vkt-variant-size'),selected=root.querySelector('.vkt-variant');
@@ -127,10 +127,9 @@ function bindVariantSelection(root){
 function productCard(p){
  const images=productImages(p),im=images[0]||'',price=productPrice(p),base=Number(p.campaign_base_price??p.retail_price??p.sale_price??p.price??0);
  const variants=p.variants||[],unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
- const variantUI=variants.length?variantSelectionHTML(variants):'';
- const offer=Number(p.discount_amount)>0?'<span class="vkt-offer-badge">'+(p.campaign_discount_type==='percentage'?esc(Number(p.campaign_discount_value))+'% OFF':p.campaign_discount_type==='fixed'?money(p.campaign_discount_value)+' OFF':esc(p.campaign_name||'Special offer'))+'</span>':'';
+
  const wholesale=Number(p.wholesale_price||0),retail=Number(p.retail_price||p.sale_price||p.price||0),bulk=p.bulk_min_quantity>0?'<small class="vkt-bulk-offer">Bulk offer: '+esc(p.bulk_min_quantity)+'+ units · '+(p.bulk_discount_type==='percentage'?esc(p.bulk_discount_value)+'% off':money(p.bulk_discount_value)+' off per unit')+'</small>':'';
- return '<article class="product" data-id="'+p.id+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="vkt-image-placeholder">VKT Collection</div>')+'<span class="vkt-product-category">'+esc(p.category||'VKT Collection')+'</span><h3>'+esc(p.name)+'</h3><p class="vkt-product-description">'+esc(p.description||'Crafted for comfort, elegance and timeless style.')+'</p>'+variantUI+'<div class="vkt-price-row"><strong class="vkt-selected-price">'+money(price)+'</strong>'+(base>price?'<del>'+money(base)+'</del>':'')+offer+'</div><div class="vkt-pricing-options"><label>Pricing<select class="vkt-pricing-mode"><option value="retail">Retail</option>'+(wholesale>0?'<option value="wholesale">Bulk order</option>':'')+'</select></label><label>Quantity<input class="vkt-order-quantity" type="number" min="'+Number(p.retail_min_order_qty||1)+'" value="'+Number(p.retail_min_order_qty||1)+'" max="'+Number(p.stock_quantity||0)+'"></label></div>'+bulk+'<div class="vkt-product-actions"><button class="vkt-add" type="button" '+(unavailable?'disabled':'')+'>'+(unavailable?'Out of Stock':'Add to Cart')+'</button><button class="vkt-buy-now" type="button" '+(unavailable?'disabled':'')+'>Buy Now</button><button class="vkt-wish" type="button" aria-label="Add '+esc(p.name)+' to wishlist">♡</button><button class="vkt-details" type="button">View Details</button><button class="vkt-product-tryon" type="button">✦ Virtual Try-On</button></div></article>';
+  return '<article class="product" data-id="'+p.id+'"><button type="button" class="vkt-product-image-trigger" aria-label="View details for '+esc(p.name)+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="vkt-image-placeholder">VKT Collection</div>')+'</button><span class="vkt-product-category">'+esc(p.category||'VKT Collection')+'</span><h3>'+esc(p.name)+'</h3><p class="vkt-product-description">'+esc(p.description||'Crafted for comfort, elegance and timeless style.')+'</p><div class="vkt-price-row"><strong class="vkt-selected-price">'+money(price)+'</strong>'+(base>price?'<del>'+money(base)+'</del>':'')+offer+'</div><div class="vkt-pricing-options"><label>Pricing<select class="vkt-pricing-mode"><option value="retail">Retail</option>'+(wholesale>0?'<option value="wholesale">Bulk order</option>':'')+'</select></label><label>Quantity<input class="vkt-order-quantity" type="number" min="'+Number(p.retail_min_order_qty||1)+'" value="'+Number(p.retail_min_order_qty||1)+'" max="'+Number(p.stock_quantity||0)+'"></label></div>'+bulk+'<div class="vkt-product-actions"><button class="vkt-add" type="button" '+(unavailable?'disabled':'')+'>'+(unavailable?'Out of Stock':'Add to Cart')+'</button><button class="vkt-buy-now" type="button" '+(unavailable?'disabled':'')+'>Buy Now</button><button class="vkt-wish" type="button" aria-label="Add '+esc(p.name)+' to wishlist">♡</button></div></article>';
 }
 function bindProductCards(root){
  const scope=root||document;
@@ -139,7 +138,7 @@ function bindProductCards(root){
   if(card.dataset.vktActionsBound==='true')return;
   card.dataset.vktActionsBound='true';
   const one=selector=>card.querySelector(selector);
-  const pricing=one('.vkt-pricing-mode'),quantity=one('.vkt-order-quantity'),variant=one('.vkt-variant');bindVariantSelection(card);
+  const pricing=one('.vkt-pricing-mode'),quantity=one('.vkt-order-quantity');
   pricing?.addEventListener('change',e=>{
    const mode=e.currentTarget.value;
    const price=mode==='wholesale'?Number(p.wholesale_price||p.price||0):Number(p.retail_price||p.sale_price||p.price||0);
@@ -153,8 +152,8 @@ function bindProductCards(root){
    const mode=pricing?.value||'retail',qty=Math.max(1,Number(quantity?.value||1));
    const minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);
    if(qty<minimum){note('Minimum '+mode+' order quantity is '+minimum+'.');quantity?.focus();return;}
-   if((p.variants||[]).length&&!variant?.value){note('Please select a size or variant for '+p.name+'.');variant?.focus();return;}
-   add(p,variant?.value?Number(variant.value):null,e.currentTarget,qty,mode);
+   if((p.variants||[]).length){showProductDetails(p);note('Choose colour and size in the product details before adding to cart.');return;}
+   add(p,null,e.currentTarget,qty,mode);
   });
   one('.vkt-buy-now')?.addEventListener('click',async e=>{
    e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;if(!ensureLogin())return;
@@ -163,7 +162,7 @@ function bindProductCards(root){
    const minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);
    if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');quantity?.focus();return;}
    if((p.variants||[]).length&&!variant?.value){note('Please select a size or variant for '+p.name+'.');variant?.focus();return;}
-   if(await add(p,variant?.value?Number(variant.value):null,e.currentTarget,qty,mode))showCart();
+   if(await add(p,null,e.currentTarget,qty,mode))showCart();
   });
   one('.vkt-wish')?.addEventListener('click',e=>{
    e.preventDefault();e.stopPropagation();if(!ensureLogin())return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);
@@ -172,7 +171,7 @@ function bindProductCards(root){
    e.preventDefault();e.stopPropagation();if(!ensureLogin())return;if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;
    tryOn(p,variant?.value?Number(variant.value):null);
   });
-  one('.vkt-details')?.addEventListener('click',()=>showProductDetails(p));
+  one('.vkt-product-image-trigger')?.addEventListener('click',()=>showProductDetails(p));
  });
 }
 function showProductDetails(p){
