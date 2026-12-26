@@ -604,7 +604,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <button data-tab="customers">CRM & Customers</button>
         <button data-tab="registeredUsers">Registered Users</button>
         <button data-tab="liveUsers">Live Users Activity</button>
-        <button data-tab="chatHistory">AI Chat History</button>
+        <button data-tab="chatHistory" id="chatHistoryTab">AI Chat History</button>
         <button data-tab="segments">Customer Segments</button>
         <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="cms" id="cmsTab">Website Designer</button>
@@ -1109,6 +1109,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
     $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
     document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));document.querySelector('[data-tab="cms"]').classList.toggle("hidden",!["super_admin","admin","staff"].includes(user.role));
+    $("chatHistoryTab").classList.toggle("hidden",user.role!=="super_admin");
+    $("chatHistory").classList.toggle("hidden",user.role!=="super_admin");
     $("campaignEditorPanel").classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
     document.querySelector('[data-tab="tryonHistory"]').classList.toggle("hidden",!["super_admin","admin","staff"].includes(user.role));
     document.querySelector('[data-tab="reviews"]').classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
