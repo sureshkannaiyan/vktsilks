@@ -135,9 +135,20 @@ function bindProductCards(root){
  const scope=root||document;
  scope.querySelectorAll('.product[data-id]').forEach(card=>{
   const p=products.find(x=>Number(x.id)===Number(card.dataset.id));if(!p)return;
+  const one=selector=>card.querySelector(selector);
+  // Bind directly to each image button. This avoids relying on delegated events
+  // from a catalogue wrapper that may be replaced by theme/pagination scripts.
+  const imageTrigger=one('.vkt-product-image-trigger');
+  if(imageTrigger&&!imageTrigger.dataset.vktDetailClickBound){
+   imageTrigger.dataset.vktDetailClickBound='true';
+   imageTrigger.addEventListener('click',event=>{
+    event.preventDefault();event.stopPropagation();
+    try{showProductDetails(p);}
+    catch(error){console.error('VKT product details failed to open for product '+String(p.id),error);note('Unable to open product details. Please refresh and try again.');}
+   });
+  }
   if(card.dataset.vktActionsBound==='true')return;
   card.dataset.vktActionsBound='true';
-  const one=selector=>card.querySelector(selector);
   const pricing=one('.vkt-pricing-mode'),quantity=one('.vkt-order-quantity');
   pricing?.addEventListener('change',e=>{
    const mode=e.currentTarget.value;
@@ -168,21 +179,6 @@ function bindProductCards(root){
    e.preventDefault();e.stopPropagation();if(!ensureLogin())return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);
   });
  });
- // Delegate image clicks from the catalogue container so clicks keep working after
- // pagination, filtering, and product-card HTML is replaced.
- if(!scope.dataset.vktImageDetailsDelegated){
-  scope.dataset.vktImageDetailsDelegated='true';
-  scope.addEventListener('click',event=>{
-   const trigger=event.target.closest('.vkt-product-image-trigger');
-   if(!trigger||!scope.contains(trigger))return;
-   event.preventDefault();event.stopPropagation();
-   const card=trigger.closest('.product[data-id]');
-   const selected=card?products.find(item=>String(item.id)===String(card.dataset.id)):null;
-   if(!selected){console.error('VKT product details: product data not found for clicked card',card?.dataset.id);return;}
-   try{showProductDetails(selected);}
-   catch(error){console.error('VKT product details failed to open for product '+String(selected.id),error);note('Unable to open product details. Please refresh and try again.');}
-  });
- }
 }
 function showProductDetails(p){
  if(!p)return;
@@ -198,7 +194,7 @@ function showProductDetails(p){
  const waitlistHTML=waitlistAvailable?'<form class="vkt-back-stock-form"><h4>Notify me when available</h4><p>Leave your email and we will send a one-time alert when this item is back in stock.</p>'+(variants.length?'<label>Choose unavailable option<select name="variant_id" required><option value="">Select size / variant</option>'+waitlistVariants.map(v=>'<option value="'+v.id+'">'+esc(v.variant_type+': '+v.variant_value)+'</option>').join('')+'</select></label>':'')+'<label>Email address<input name="email" type="email" maxlength="254" required placeholder="you@example.com" autocomplete="email"></label><label>Name (optional)<input name="customer_name" maxlength="180" autocomplete="name"></label><label>Mobile number (optional)<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label><button type="submit" class="vkt-back-stock-submit">Notify me</button><span class="vkt-back-stock-message" role="status" aria-live="polite"></span></form>':'';
  const unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
  modal.innerHTML='<div class="vkt-detail-panel"><button type="button" class="vkt-detail-close" aria-label="Close">×</button><div class="vkt-detail-gallery">'+gallery+'</div><div class="vkt-detail-copy"><span class="vkt-product-category">'+esc(p.category||'VKT Collection')+'</span><h2>'+esc(p.name)+'</h2><div class="vkt-detail-price" id="vkt-detail-current-price">'+money(price)+'</div><div class="vkt-detail-pricing"><label>Pricing<select id="vkt-detail-pricing-mode"><option value="retail">Retail</option>'+(Number(p.wholesale_price||0)>0?'<option value="wholesale">Bulk order</option>':'')+'</select></label><label>Quantity<input id="vkt-detail-quantity" type="number" min="'+Number(p.retail_min_order_qty||1)+'" value="'+Number(p.retail_min_order_qty||1)+'" max="'+Number(p.stock_quantity||0)+'"></label></div><p>'+esc(p.description||'Discover the quality and craftsmanship of this VKT collection.')+'</p>'+options+'<p>Availability: '+(unavailable?'Currently out of stock':'In stock')+'</p><div class="vkt-detail-actions"><button type="button" class="vkt-add" '+(unavailable?'disabled':'')+'>Add to Cart</button><button type="button" class="vkt-buy-now" '+(unavailable?'disabled':'')+'>Buy Now</button><button type="button" class="vkt-wish">♡ Wishlist</button></div>'+(p.virtual_tryon_enabled===false?'':'<button type="button" class="vkt-tryon">✦ Virtual Try-On</button>')+waitlistHTML+'</div></div>';
- modal.style.display='flex';bindVariantSelection(modal);modal.querySelector('.vkt-detail-close').onclick=()=>modal.style.display='none';
+ modal.hidden=false;modal.style.setProperty('display','flex','important');modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label',p.name+' product details');bindVariantSelection(modal);modal.querySelector('.vkt-detail-close').onclick=()=>modal.style.display='none';
  modal.onclick=e=>{if(e.target===modal)modal.style.display='none';};
  const detailMode=modal.querySelector('#vkt-detail-pricing-mode'),detailQty=modal.querySelector('#vkt-detail-quantity'),detailPrice=modal.querySelector('#vkt-detail-current-price');
  detailMode?.addEventListener('change',()=>{const wholesaleMode=detailMode.value==='wholesale',nextPrice=wholesaleMode?Number(p.wholesale_price||p.price||0):Number(p.retail_price||p.sale_price||p.price||0),minimum=wholesaleMode?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(detailPrice)detailPrice.textContent=money(nextPrice);if(detailQty){detailQty.min=String(minimum);if(Number(detailQty.value)<minimum)detailQty.value=String(minimum);}});
