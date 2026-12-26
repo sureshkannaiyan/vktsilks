@@ -270,7 +270,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
         gst_amount = _gst_amount(line_total, gst_percentage)
         tax_total += gst_amount
         subtotal += line_base
-        discounts += (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
+        discounts += (campaign_discount + bulk_discount) * row.quantity
         total += line_total
         items.append({
             "id": row.id, "product_id": product.id, "name": product.name,
