@@ -16,14 +16,52 @@ from .services.ai_credits import AICreditsLow, provider_credits_low
 def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, product_name: str, kiosk_mode: bool = False) -> tuple[bytes, str]:
     """Use Pruna AI first for customer try-on, with GPT fallback; kiosk remains GPT-only."""
     if kiosk_mode:
+        # Kiosk camera capture contains both the customer and the garment reference.
+        # Try Pruna first using the same frame in both roles, then fall back to GPT.
+        kiosk_prompt = (
+            "Both input images are the SAME single live-camera photograph. The person_image is the customer "
+            "who must remain the only person in the result. The garment_images contains that same photograph; "
+            "identify the actual clothing item or fabric the customer is holding, displaying, or wearing as "
+            "the garment reference. Extract only that garment and dress the same customer naturally. "
+            "Recognise sarees, salwar/chudidhar suits, kurtis, dresses, tops, shirts, trousers and other apparel; "
+            "do not force every garment into a saree. Preserve exact colour, print, weave, border, zari, "
+            "embroidery and construction. Preserve the customer's face, identity, skin tone, body shape, pose, "
+            "hands and background. Do not copy a different person, add logos, text, watermarks or accessories."
+        )
         try:
             return asyncio.run(
-                _run_openai_fallback(person, garment, product_name, kiosk_mode=True)
-            ), "GPT"
-        except Exception as error:
-            if provider_credits_low(error):
-                raise AICreditsLow(["GPT"]) from error
-            raise
+                _run_pruna(person, garment, garment_name, prompt=kiosk_prompt)
+            ), "Pruna AI"
+        except Exception as primary_error:
+            primary_response = getattr(primary_error, "response", None)
+            primary_status = getattr(primary_response, "status_code", None) or getattr(primary_error, "status_code", None)
+            try:
+                primary_status = int(primary_status) if primary_status is not None else None
+            except (TypeError, ValueError):
+                primary_status = None
+            primary_detail = " ".join((
+                str(primary_error),
+                str(getattr(primary_response, "text", "") or ""),
+                str(getattr(primary_response, "content", b"") or b""),
+            )).lower()
+            primary_low = primary_status == 402 or provider_credits_low(primary_error) or any(
+                term in primary_detail for term in (
+                    "insufficient_quota", "insufficient credit", "insufficient credits",
+                    "wallet balance", "low balance", "payment required",
+                    "billing limit", "quota exceeded", "out of credits",
+                )
+            )
+            try:
+                return asyncio.run(
+                    _run_openai_fallback(person, garment, product_name, kiosk_mode=True)
+                ), "GPT"
+            except Exception as fallback_error:
+                low_providers = ["Pruna AI"] if primary_low else []
+                if provider_credits_low(fallback_error):
+                    low_providers.append("GPT")
+                if low_providers:
+                    raise AICreditsLow(low_providers) from fallback_error
+                raise
 
     # Customer catalogue try-on: selected product image + customer's photograph.
     try:
