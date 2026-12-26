@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     tryon_timeout_seconds: int = 75
     tryon_result_retention_days: int = 7
     openai_api_key: str = ""
-    openai_image_model: str = "gpt-image-2.6-sunburst"
+    openai_image_model: str = "gpt-image-2.6-flare"
     chatbot_enabled: bool = False
     chatbot_model: str = "gpt-6.3-astra"
     chatbot_reasoning_effort: str = "medium"
