@@ -52,7 +52,15 @@ try {
   // Empty catalogue is valid until the retailer uploads products.
   if (catalogueCount > 0 && !initial.productCards) failures.push("Catalogue API reports " + catalogueCount + " products, but no product cards rendered.");
 
-  const logoOk = await page.locator(".logo").first().evaluate(img => img.complete && img.naturalWidth > 0);
+  // The storefront may use .logo as a link/container around the actual image.
+  // Check the rendered image inside it rather than reading image-only
+  // properties from the wrapper element.
+  const logoOk = await page.locator(".logo").first().evaluate(element => {
+    const image = element.matches("img") ? element : element.querySelector("img");
+    if (image) return image.complete && image.naturalWidth > 0;
+    const backgroundImage = getComputedStyle(element).backgroundImage;
+    return backgroundImage !== "none" && backgroundImage.includes("url(");
+  });
   if (!logoOk) failures.push("Brand logo did not load.");
 
   const kioskStyleLoaded = await page.evaluate(() =>
