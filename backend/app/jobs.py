@@ -16,9 +16,16 @@ from .services.ai_credits import AICreditsLow, provider_credits_low
 def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, product_name: str, kiosk_mode: bool = False) -> tuple[bytes, str]:
     """Use GPT Image Flare for both customer catalogue try-on and kiosk try-on."""
     try:
-        return asyncio.run(
-            _run_openai_fallback(person, garment, product_name, kiosk_mode=kiosk_mode)
-        ), "GPT Image"
+        if kiosk_mode:
+            generated = asyncio.run(
+                _run_openai_fallback(person, garment, product_name, kiosk_mode=True)
+            )
+        else:
+            # Preserve the established three-argument call signature for customer try-on.
+            generated = asyncio.run(
+                _run_openai_fallback(person, garment, product_name)
+            )
+        return generated, "GPT"
     except Exception as error:
         if provider_credits_low(error):
             raise AICreditsLow(["GPT"]) from error
