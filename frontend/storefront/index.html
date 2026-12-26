@@ -1228,6 +1228,32 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
   }
 }
 </style>
+<style id="vkt-product-detail-first-catalogue">
+#shop .product .vkt-product-image-trigger{display:block;width:100%;padding:0;border:0;background:transparent;border-radius:12px;overflow:hidden;cursor:pointer;line-height:0}
+#shop .product .vkt-product-image-trigger img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;transition:transform .25s ease}
+#shop .product .vkt-product-image-trigger:focus-visible{outline:3px solid #b78325;outline-offset:3px}
+#shop .product .vkt-product-image-trigger:hover img{transform:scale(1.025)}
+#shop .product .vkt-colour-size-picker,#shop .product .vkt-product-tryon,#shop .product .vkt-details{display:none!important}
+#vkt-product-viewer{display:none;position:fixed;inset:0;z-index:10000;background:rgba(21,32,53,.82);align-items:center;justify-content:center;padding:clamp(8px,2vw,24px);overflow:auto}
+#vkt-product-viewer .vkt-detail-panel{position:relative;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:clamp(14px,2vw,26px);background:#fffaf1;border-radius:18px;max-width:1120px;width:min(100%,1120px);max-height:94dvh;overflow:auto;padding:clamp(14px,2vw,26px);overscroll-behavior:contain}
+#vkt-product-viewer .vkt-detail-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start;min-width:0}
+#vkt-product-viewer .vkt-detail-gallery img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:#f0e4d3}
+#vkt-product-viewer .vkt-detail-copy{min-width:0}
+#vkt-product-viewer .vkt-colour-size-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+#vkt-product-viewer .vkt-colour-size-picker label{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:700;color:#735b50}
+#vkt-product-viewer .vkt-colour-size-picker select{width:100%;min-width:0;height:44px;border:1px solid #e4d7c7;border-radius:9px;background:#fffdf9;padding:8px 10px;color:#493b36}
+#vkt-product-viewer .vkt-product-reviews{margin-top:20px;padding-top:16px;border-top:1px solid #eadcc8}
+#vkt-product-viewer .vkt-product-review{padding:12px 0;border-bottom:1px solid #eadcc8}
+#vkt-product-viewer .vkt-review-stars{color:#b78325;letter-spacing:2px}
+#vkt-product-viewer .vkt-product-review p{margin:6px 0}
+#vkt-product-viewer .vkt-product-review small{color:#85756a}
+#vkt-product-viewer .vkt-review-form{display:grid;gap:10px;margin-top:16px;padding:14px;background:#f8efe2;border-radius:12px}
+#vkt-product-viewer .vkt-review-form label{display:grid;gap:5px;font-size:13px;font-weight:700}
+#vkt-product-viewer .vkt-review-form input,#vkt-product-viewer .vkt-review-form select,#vkt-product-viewer .vkt-review-form textarea{width:100%;min-width:0;border:1px solid #e4d7c7;border-radius:8px;padding:10px;background:#fff}
+@media(max-width:760px){#vkt-product-viewer{align-items:flex-start;padding:8px}#vkt-product-viewer .vkt-detail-panel{grid-template-columns:minmax(0,1fr);width:100%;max-height:calc(100dvh - 16px);gap:12px;padding:14px;border-radius:14px}#vkt-product-viewer .vkt-detail-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}#vkt-product-viewer .vkt-detail-copy h2{font-size:clamp(21px,6vw,27px)}#vkt-product-viewer .vkt-detail-pricing{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){#vkt-product-viewer .vkt-detail-gallery{grid-template-columns:1fr}#vkt-product-viewer .vkt-colour-size-picker{grid-template-columns:1fr}#vkt-product-viewer .vkt-detail-actions{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#shop .product .vkt-product-image-trigger img{transition:none}}
+</style>
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
