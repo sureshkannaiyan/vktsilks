@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from ..models import Product
 from ..models_platform import OutboundEmail, Order, OrderItem, Customer
 
 
@@ -255,6 +256,30 @@ def retry_sent_archive(db: Session, row: OutboundEmail) -> dict:
     return {"id": row.id, "status": row.status}
 
 
+
+def _review_links_for_order(db: Session, items: list[OrderItem]) -> tuple[str, str]:
+    """Build customer-facing product review links for every item in an eligible order."""
+    text_links, html_links = [], []
+    seen = set()
+    for item in items:
+        if item.product_id in seen:
+            continue
+        seen.add(item.product_id)
+        product = db.get(Product, item.product_id)
+        if product is None:
+            continue
+        url = f"https://vktsilksandsarees.in/product/{product.slug}"
+        name = html.escape(item.product_name_snapshot or product.name)
+        text_links.append(f"{item.product_name_snapshot or product.name}: {url}")
+        html_links.append(
+            f"<li style='margin:8px 0'><a href='{html.escape(url, quote=True)}' "
+            "style='display:inline-block;padding:10px 16px;background:#71183f;color:#fff7e9;"
+            "text-decoration:none;border-radius:6px;font-weight:bold'>Write a review</a> "
+            f"<span>{name}</span></li>"
+        )
+    return "\\n".join(text_links), "".join(html_links)
+
+
 def send_order_email(
     db: Session, order_id: int, *, invoice: bool = False, created_by: int | None = None
 ) -> dict | None:
@@ -273,6 +298,7 @@ def send_order_email(
         return None
     items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
     label = "Payment invoice" if invoice else "Order confirmation"
+    review_text, review_html = _review_links_for_order(db, items)
     subject = f"VKT Silks & Sarees {label} · {order.order_number}"
     lines = []
     for item in items:
@@ -316,7 +342,8 @@ def send_order_email(
         f"<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
         f"<p>Payment: {html.escape(order.payment_method)} / {html.escape(order.payment_status)}</p>"
         f"<p>Shipping address: {html.escape(address_text)}</p>"
-        "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
+        + (f"<h3 style='color:#71183f'>Share your product review</h3><p>You can review your purchase now—no need to wait for delivery.</p><ul style='padding-left:20px'>{review_html}</ul>" if review_html else "")
+        + "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
     )
     return send_email(
         db, recipient=customer.email, subject=subject, text_body=text_body,
@@ -367,14 +394,19 @@ def send_order_status_email(
     if customer is None or not customer.email:
         return None
     title = labels[new_status]
+    review_text = review_html = ""
+    if new_status in {"delivered", "shipment_delivered"}:
+        items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+        review_text, review_html = _review_links_for_order(db, items)
     subject = f"VKT Silks & Sarees · {title} · {order.order_number}"
     message = (
         f"Dear {customer.full_name},\\n\\n"
         f"{title} for your order {order.order_number}.\\n"
         f"Current order status: {new_status.replace('_', ' ').title()}.\\n"
         f"Payment: {order.payment_method} / {order.payment_status}.\\n"
-        f"Order total: INR {order.grand_total:.2f}.\\n\\n"
-        "Thank you for shopping with VKT Silks & Sarees."
+        f"Order total: INR {order.grand_total:.2f}.\\n"
+        + (f"\\nYou can also review your products:\\n{review_text}\\n" if review_text else "")
+        + "\\nThank you for shopping with VKT Silks & Sarees."
     )
     safe_name = html.escape(customer.full_name)
     safe_number = html.escape(order.order_number)
@@ -386,7 +418,8 @@ def send_order_status_email(
         f"<p>Current status: <strong>{safe_status}</strong></p>"
         f"<p>Payment: {html.escape(order.payment_method)} / {html.escape(order.payment_status)}</p>"
         f"<p>Order total: ₹{order.grand_total:.2f}</p>"
-        "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
+        + (f"<h3 style='color:#71183f'>Share your product review</h3><ul style='padding-left:20px'>{review_html}</ul>" if review_html else "")
+        + "<p>Thank you for shopping with VKT Silks &amp; Sarees.</p></body></html>"
     )
     return send_email(
         db, recipient=customer.email, subject=subject, text_body=message,
