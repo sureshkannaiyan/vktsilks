@@ -4,6 +4,7 @@ import base64
 import json
 import httpx
 from decimal import Decimal
+from pathlib import Path
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
@@ -1269,6 +1270,7 @@ class CMSAIDesignIn(BaseModel):
     css: str = Field(default="", max_length=30000)
     javascript: str = Field(default="", max_length=20000)
     history: list[CMSDesignChatMessage] = Field(default_factory=list, max_length=12)
+    images: list[str] = Field(default_factory=list, max_length=8)
 
 
 class CMSImageGenerateIn(BaseModel):
@@ -1307,18 +1309,29 @@ async def cms_ai_design(
         {"role": item.role, "content": [{"type": "input_text", "text": item.content[:4000]}]}
         for item in payload.history[-12:]
     ]
-    conversation.append({
-        "role": "user",
-        "content": [{
-            "type": "input_text",
-            "text": (
-                "Design request:\\n" + payload.prompt.strip()
-                + "\\n\\nCURRENT HTML:\\n" + payload.html
-                + "\\n\\nCURRENT CSS:\\n" + payload.css
-                + "\\n\\nCURRENT JAVASCRIPT:\\n" + payload.javascript
-            ),
-        }],
-    })
+    user_content = [{
+        "type": "input_text",
+        "text": (
+            "Design request:\\n" + payload.prompt.strip()
+            + "\\n\\nCURRENT HTML:\\n" + payload.html
+            + "\\n\\nCURRENT CSS:\\n" + payload.css
+            + "\\n\\nCURRENT JAVASCRIPT:\\n" + payload.javascript
+            + "\\n\\nThe user attached reference image(s). Inspect their visual content and use them as design references. "
+              "When an attached image is intended as a page asset, use its exact supplied media path in the HTML/CSS; "
+              "do not invent external image URLs."
+        ),
+    }]
+    media_root = Path(settings.public_media_root).resolve()
+    for media_path in payload.images:
+        filename = Path(media_path).name
+        if media_path != f"/media/{filename}" or not filename.startswith("cms-upload-") or not filename.endswith(".webp"):
+            raise HTTPException(status_code=422, detail="One or more attached design images are invalid.")
+        image_path = (media_root / filename).resolve()
+        if image_path.parent != media_root or not image_path.is_file():
+            raise HTTPException(status_code=404, detail="An attached design image could not be found. Please upload it again.")
+        encoded_image = base64.b64encode(image_path.read_bytes()).decode("ascii")
+        user_content.append({"type": "input_image", "image_url": f"data:image/webp;base64,{encoded_image}"})
+    conversation.append({"role": "user", "content": user_content})
     body = {
         "model": settings.chatbot_model or "gpt-6.3-astra",
         "reasoning": {"effort": settings.chatbot_reasoning_effort or "high"},
