@@ -1,12 +1,12 @@
 """Persist the selected variant surcharge on order items.
 
-Revision ID: 0029_order_item_variant_extra_price
+Revision ID: 0029_variant_extra_price
 Revises: 0028_global_tryon_limit
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0029_order_item_variant_extra_price"
+revision = "0029_variant_extra_price"
 down_revision = "0028_global_tryon_limit"
 branch_labels = None
 depends_on = None
