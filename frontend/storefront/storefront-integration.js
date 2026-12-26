@@ -1266,8 +1266,7 @@ async function renderPublishedCMSSections(){
   const frame=overlay.querySelector('iframe');
   const css=String(data.css||'').split('<'+'/style').join('<'+'\\/style');
   const js=String(data.javascript||'').split('<'+'/script').join('<'+'\\/script');
-  frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}</style><style>'+css+'
-</style></head><body>'+String(data.html||'')+'<script>'+js+'<'+'/script></body></html>';
+  frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}</style><style>'+css+'\\n</style></head><body>'+String(data.html||'')+'<script>'+js+'<'+'/script></body></html>';
   const close=()=>overlay.remove();
   overlay.querySelector('.vkt-cms-popup-close').addEventListener('click',close);
   overlay.querySelector('.vkt-cms-popup-backdrop').addEventListener('click',close);
