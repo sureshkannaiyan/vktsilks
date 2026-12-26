@@ -167,11 +167,27 @@ function bindProductCards(root){
   one('.vkt-wish')?.addEventListener('click',e=>{
    e.preventDefault();e.stopPropagation();if(!ensureLogin())return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);
   });
-  one('.vkt-product-image-trigger')?.addEventListener('click',()=>showProductDetails(p));
  });
+ // Delegate image clicks from the catalogue container so clicks keep working after
+ // pagination, filtering, and product-card HTML is replaced.
+ if(!scope.dataset.vktImageDetailsDelegated){
+  scope.dataset.vktImageDetailsDelegated='true';
+  scope.addEventListener('click',event=>{
+   const trigger=event.target.closest('.vkt-product-image-trigger');
+   if(!trigger||!scope.contains(trigger))return;
+   event.preventDefault();event.stopPropagation();
+   const card=trigger.closest('.product[data-id]');
+   const selected=card?products.find(item=>String(item.id)===String(card.dataset.id)):null;
+   if(!selected){console.error('VKT product details: product data not found for clicked card',card?.dataset.id);return;}
+   try{showProductDetails(selected);}
+   catch(error){console.error('VKT product details failed to open for product '+String(selected.id),error);note('Unable to open product details. Please refresh and try again.');}
+  });
+ }
 }
 function showProductDetails(p){
- sendVktActivity('product_view',{product_id:Number(p.id)});
+ if(!p)return;
+ // Activity tracking must never block the customer-facing product details.
+ try{sendVktActivity('product_view',{product_id:Number(p.id)});}catch(error){console.warn('VKT product-view activity tracking failed',error);}
  let modal=document.getElementById('vkt-product-viewer');
  if(!modal){modal=document.createElement('div');modal.id='vkt-product-viewer';document.body.append(modal);}
  const imgs=productImages(p),price=productPrice(p),variants=p.variants||[];
