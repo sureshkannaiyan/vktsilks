@@ -1254,6 +1254,18 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 @media(max-width:380px){#vkt-product-viewer .vkt-detail-gallery{grid-template-columns:1fr}#vkt-product-viewer .vkt-colour-size-picker{grid-template-columns:1fr}#vkt-product-viewer .vkt-detail-actions{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#shop .product .vkt-product-image-trigger img{transition:none}}
 </style>
+<style id="vkt-catalogue-photo-navigation">
+/* Listing cards: product image is the only entry to product details. */
+#shop .products .product .vkt-product-actions .vkt-details,
+#shop .products .product .vkt-product-actions .vkt-product-tryon,
+#shop .products .product > .vkt-details,
+#shop .products .product > .vkt-product-tryon{display:none!important;visibility:hidden!important}
+#shop .products .product .vkt-product-image-trigger{display:block!important;position:relative;width:100%;padding:0!important;margin:0 0 10px;border:0!important;border-radius:14px;background:transparent!important;overflow:hidden;cursor:pointer;line-height:0;text-align:inherit}
+#shop .products .product .vkt-product-image-trigger img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;transition:transform .2s ease}
+#shop .products .product .vkt-product-image-trigger:focus-visible{outline:3px solid #b78325;outline-offset:3px}
+#shop .products .product .vkt-product-image-trigger:hover img{transform:scale(1.02)}
+@media(prefers-reduced-motion:reduce){#shop .products .product .vkt-product-image-trigger img{transition:none}}
+</style>
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
