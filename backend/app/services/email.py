@@ -274,10 +274,13 @@ def send_order_email(
     items = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
     label = "Payment invoice" if invoice else "Order confirmation"
     subject = f"VKT Silks & Sarees {label} · {order.order_number}"
-    lines = [
-        f"{item.product_name_snapshot} | {item.variant_snapshot or 'Standard'} | Qty {item.quantity} | INR {item.line_total:.2f}"
-        for item in items
-    ]
+    lines = []
+    for item in items:
+        extra = Decimal(str(item.variant_extra_price or 0))
+        base = Decimal(str(item.unit_price or 0)) - extra
+        bulk = Decimal(str(item.bulk_discount_amount or 0))
+        campaign = max(Decimal("0.00"), Decimal(str(item.discount_amount or 0)) - bulk)
+        lines.append(f"{item.product_name_snapshot} | {item.variant_snapshot or 'Standard'} | Qty {item.quantity} | Base {base:.2f} + Variant extra {extra:.2f} = Original {item.unit_price:.2f} each | Campaign discount {campaign:.2f} + Bulk discount {bulk:.2f} | Line total INR {item.line_total:.2f}")
     address = order.shipping_address_snapshot or {}
     address_text = ", ".join(
         str(address.get(key, "")) for key in
@@ -294,7 +297,10 @@ def send_order_email(
     )
     item_rows = "".join(
         f"<tr><td>{html.escape(item.product_name_snapshot)}</td>"
-        f"<td>{html.escape(item.variant_snapshot or 'Standard')}</td>"
+        f"<td>{html.escape(item.variant_snapshot or 'Standard')}<br>Base: ₹{(Decimal(str(item.unit_price or 0))-Decimal(str(item.variant_extra_price or 0))):.2f}"
+        f"<br>Variant extra: ₹{Decimal(str(item.variant_extra_price or 0)):.2f}<br>Original: ₹{item.unit_price:.2f}"
+        f"<br>Campaign discount: ₹{max(Decimal('0.00'), Decimal(str(item.discount_amount or 0))-Decimal(str(item.bulk_discount_amount or 0))):.2f}"
+        f"<br>Bulk discount: ₹{item.bulk_discount_amount:.2f}</td>"
         f"<td>{item.quantity}</td><td>₹{item.line_total:.2f}</td></tr>"
         for item in items
     )
@@ -304,7 +310,7 @@ def send_order_email(
         f"<p>Dear {html.escape(customer.full_name)},</p>"
         f"<p>Order reference: <strong>{html.escape(order.order_number)}</strong></p>"
         "<table cellpadding='8' cellspacing='0' border='1' style='border-collapse:collapse'>"
-        "<thead><tr><th>Product</th><th>Variant</th><th>Qty</th><th>Amount</th></tr></thead>"
+        "<thead><tr><th>Product</th><th>Price breakdown</th><th>Qty</th><th>Final amount</th></tr></thead>"
         f"<tbody>{item_rows}</tbody></table>"
         f"<p>Subtotal: ₹{order.subtotal:.2f}<br>Discount: ₹{order.discount_total:.2f}"
         f"<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
