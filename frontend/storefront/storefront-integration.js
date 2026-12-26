@@ -1649,3 +1649,8 @@ fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configure
 .vkt-product-actions>.vkt-add{box-sizing:border-box!important;display:inline-flex!important;flex:0 0 160px!important;width:160px!important;min-width:160px!important;max-width:160px!important;height:52px!important;min-height:52px!important;padding:0 14px!important;align-items:center!important;justify-content:center!important;white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;hyphens:none!important;text-wrap:nowrap!important;line-height:1!important;font-size:16px!important;letter-spacing:normal!important}
 #shop .product .vkt-product-actions>.vkt-wish{flex:0 0 58px!important;width:58px!important;min-width:58px!important}
 `;document.head.append(style);})();
+
+/* Compact product-card wishlist control: half-size touch target styling. */
+(()=>{if(document.getElementById('vkt-wishlist-compact-style'))return;const style=document.createElement('style');style.id='vkt-wishlist-compact-style';style.textContent=`
+#shop .product .vkt-product-actions>.vkt-wish{box-sizing:border-box!important;flex:0 0 40px!important;width:40px!important;min-width:40px!important;max-width:40px!important;height:40px!important;min-height:40px!important;max-height:40px!important;padding:0!important;border-radius:50%!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:20px!important;line-height:1!important}
+`;document.head.append(style);})();
