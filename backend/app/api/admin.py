@@ -1219,6 +1219,33 @@ def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: 
     return {"section_key": section_key, "is_active": True}
 
 
+@router.post("/cms/designs/{section_key}/unpublish")
+def cms_unpublish_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
+    if section is None:
+        raise HTTPException(status_code=404, detail="CMS design not found.")
+    section.is_published = False
+    section.is_visible = False
+    section.updated_by = actor.id
+    for setting_key in ("cms_active_design_key", "cms_permanent_design_key"):
+        setting = _cms_setting(db, setting_key)
+        if setting and setting.value == section_key:
+            setting.value = ""
+            setting.updated_by = actor.id
+    seasonal = _cms_setting(db, "cms_seasonal_schedule")
+    if seasonal and seasonal.value:
+        try:
+            saved_schedule = json.loads(seasonal.value)
+        except (TypeError, ValueError):
+            saved_schedule = None
+        if saved_schedule and saved_schedule.get("section_key") == section_key:
+            seasonal.value = ""
+            seasonal.updated_by = actor.id
+    _audit(db, actor, "cms.design_unpublished", "cms_design", section_key, {"title": section.title})
+    db.commit()
+    return {"section_key": section_key, "is_published": False, "is_active": False}
+
+
 @router.post("/cms/upload-image", status_code=201)
 async def cms_upload_image(
     file: UploadFile = File(...),
