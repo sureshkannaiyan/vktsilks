@@ -215,6 +215,7 @@ class OrderItem(Base):
     product_name_snapshot: Mapped[str] = mapped_column(String(220))
     sku_snapshot: Mapped[str] = mapped_column(String(80))
     variant_snapshot: Mapped[str] = mapped_column(String(180), default="")
+    variant_extra_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0")
     quantity: Mapped[int] = mapped_column(Integer)
     pricing_mode: Mapped[str] = mapped_column(String(20), default="retail")
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
