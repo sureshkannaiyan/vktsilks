@@ -1266,7 +1266,7 @@ async function renderPublishedCMSSections(){
   const frame=overlay.querySelector('iframe');
   const css=String(data.css||'').split('<'+'/style').join('<'+'\\/style');
   const js=String(data.javascript||'').split('<'+'/script').join('<'+'\\/script');
-  frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}</style><style>'+css+'</style></head><body>'+String(data.html||'')+'<script>'+js+'<'+'/script></body></html>';
+  frame.srcdoc='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0}</style><style>'+css+'\\n</style></head><body>'+String(data.html||'')+'<script>'+js+'<'+'/script></body></html>';
   const close=()=>overlay.remove();
   overlay.querySelector('.vkt-cms-popup-close').addEventListener('click',close);
   overlay.querySelector('.vkt-cms-popup-backdrop').addEventListener('click',close);
@@ -1505,6 +1505,21 @@ const vktKioskFinalLayout=document.createElement('style');vktKioskFinalLayout.te
 #vkt-kiosk-mode .vkt-live-actions>*:not(#vkt-generate):not(#vkt-back-live){display:none!important}
 #vkt-kiosk-mode #vkt-generate{display:inline-flex!important;min-width:min(320px,80vw)!important;width:auto!important}
 #vkt-kiosk-mode #vkt-back-live[hidden]{display:none!important}
+/* Reliable scanner overlay for catalogue Try-On and Kiosk on desktop, tablet and mobile. */
+#vkt-kiosk-mode .vkt-live-stage{position:relative!important;isolation:isolate!important;overflow:hidden!important}
+#vkt-kiosk-mode .vkt-live-stage>.vkt-kiosk-processing{position:absolute!important;inset:0!important;z-index:10000!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;overflow:hidden!important;background:rgba(36,17,58,.94)!important;pointer-events:none!important}
+#vkt-kiosk-mode .vkt-kiosk-processing[hidden]{display:none!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-source-image{position:absolute!important;inset:0!important;z-index:1!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;opacity:.72!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline{position:absolute!important;display:block!important;left:0!important;right:0!important;top:0!important;height:4px!important;z-index:5!important;opacity:1!important;background:linear-gradient(90deg,transparent,#f6dcff 20%,#fff 50%,#f6dcff 80%,transparent)!important;box-shadow:0 0 18px 5px #d66aff!important;animation:vktKioskScan 2.2s linear infinite!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline-vertical{position:absolute!important;display:block!important;top:0!important;bottom:0!important;left:0!important;width:4px!important;z-index:5!important;opacity:1!important;background:linear-gradient(180deg,transparent,#fff 50%,transparent)!important;box-shadow:0 0 18px 5px #d66aff!important;animation:vktKioskScanVertical 2.8s linear infinite!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scan-glow{position:absolute!important;display:block!important;inset:0!important;z-index:3!important;opacity:1!important;pointer-events:none!important;animation:vktKioskGlow 2.4s linear infinite!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-stars{z-index:6!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-processing-label{z-index:7!important}
+@keyframes vktKioskScan{0%{top:0;opacity:.3}10%,90%{opacity:1}100%{top:calc(100% - 4px);opacity:.3}}
+@keyframes vktKioskScanVertical{0%{left:0;opacity:.35}10%,90%{opacity:1}100%{left:calc(100% - 4px);opacity:.35}}
+@media(max-width:900px){#vkt-kiosk-mode .vkt-live-stage>.vkt-kiosk-processing{inset:0!important}#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline{height:3px!important}#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline-vertical{width:3px!important}}
+@media(prefers-reduced-motion:reduce){#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline,#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline-vertical,#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scan-glow{animation-duration:8s!important}}
+
 `;document.head.append(vktKioskFinalLayout);
 
 /* Customer-facing kiosk: use the available viewport for the live camera feed. */

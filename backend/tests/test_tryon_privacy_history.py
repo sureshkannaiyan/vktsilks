@@ -379,3 +379,30 @@ def test_tryon_submission_validates_and_records_selected_available_variant(tryon
         files={"person_image": ("customer.jpg", _jpeg_bytes(), "image/jpeg")},
     )
     assert rejected.status_code == 422
+
+
+
+
+def test_kiosk_tryon_uses_gpt_only(monkeypatch):
+    from app import jobs
+
+    calls = []
+
+    async def pruna(*args, **kwargs):
+        calls.append("pruna")
+        raise AssertionError("Kiosk mode must never call Pruna AI")
+
+    async def gpt(person, garment, product_name, kiosk_mode=False):
+        calls.append(("gpt", person, garment, product_name, kiosk_mode))
+        return _jpeg_bytes()
+
+    monkeypatch.setattr(jobs, "_run_pruna", pruna)
+    monkeypatch.setattr(jobs, "_run_openai_fallback", gpt)
+
+    result, provider = jobs._run_tryon_with_fallback(
+        b"camera-frame", b"camera-frame", "kiosk-camera-capture.jpg", "Kiosk camera cloth", kiosk_mode=True
+    )
+
+    assert result
+    assert provider == "GPT"
+    assert calls == [("gpt", b"camera-frame", b"camera-frame", "Kiosk camera cloth", True)]

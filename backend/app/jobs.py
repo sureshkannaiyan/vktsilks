@@ -16,6 +16,7 @@ from .services.ai_credits import AICreditsLow, provider_credits_low
 def _run_tryon_with_fallback(person: bytes, garment: bytes, garment_name: str, product_name: str, kiosk_mode: bool = False) -> tuple[bytes, str]:
     """Use Pruna AI first for customer try-on, with GPT fallback; kiosk remains GPT-only."""
     if kiosk_mode:
+        # Kiosk mode is GPT-only by design; Pruna is reserved for catalogue try-on.
         try:
             return asyncio.run(
                 _run_openai_fallback(person, garment, product_name, kiosk_mode=True)
