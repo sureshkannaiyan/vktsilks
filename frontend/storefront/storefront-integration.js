@@ -1027,6 +1027,13 @@ function tryOn(product, preferredVariantId=null){
     if(state==='failed')throw new Error(job.message||'Virtual Try-On failed.');
    }
    if(state!=='completed'){setStatus('Your Try-On is still processing. Find it in My Account → Try-On History.');return;}
+   if(!kioskMode&&String(completedJob.provider||'').toLowerCase()==='gpt'){
+    const toast=document.createElement('div');
+    toast.textContent='GPT';
+    toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');
+    Object.assign(toast.style,{position:'fixed',left:'50%',top:'18px',transform:'translateX(-50%)',zIndex:'2147483647',padding:'10px 24px',borderRadius:'999px',background:'#6b3c82',color:'#fff',fontSize:'14px',fontWeight:'700',letterSpacing:'.04em',boxShadow:'0 8px 28px rgba(30,10,45,.28)',pointerEvents:'none'});
+    document.body.appendChild(toast);window.setTimeout(()=>toast.remove(),2000);
+   }
    const finalResultUrl=completedJob.result_url||completedJob.image_url||result.result_url;
    if(!finalResultUrl||/vkt-brand-logo|brand-logo|placeholder/i.test(finalResultUrl))throw new Error('The completed Try-On image URL is missing. Please check Try-On History or try again.');
    const imageResponse=await fetch(finalResultUrl,{headers:{Authorization:'Bearer '+token}});
