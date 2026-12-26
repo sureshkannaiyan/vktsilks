@@ -4,6 +4,7 @@ import base64
 import json
 import httpx
 from decimal import Decimal
+from pathlib import Path
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
