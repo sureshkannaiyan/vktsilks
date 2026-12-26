@@ -118,6 +118,10 @@ function variantSelectionHTML(variants,detail=false){
  const sizeOptions=variants.map(v=>'<option value="'+Number(v.id)+'" data-colour="'+esc(v.variant_type||"Colour")+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('');
  return '<div class="vkt-colour-size-picker"><label>Colour<select class="vkt-variant-colour"><option value="">Choose colour</option>'+colourOptions+'</select></label><label>Size<select class="vkt-variant-size vkt-variant" '+(detail?'id="vkt-detail-variant"':'')+'><option value="">Choose size</option>'+sizeOptions+'</select></label></div>';
 }
+
+const variantPromptStyle=document.createElement('style');
+variantPromptStyle.textContent='.vkt-variant-selection-required{padding:12px!important;border:2px solid #a36b19!important;border-radius:12px!important;background:#fff8e9!important;animation:vkt-variant-pulse 1.2s ease-in-out 2}@keyframes vkt-variant-pulse{50%{box-shadow:0 0 0 4px #a36b1922}}';
+document.head.appendChild(variantPromptStyle);
 function bindVariantSelection(root){
  const colour=root.querySelector('.vkt-variant-colour'),size=root.querySelector('.vkt-variant-size'),selected=root.querySelector('.vkt-variant');
  if(!colour||!size||!selected)return;
@@ -182,11 +186,21 @@ function bindProductCards(root){
   });
   one('.vkt-add')?.addEventListener('click',e=>{
    e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;if(!ensureLogin())return;
-   if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;
    const mode=pricing?.value||'retail',qty=Math.max(1,Number(quantity?.value||1));
    const minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);
    if(qty<minimum){note('Minimum '+mode+' order quantity is '+minimum+'.');quantity?.focus();return;}
-   if((p.variants||[]).length){showProductDetails(p);note('Choose colour and size in the product details before adding to cart.');return;}
+   if((p.variants||[]).length){
+    showProductDetails(p);
+    const picker=document.querySelector('#vkt-product-viewer .vkt-colour-size-picker');
+    const colour=picker?.querySelector('.vkt-variant-colour');
+    const size=picker?.querySelector('.vkt-variant-size');
+    picker?.classList.add('vkt-variant-selection-required');
+    note('Please choose the available colour and size, then tap Add to Cart.');
+    (colour||size)?.focus();
+    picker?.scrollIntoView({behavior:'smooth',block:'center'});
+    return;
+   }
+   if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;
    add(p,null,e.currentTarget,qty,mode);
   });
   one('.vkt-buy-now')?.addEventListener('click',async e=>{
