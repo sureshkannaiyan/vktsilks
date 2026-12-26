@@ -119,7 +119,9 @@ function variantSelectionHTML(variants,detail=false){
  return '<div class="vkt-colour-size-picker"><label>Colour<select class="vkt-variant-colour"><option value="">Choose colour</option>'+colourOptions+'</select></label><label>Size<select class="vkt-variant-size vkt-variant" '+(detail?'id="vkt-detail-variant"':'')+'><option value="">Choose size</option>'+sizeOptions+'</select></label></div>';
 }
 
-.vkt-variant-selection-required{padding:12px!important;border:2px solid #a36b19!important;border-radius:12px!important;background:#fff8e9!important;animation:vkt-variant-pulse 1.2s ease-in-out 2}@keyframes vkt-variant-pulse{50%{box-shadow:0 0 0 4px #a36b1922}}
+const variantPromptStyle=document.createElement('style');
+variantPromptStyle.textContent='.vkt-variant-selection-required{padding:12px!important;border:2px solid #a36b19!important;border-radius:12px!important;background:#fff8e9!important;animation:vkt-variant-pulse 1.2s ease-in-out 2}@keyframes vkt-variant-pulse{50%{box-shadow:0 0 0 4px #a36b1922}}';
+document.head.appendChild(variantPromptStyle);
 function bindVariantSelection(root){
  const colour=root.querySelector('.vkt-variant-colour'),size=root.querySelector('.vkt-variant-size'),selected=root.querySelector('.vkt-variant');
  if(!colour||!size||!selected)return;
