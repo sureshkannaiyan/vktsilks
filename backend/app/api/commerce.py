@@ -31,6 +31,26 @@ def _gst_amount(taxable_amount: Decimal, gst_percentage: Decimal | None) -> Deci
     return (taxable_amount * rate / Decimal("100")).quantize(CENT)
 
 
+
+def _variant_adjusted_quote(product: Product, quote, extra: Decimal):
+    """Apply percentage discounts to the full selected price, including variant extra."""
+    original = (quote.base_price + extra).quantize(CENT)
+    bulk = Decimal("0.00")
+    if quote.bulk_discount_amount > 0:
+        value = Decimal(str(product.bulk_discount_value or 0))
+        bulk = ((original * value / Decimal("100")) if product.bulk_discount_type == "percentage" else value).quantize(CENT)
+        bulk = min(max(bulk, Decimal("0.00")), original)
+    campaign = Decimal("0.00")
+    if quote.campaign_discount_type == "percentage" and quote.campaign_discount_value is not None:
+        campaign = (original * quote.campaign_discount_value / Decimal("100")).quantize(CENT)
+    elif quote.campaign_discount_type == "fixed" and quote.campaign_discount_value is not None:
+        campaign = quote.campaign_discount_value.quantize(CENT)
+    if quote.campaign_max_discount_amount is not None:
+        campaign = min(campaign, quote.campaign_max_discount_amount)
+    campaign = min(max(campaign, Decimal("0.00")), max(Decimal("0.00"), original - bulk))
+    return original, campaign, bulk, (original - bulk - campaign).quantize(CENT)
+
+
 def _delivery_fee_per_product(db: Session) -> Decimal:
     setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "delivery_fee_per_product"))
     try:
@@ -242,16 +262,15 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             raise HTTPException(status_code=409, detail="A selected product variant is no longer available.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
         quote = quotes[product.id]
-        base_unit = quote.base_price + extra
-        final_unit = quote.final_price + extra
+        base_unit, campaign_discount, bulk_discount, final_unit = _variant_adjusted_quote(product, quote, extra)
         line_base = base_unit * row.quantity
-        line_discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
+        line_discount = (campaign_discount + bulk_discount) * row.quantity
         line_total = final_unit * row.quantity
         gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
         gst_amount = _gst_amount(line_total, gst_percentage)
         tax_total += gst_amount
         subtotal += line_base
-        discounts += (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
+        discounts += (campaign_discount + bulk_discount) * row.quantity
         total += line_total
         items.append({
             "id": row.id, "product_id": product.id, "name": product.name,
@@ -260,7 +279,8 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
             "quantity": row.quantity, "pricing_mode": row.pricing_mode, "unit_price": base_unit,
             "delivery_fee": Decimal(str(product.delivery_fee or 0)).quantize(CENT),
-            "campaign_discount": quote.discount_amount, "bulk_discount_amount": quote.bulk_discount_amount,
+            "base_product_price": quote.base_price, "variant_extra_price": extra,
+            "campaign_discount": campaign_discount, "bulk_discount_amount": bulk_discount,
             "final_unit_price": final_unit,
             "line_total": line_total, "gst_percentage": product.gst_percentage, "gst_amount": gst_amount,
             "campaign_name": quote.campaign_name,
@@ -360,8 +380,9 @@ def validate_coupon(payload: dict, db: Session = Depends(get_db), user: User = D
             raise HTTPException(status_code=409, detail="A selected product variant is no longer available.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
         quote = quotes[product.id]
-        subtotal += (quote.base_price + extra) * row.quantity
-        eligible_line = (quote.final_price + extra) * row.quantity
+        original_unit, campaign_discount, bulk_discount, final_unit = _variant_adjusted_quote(product, quote, extra)
+        subtotal += original_unit * row.quantity
+        eligible_line = final_unit * row.quantity
         eligible_total += eligible_line
         gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
         tax_total += _gst_amount(eligible_line, gst_percentage)
@@ -411,9 +432,8 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             raise HTTPException(status_code=409, detail=f"Insufficient stock for {product.name}.")
         extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
         quote = quotes[product.id]
-        unit_base = quote.base_price + extra
-        unit_final = quote.final_price + extra
-        discount = (quote.discount_amount + quote.bulk_discount_amount) * row.quantity
+        unit_base, campaign_discount, bulk_discount, unit_final = _variant_adjusted_quote(product, quote, extra)
+        discount = (campaign_discount + bulk_discount) * row.quantity
         line_total = unit_final * row.quantity
         gst_percentage = Decimal(str(product.gst_percentage)) if product.gst_percentage is not None else Decimal("0.00")
         gst_amount = _gst_amount(line_total, gst_percentage)
@@ -424,7 +444,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         order_items.append({
             "row": row, "product": product, "variant": variant, "pricing_mode": row.pricing_mode,
             "unit_base": unit_base, "discount": quote.discount_amount + quote.bulk_discount_amount,
-            "bulk_discount": quote.bulk_discount_amount, "line_total": line_total, "gst_percentage": product.gst_percentage,
+            "bulk_discount": bulk_discount, "variant_extra_price": extra, "line_total": line_total, "gst_percentage": product.gst_percentage,
             "gst_amount": gst_amount, "campaign_id": quote.campaign_id,
         })
 
@@ -455,7 +475,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
             order_id=order.id, product_id=product.id,
             variant_id=variant.id if variant else None,
             product_name_snapshot=product.name, sku_snapshot=product.sku,
-            variant_snapshot=variant_snapshot, quantity=row.quantity,
+            variant_snapshot=variant_snapshot, variant_extra_price=data["variant_extra_price"], quantity=row.quantity,
             unit_price=data["unit_base"], unit_cost_snapshot=product.cost_price, campaign_id=data["campaign_id"], pricing_mode=data["pricing_mode"],
             discount_amount=data["discount"], bulk_discount_amount=data["bulk_discount"],
             gst_percentage=data["gst_percentage"], gst_amount=data["gst_amount"], line_total=data["line_total"],
