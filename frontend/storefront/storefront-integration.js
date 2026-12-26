@@ -904,24 +904,18 @@ function tryOn(product, preferredVariantId=null){
   const dashboardButton=overlay.querySelector('.vkt-kiosk-dashboard');
   dashboardButton.disabled=true;
   try{
-   const currentUser=await api('/auth/me');
-   if(currentUser?.role==='customer'){
-    close();
-    setCustomerCatalogueMode(true);
-    hideModal('account');
-    const shop=$('#shop');
-    if(shop){
-     shop.scrollIntoView({behavior:'smooth',block:'start'});
-     window.setTimeout(()=>$('#vkt-filter-category')?.focus({preventScroll:true}),350);
-    }
-    return;
-   }
-   try{if(token)sessionStorage.setItem('vkt_admin_handoff_token',token);}catch(_){}
+   // Both catalogue try-on and kiosk should return to the storefront product listing.
    close();
-   window.location.assign('/admin/');
+   setCustomerCatalogueMode(true);
+   hideModal('account');
+   const shop=$('#shop');
+   if(!shop)throw new Error('The VKT product catalogue is unavailable.');
+   if(!document.querySelector('#shop .product[data-id]'))await load(true);
+   shop.scrollIntoView({behavior:'smooth',block:'start'});
+   window.setTimeout(()=>$('#vkt-filter-category')?.focus({preventScroll:true}),350);
   }catch(error){
    dashboardButton.disabled=false;
-   setStatus(error.message||'Unable to return to your dashboard. Please try again.',true);
+   setStatus(error.message||'Unable to return to the product listing. Please try again.',true);
   }
  };
  overlay.addEventListener('click',e=>{if(e.target===overlay)close();});document.addEventListener('keydown',onKey);
