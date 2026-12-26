@@ -129,7 +129,20 @@ function productCard(p){
  const variants=p.variants||[],unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
 
  const wholesale=Number(p.wholesale_price||0),retail=Number(p.retail_price||p.sale_price||p.price||0),discount=Number(p.discount_amount||0),offer=discount>0?'<small class="vkt-offer-badge">Save '+money(discount)+'</small>':'',bulk=p.bulk_min_quantity>0?'<small class="vkt-bulk-offer">Bulk offer: '+esc(p.bulk_min_quantity)+'+ units · '+(p.bulk_discount_type==='percentage'?esc(p.bulk_discount_value)+'% off':money(p.bulk_discount_value)+' off per unit')+'</small>':'';
-  return '<article class="product" data-id="'+p.id+'"><button type="button" class="vkt-product-image-trigger" aria-label="View details for '+esc(p.name)+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="vkt-image-placeholder">VKT Collection</div>')+'</button><span class="vkt-product-category">'+esc(p.category||'VKT Collection')+'</span><h3>'+esc(p.name)+'</h3><p class="vkt-product-description">'+esc(p.description||'Crafted for comfort, elegance and timeless style.')+'</p><div class="vkt-price-row"><strong class="vkt-selected-price">'+money(price)+'</strong>'+(base>price?'<del>'+money(base)+'</del>':'')+offer+'</div><div class="vkt-pricing-options"><label>Pricing<select class="vkt-pricing-mode"><option value="retail">Retail</option>'+(wholesale>0?'<option value="wholesale">Bulk order</option>':'')+'</select></label><label>Quantity<input class="vkt-order-quantity" type="number" min="'+Number(p.retail_min_order_qty||1)+'" value="'+Number(p.retail_min_order_qty||1)+'" max="'+Number(p.stock_quantity||0)+'"></label></div>'+bulk+'<div class="vkt-product-actions"><button class="vkt-add" type="button" '+(unavailable?'disabled':'')+'>'+(unavailable?'Out of Stock':'Add to Cart')+'</button><button class="vkt-buy-now" type="button" '+(unavailable?'disabled':'')+'>Buy Now</button><button class="vkt-wish" type="button" aria-label="Add '+esc(p.name)+' to wishlist">♡</button></div></article>';
+  return '<article class="product" data-id="'+p.id+'"><button type="button" class="vkt-product-image-trigger" data-product-id="'+p.id+'" aria-label="View details for '+esc(p.name)+'">'+(im?'<img loading="lazy" src="'+esc(im)+'" alt="'+esc(p.name)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="vkt-image-placeholder">VKT Collection</div>')+'</button><span class="vkt-product-category">'+esc(p.category||'VKT Collection')+'</span><h3>'+esc(p.name)+'</h3><p class="vkt-product-description">'+esc(p.description||'Crafted for comfort, elegance and timeless style.')+'</p><div class="vkt-price-row"><strong class="vkt-selected-price">'+money(price)+'</strong>'+(base>price?'<del>'+money(base)+'</del>':'')+offer+'</div><div class="vkt-pricing-options"><label>Pricing<select class="vkt-pricing-mode"><option value="retail">Retail</option>'+(wholesale>0?'<option value="wholesale">Bulk order</option>':'')+'</select></label><label>Quantity<input class="vkt-order-quantity" type="number" min="'+Number(p.retail_min_order_qty||1)+'" value="'+Number(p.retail_min_order_qty||1)+'" max="'+Number(p.stock_quantity||0)+'"></label></div>'+bulk+'<div class="vkt-product-actions"><button class="vkt-add" type="button" '+(unavailable?'disabled':'')+'>'+(unavailable?'Out of Stock':'Add to Cart')+'</button><button class="vkt-buy-now" type="button" '+(unavailable?'disabled':'')+'>Buy Now</button><button class="vkt-wish" type="button" aria-label="Add '+esc(p.name)+' to wishlist">♡</button></div></article>';
+}
+// Global capture-phase handler: survives theme handlers, card replacement and pagination.
+if(!window.__vktProductImageDetailHandler){
+ window.__vktProductImageDetailHandler=true;
+ document.addEventListener('click',event=>{
+  const trigger=event.target.closest?.('.vkt-product-image-trigger[data-product-id]');
+  if(!trigger)return;
+  event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+  const product=products.find(item=>String(item.id)===String(trigger.dataset.productId));
+  if(!product){console.error('VKT: no product data for clicked image',trigger.dataset.productId);return;}
+  try{showProductDetails(product);}
+  catch(error){console.error('VKT: unable to open product details',error);note('Unable to open product details. Please refresh and try again.');}
+ },true);
 }
 function bindProductCards(root){
  const scope=root||document;
@@ -141,11 +154,7 @@ function bindProductCards(root){
   const imageTrigger=one('.vkt-product-image-trigger');
   if(imageTrigger&&!imageTrigger.dataset.vktDetailClickBound){
    imageTrigger.dataset.vktDetailClickBound='true';
-   imageTrigger.addEventListener('click',event=>{
-    event.preventDefault();event.stopPropagation();
-    try{showProductDetails(p);}
-    catch(error){console.error('VKT product details failed to open for product '+String(p.id),error);note('Unable to open product details. Please refresh and try again.');}
-   });
+   // Global capture handler above owns product image navigation.
   }
   if(card.dataset.vktActionsBound==='true')return;
   card.dataset.vktActionsBound='true';
