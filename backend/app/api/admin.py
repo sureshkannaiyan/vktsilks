@@ -5,8 +5,11 @@ import json
 import httpx
 from decimal import Decimal
 from pathlib import Path
+from io import BytesIO
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from openpyxl import Workbook
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from sqlalchemy import select, func, or_, delete
 from sqlalchemy.orm import Session, selectinload
@@ -668,6 +671,57 @@ def list_registered_users(
             } if address else None),
         })
     return {"items": items, "total": int(total), "limit": min(max(limit, 1), 100), "offset": max(offset, 0)}
+
+
+@router.get("/registered-users/export")
+def export_registered_users(
+    q: str | None = None,
+    is_active: bool | None = None,
+    registered_from: date | None = None,
+    registered_to: date | None = None,
+    has_orders: bool | None = None,
+    has_wishlist: bool | None = None,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    """Export the complete filtered registered-customer directory as an Excel workbook."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Registered Users"
+    sheet.append(["Name", "Email", "Contact", "Address Name", "Address Contact", "Address Line 1", "Address Line 2", "City", "State", "Postal Code", "Country", "Orders", "Wishlist Items", "Account Status", "Registered At"])
+    offset = 0
+    while True:
+        page = list_registered_users(
+            q=q, is_active=is_active, registered_from=registered_from, registered_to=registered_to,
+            has_orders=has_orders, has_wishlist=has_wishlist, limit=100, offset=offset, db=db, actor=actor,
+        )
+        for user in page["items"]:
+            address = user.get("address") or {}
+            sheet.append([
+                user.get("full_name"), user.get("email"), user.get("phone"),
+                address.get("full_name"), address.get("phone"), address.get("address_line1"),
+                address.get("address_line2"), address.get("city"), address.get("state"),
+                address.get("postal_code"), address.get("country"), user.get("order_count", 0),
+                user.get("wishlist_count", 0), "Active" if user.get("is_active") else "Inactive",
+                user.get("registered_at").replace(tzinfo=None) if user.get("registered_at") else None,
+            ])
+        offset += len(page["items"])
+        if not page["items"] or offset >= page["total"]:
+            break
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    for column in sheet.columns:
+        letter = column[0].column_letter
+        max_length = max((len(str(cell.value or "")) for cell in column), default=10)
+        sheet.column_dimensions[letter].width = min(max(max_length + 2, 12), 42)
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="vkt-registered-users.xlsx"'},
+    )
 
 
 @router.post("/crm/customers", status_code=201)
