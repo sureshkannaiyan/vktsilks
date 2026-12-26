@@ -531,7 +531,7 @@ def _create_delivered_review_purchase(ctx):
         order = Order(
             order_number="VKT-REVIEW-TEST-001", customer_id=ctx["customer_id"],
             shipping_address_snapshot={"city": "Tiruchirappalli"},
-            status="delivered", payment_method="cod", payment_status="paid",
+            status="processing", payment_method="cod", payment_status="pending",
             subtotal=Decimal("200.00"), discount_total=Decimal("0.00"),
             shipping_fee=Decimal("0.00"), grand_total=Decimal("200.00"),
         )
@@ -542,12 +542,11 @@ def _create_delivered_review_purchase(ctx):
             product_name_snapshot="Lifecycle Test Saree", sku_snapshot="LIFE-001",
             quantity=1, unit_price=Decimal("200.00"), line_total=Decimal("200.00"),
         ))
-        db.add(Shipment(order_id=order.id, status="delivered"))
         db.commit()
         return order.id
 
 
-def test_product_reviews_require_delivered_purchase_and_admin_approval(lifecycle):
+def test_product_reviews_require_order_placement_and_preserve_duplicate_protection(lifecycle):
     ctx = lifecycle
     headers = _headers(ctx)
     url = f"/api/v1/products/{ctx['product_id']}/reviews"
@@ -555,7 +554,7 @@ def test_product_reviews_require_delivered_purchase_and_admin_approval(lifecycle
 
     blocked = ctx["client"].post(url, headers=headers, json=payload)
     assert blocked.status_code == 403
-    assert "after your order has been delivered" in blocked.json()["detail"]
+    assert "after placing a COD order" in blocked.json()["detail"]
 
     _create_delivered_review_purchase(ctx)
     submitted = ctx["client"].post(url, headers=headers, json=payload)
