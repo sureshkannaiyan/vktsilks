@@ -6,7 +6,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:allowBackup="false"
-        android:label="VKT Silks & Sarees"
+        android:label="VKT Silks &amp; Sarees"
         android:icon="@drawable/ic_vkt"
         android:roundIcon="@drawable/ic_vkt"
         android:usesCleartextTraffic="false"
