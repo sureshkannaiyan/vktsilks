@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -30,7 +32,28 @@ class MainActivity : Activity() {
         window.statusBarColor = android.graphics.Color.rgb(23, 29, 53)
         window.navigationBarColor = android.graphics.Color.rgb(23, 29, 53)
 
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.rgb(23, 29, 53))
+            clipToPadding = true
+            // Android 15 enforces edge-to-edge for targetSdk 35. Reserve the real
+            // status/navigation insets so WebView content never sits underneath them.
+            setOnApplyWindowInsetsListener { view, insets ->
+                val topInset: Int
+                val bottomInset: Int
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    topInset = insets.getInsets(WindowInsets.Type.statusBars()).top
+                    bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    run {
+                        topInset = insets.systemWindowInsetTop
+                        bottomInset = insets.systemWindowInsetBottom
+                    }
+                }
+                view.setPadding(0, topInset + dp(5), 0, bottomInset)
+                insets
+            }
+        }
         webView = WebView(this)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         progress.max = 100
@@ -39,6 +62,7 @@ class MainActivity : Activity() {
         val progressParams = FrameLayout.LayoutParams(-1, dp(3))
         root.addView(progress, progressParams)
         setContentView(root)
+        root.requestApplyInsets()
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
