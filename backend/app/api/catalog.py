@@ -53,6 +53,14 @@ def list_products(category: str | None = None, q: str | None = None, min_price: 
     return _with_campaign_prices(products, db)
 
 
+@router.get("/search-settings")
+def public_search_settings(db: Session = Depends(get_db)):
+    from ..models_platform import SiteSetting
+    setting = db.scalar(select(SiteSetting).where(SiteSetting.key == "ai_search_enabled"))
+    enabled = bool(setting.value) if setting is not None else False
+    return {"ai_search_enabled": enabled, "default_mode": "keyword", "model": "gpt-6.3-astra" if enabled else None}
+
+
 @router.get("/categories")
 def list_categories(db: Session = Depends(get_db)):
     names = set(db.scalars(select(ProductCategory.name).order_by(ProductCategory.name.asc())).all())
