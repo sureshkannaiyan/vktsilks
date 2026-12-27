@@ -44,11 +44,8 @@ class MainActivity : Activity() {
                     topInset = insets.getInsets(WindowInsets.Type.statusBars()).top
                     bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
                 } else {
-                    @Suppress("DEPRECATION")
-                    run {
-                        topInset = insets.systemWindowInsetTop
-                        bottomInset = insets.systemWindowInsetBottom
-                    }
+                    topInset = insets.systemWindowInsetTop
+                    bottomInset = insets.systemWindowInsetBottom
                 }
                 view.setPadding(0, topInset + dp(5), 0, bottomInset)
                 insets
