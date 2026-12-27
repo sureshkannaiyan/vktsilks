@@ -3,10 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "in.menmozhi.vkt"
+    namespace = "com.menmozhi.vkt"
     compileSdk = 35
     defaultConfig {
-        applicationId = "in.menmozhi.vkt"
+        applicationId = "com.menmozhi.vkt"
         minSdk = 23
         targetSdk = 35
         versionCode = 1
