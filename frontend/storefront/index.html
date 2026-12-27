@@ -2,7 +2,20 @@
 
 <html lang="en">
 <head>
-<meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
+<meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/><meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="format-detection" content="telephone=no"/>
+<style id="vkt-android-webview-compat">
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:contain}
+body{min-width:320px;min-height:100%;-webkit-tap-highlight-color:transparent}
+button,a,input,select,textarea{touch-action:manipulation}
+button,input,select,textarea{max-width:100%}
+img,video,canvas,iframe{max-width:100%}
+input,select,textarea{font-size:16px}
+:focus-visible{outline:2px solid #9d124c;outline-offset:2px}
+@supports(padding:max(0px)){body{padding-bottom:env(safe-area-inset-bottom)}}
+@media(hover:none),(pointer:coarse){button,a,[role=button]{-webkit-user-select:none;user-select:none}}
+</style>
 <meta content="#102b55" name="theme-color"/><title>VKT Silks &amp; Sarees | Tradition Woven for Today</title>
 <style>
 :root{--navy:#102b55;--wine:#9d124c;--gold:#d5a33b;--cream:#fff7e9;--line:#e7d6bd;--ink:#18243a;--muted:#6c6257;--page:min(1600px,calc(100% - 32px))}
