@@ -551,7 +551,34 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   #openTryonKiosk{padding:10px 12px}
 }
 
-</style>
+
+    /* Compact, single-row admin header across phone and tablet widths */
+    .top{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;min-width:0}
+    .top>.brand{flex:0 1 auto;min-width:0}
+    .top-actions{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;flex-wrap:nowrap;gap:10px}
+    #openTryonKiosk{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:42px;min-height:40px;padding:9px 13px}
+    #openTryonKiosk svg{width:20px;height:20px;flex:0 0 20px}
+    @media(max-width:760px){
+      .top{width:100%;margin:0;padding:9px 10px;gap:8px;min-height:68px}
+      .top>.brand{gap:6px;flex:1 1 auto;min-width:0}
+      .top .brand-logo{width:clamp(76px,22vw,104px);height:48px;flex:0 1 auto}
+      .top .brand>div{display:none}
+      .top-actions{gap:6px;flex:0 0 auto}
+      .profile-trigger{display:grid;place-items:center;width:40px;height:40px;min-width:40px;padding:3px;border:1px solid #ead8c4;border-radius:12px;background:#fffaf0}
+      .profile-trigger>.avatar{width:30px;height:30px}
+      .profile-trigger>span[aria-hidden="true"]{display:none}
+      #openTryonKiosk{width:40px;min-width:40px;height:40px;padding:8px;border-radius:12px}
+      #openTryonKiosk .kiosk-label{display:none}
+      #logoutBtn{width:40px;min-width:40px;height:40px}
+      .profile-menu{right:10px;top:58px}
+    }
+    @media(max-width:380px){
+      .top{padding-inline:7px;gap:5px}
+      .top .brand-logo{width:72px;height:44px}
+      .top-actions{gap:4px}
+      .profile-trigger,#openTryonKiosk,#logoutBtn{width:36px;min-width:36px;height:36px}
+    }
+  </style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
 .shell,.section,.section[data-tab="dashboard"],#dashboardSummary,#dashboardAnalytics,
@@ -602,7 +629,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <div class="brand"><img class="brand-logo" src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><div><h1>VKT Silks & Sarees</h1><div class="muted">Administration workspace</div></div></div>
         <div class="top-actions">
           <button class="profile-trigger" id="profileTrigger" aria-expanded="false" aria-label="Open profile settings"><span class="avatar" id="userAvatar">VK</span><span class="profile-copy"><strong id="profileName">Administrator</strong><small id="profileRole">Admin</small></span><span aria-hidden="true">⌄</span></button>
-          <button class="secondary" id="openTryonKiosk" type="button" title="Open Virtual Try-On Kiosk">✦ Open Kiosk</button>
+          <button class="secondary" id="openTryonKiosk" type="button" title="Open Virtual Try-On Kiosk" aria-label="Open Virtual Try-On Kiosk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5zM8 10l4 2.3 4-2.3M12 12.3V17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="kiosk-label">Open Kiosk</span></button>
           <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9M6.2 5.8a9 9 0 1 0 11.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
         </div>
         <div id="profileMenu" class="profile-menu hidden">
