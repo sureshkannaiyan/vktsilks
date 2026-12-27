@@ -35,6 +35,8 @@ class MainActivity : Activity() {
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         progress.max = 100
         progress.progressTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(169, 133, 67))
+        root.setPadding(0, 5, 0, 0)
+        root.clipToPadding = false
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
         val progressParams = FrameLayout.LayoutParams(-1, dp(3))
         root.addView(progress, progressParams)
