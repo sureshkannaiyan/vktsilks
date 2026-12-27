@@ -2438,7 +2438,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     }catch(e){message("uploadMessage",e.message);}
   };
   $("saveSettingBtn").onclick=async()=>{
-    try{const key=$("settingKey").value,raw=$("settingValue").value;let value=raw;if(key==="social_links"){value=JSON.parse(raw);}await request("/admin/site-settings/"+key,{method:"PUT",body:JSON.stringify({value})});message("brandingMessage","Setting saved.",true);await loadSettings();}
+    try{const key=$("settingKey").value,raw=$("settingValue").value;let value=raw;if(key==="social_links"){value=JSON.parse(raw);}await request("/admin/site-settings/"+key,{method:"PUT",body:JSON.stringify({value})});message("brandingMessage","Setting saved.",true);await loadSettings();await loadAiSearchSetting();}
     catch(e){message("brandingMessage",e.message);}
   };
   async function loadGlobalTryonLimit(){
@@ -2457,6 +2457,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     catch(e){message("globalTryonLimitMessage",e.message);}
     finally{button.disabled=false;}
   };
+  
+  async function loadAiSearchSetting(){try{const settings=await request("/admin/site-settings");$("aiSearchEnabled").checked=Boolean(settings.ai_search_enabled);}catch(e){message("aiSearchMessage",e.message);}}
+  $("saveAiSearchBtn").onclick=async()=>{const button=$("saveAiSearchBtn");button.disabled=true;try{await request("/admin/site-settings/ai_search_enabled",{method:"PUT",body:JSON.stringify({value:$("aiSearchEnabled").checked})});message("aiSearchMessage",$("aiSearchEnabled").checked?"AI search enabled.":"AI search disabled.",true);}catch(e){message("aiSearchMessage",e.message);}finally{button.disabled=false;}};
+
   async function loadSettings(){
     const data=await request("/admin/site-settings");$("settingsList").innerHTML="";
     Object.entries(data).forEach(([k,v])=>{const el=document.createElement("div");el.className="item";const a=document.createElement("strong");a.textContent=k;const b=document.createElement("span");b.className="muted";b.textContent=typeof v==="object"?JSON.stringify(v):String(v);el.append(a,b);$("settingsList").append(el);});

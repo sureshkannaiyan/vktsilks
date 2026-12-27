@@ -570,7 +570,7 @@ def update_site_setting(
 ):
     allowed = {
         "business_name", "logo_path", "favicon_path", "brand_primary",
-        "brand_secondary", "contact_phone", "contact_email", "social_links",
+        "brand_secondary", "contact_phone", "contact_email", "social_links", "ai_search_enabled",
     }
     if key not in allowed:
         raise HTTPException(status_code=404, detail="Setting key is not editable through this endpoint.")
