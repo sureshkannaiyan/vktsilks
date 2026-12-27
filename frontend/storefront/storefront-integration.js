@@ -113,21 +113,25 @@ function catalogueQuery(){
  return q;
 }
 function variantSelectionHTML(variants,detail=false){
- const colours=[...new Set(variants.map(v=>String(v.variant_type||"Colour")))];
- const colourOptions=colours.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
- const sizeOptions=variants.map(v=>'<option value="'+Number(v.id)+'" data-colour="'+esc(v.variant_type||"Colour")+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('');
- return '<div class="vkt-colour-size-picker"><label>Colour<select class="vkt-variant-colour"><option value="">Choose colour</option>'+colourOptions+'</select></label><label>Size<select class="vkt-variant-size vkt-variant" '+(detail?'id="vkt-detail-variant"':'')+'><option value="">Choose size</option>'+sizeOptions+'</select></label></div>';
+ const sleeves=variants.filter(v=>String(v.variant_type||"").toLowerCase()==="sleeve length");
+ const standard=variants.filter(v=>String(v.variant_type||"").toLowerCase()!=="sleeve length");
+ const groups=[...new Set(standard.map(v=>String(v.variant_type||"Colour")))];
+ const colourOptions=groups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
+ const sizeOptions=standard.map(v=>'<option value="'+Number(v.id)+'" data-colour="'+esc(v.variant_type||"Colour")+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('');
+ const sleeveOptions=sleeves.map(v=>'<option value="'+Number(v.id)+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('');
+ return (standard.length?'<div class="vkt-colour-size-picker"><label>'+esc(groups.length===1?'Option':'Colour')+'<select class="vkt-variant-colour"><option value="">Choose option</option>'+colourOptions+'</select></label><label>Size / variant<select class="vkt-variant-size vkt-variant"><option value="">Choose size / variant</option>'+sizeOptions+'</select></label></div>':'')+(sleeves.length?'<label class="vkt-sleeve-picker">Sleeve Length<select class="vkt-sleeve-variant"><option value="">Choose sleeve length</option>'+sleeveOptions+'</select></label>':'')+(detail?'<input type="hidden" id="vkt-detail-variant">':'');
 }
+
 
 const variantPromptStyle=document.createElement('style');
 variantPromptStyle.textContent='.vkt-variant-selection-required{padding:12px!important;border:2px solid #a36b19!important;border-radius:12px!important;background:#fff8e9!important;animation:vkt-variant-pulse 1.2s ease-in-out 2}@keyframes vkt-variant-pulse{50%{box-shadow:0 0 0 4px #a36b1922}}';
 document.head.appendChild(variantPromptStyle);
 function bindVariantSelection(root){
- const colour=root.querySelector('.vkt-variant-colour'),size=root.querySelector('.vkt-variant-size'),selected=root.querySelector('.vkt-variant');
- if(!colour||!size||!selected)return;
- const update=()=>{const c=colour.value,previous=size.value;Array.from(size.options).forEach((option,index)=>{if(index===0)return;const match=option.dataset.colour===c;option.hidden=!match;option.disabled=!match||Number((products.flatMap(p=>p.variants||[]).find(v=>String(v.id)===option.value)||{}).stock_quantity)<=0;});if(!Array.from(size.options).some(o=>o.value===previous&&!o.hidden&&!o.disabled))size.value='';selected.value=size.value;};
- colour.addEventListener('change',update);size.addEventListener('change',()=>{selected.value=size.value;});update();
+ const colour=root.querySelector('.vkt-variant-colour'),size=root.querySelector('.vkt-variant-size'),sleeve=root.querySelector('.vkt-sleeve-variant'),selected=root.querySelector('#vkt-detail-variant');
+ const update=()=>{if(colour&&size){const c=colour.value,previous=size.value;Array.from(size.options).forEach((option,index)=>{if(index===0)return;const match=option.dataset.colour===c;option.hidden=!match;option.disabled=!match||Number((products.flatMap(p=>p.variants||[]).find(v=>String(v.id)===option.value)||{}).stock_quantity)<=0;});if(!Array.from(size.options).some(o=>o.value===previous&&!o.hidden&&!o.disabled))size.value='';}if(selected)selected.value=sleeve?.value||size?.value||'';};
+ colour?.addEventListener('change',update);size?.addEventListener('change',update);sleeve?.addEventListener('change',update);update();
 }
+
 function productCard(p){
  const images=productImages(p),im=images[0]||'',price=productPrice(p),base=Number(p.campaign_base_price??p.retail_price??p.sale_price??p.price??0);
  const variants=p.variants||[],unavailable=variants.length?variants.every(v=>Number(v.stock_quantity)<=0):Number(p.stock_quantity)<=0;
@@ -235,21 +239,18 @@ function showProductDetails(p){
  modal.onclick=e=>{if(e.target===modal)modal.style.display='none';};
  const detailMode=modal.querySelector('#vkt-detail-pricing-mode'),detailQty=modal.querySelector('#vkt-detail-quantity'),detailPrice=modal.querySelector('#vkt-detail-current-price');
  const validateRequiredVariants=()=>{
-  if(!variants.length)return true;
-  const picker=modal.querySelector('.vkt-colour-size-picker');
-  const colour=picker?.querySelector('.vkt-variant-colour');
-  const size=picker?.querySelector('.vkt-variant-size');
-  if((colour&&!colour.value)||(size&&!size.value)||(!colour&&!size?.value)){
-   picker?.classList.add('vkt-variant-selection-required');
-   note('Please select a colour and size before continuing.');
-   const firstMissing=(colour&&!colour.value)?colour:size;
-   firstMissing?.focus();
-   picker?.scrollIntoView({behavior:'smooth',block:'center'});
+  const sleeve=modal.querySelector('.vkt-sleeve-variant'),picker=modal.querySelector('.vkt-colour-size-picker');
+  const colour=picker?.querySelector('.vkt-variant-colour'),size=picker?.querySelector('.vkt-variant-size');
+  if((sleeve&&!sleeve.value)||(colour&&!colour.value)||(size&&!size.value)){
+   (sleeve&&!sleeve.value?sleeve:picker)?.classList.add('vkt-variant-selection-required');
+   note('Please select the available product options, including sleeve length, before continuing.');
+   (sleeve&&!sleeve.value?sleeve:(!colour?.value?colour:size))?.focus();
+   (sleeve&&!sleeve.value?sleeve:picker)?.scrollIntoView({behavior:'smooth',block:'center'});
    return false;
   }
-  picker?.classList.remove('vkt-variant-selection-required');
-  return true;
+  picker?.classList.remove('vkt-variant-selection-required');return true;
  };
+
  detailMode?.addEventListener('change',()=>{const wholesaleMode=detailMode.value==='wholesale',nextPrice=wholesaleMode?Number(p.wholesale_price||p.price||0):Number(p.retail_price||p.sale_price||p.price||0),minimum=wholesaleMode?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(detailPrice)detailPrice.textContent=money(nextPrice);if(detailQty){detailQty.min=String(minimum);if(Number(detailQty.value)<minimum)detailQty.value=String(minimum);}});
  modal.querySelector('.vkt-add')?.addEventListener('click',e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'cart',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;add(p,variantId,e.currentTarget,qty,mode);});
  modal.querySelector('.vkt-buy-now')?.addEventListener('click',async e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'buy',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Buy '+p.name+' now and proceed to your cart?'))return;if(await add(p,variantId,e.currentTarget,qty,mode)){modal.style.display='none';showCart();}});
