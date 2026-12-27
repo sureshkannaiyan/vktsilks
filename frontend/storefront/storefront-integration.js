@@ -1289,6 +1289,12 @@ function bind(){
  window.setInterval(()=>{if(!document.hidden)sendVktActivity('heartbeat');},30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sendVktActivity('heartbeat');});
  let f=$('form.search');if(f)f.addEventListener('submit',e=>{e.preventDefault();load(true);});
+ let aiSearchEnabled=false;
+ fetch(API+'/products/search-settings').then(r=>r.ok?r.json():null).then(cfg=>{aiSearchEnabled=Boolean(cfg?.ai_search_enabled);const mode=$('#vkt-search-mode');if(mode){const ai=mode.querySelector('option[value="ai"]');if(ai)ai.hidden=!aiSearchEnabled;if(!aiSearchEnabled)mode.value='keyword';}const help=$('#vkt-ai-search-help');if(help)help.hidden=!aiSearchEnabled||mode?.value!=='ai';}).catch(()=>{});
+ $('#vkt-search-mode')?.addEventListener('change',()=>{const help=$('#vkt-ai-search-help');if(help)help.hidden=$('#vkt-search-mode').value!=='ai';});
+ $('#q')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if($('#vkt-search-mode')?.value==='ai'&&aiSearchEnabled)runAiProductSearch();else load(true);}});
+ async function runAiProductSearch(){const term=$('#q')?.value.trim();if(!term)return;const status=$('#vkt-result-count');if(status)status.textContent='Finding matching VKT products…';try{const response=await fetch(API+'/chatbot/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:term})});const result=await response.json();if(!response.ok)throw new Error(result.detail||'AI search is temporarily unavailable.');const products=document.querySelector('.products');if(products){products.innerHTML='<div class="vkt-ai-search-result" role="status"></div>';products.querySelector('.vkt-ai-search-result').textContent=result.answer;}if(status)status.textContent='AI search results';}catch(error){if(status)status.textContent=error.message;}}
+
  $('#vkt-apply-filters')?.addEventListener('click',()=>{if(!confirmStoreAction('Apply the selected product filters?'))return;window.vktCategory='';load(true);note('Product filters applied.');});
  $('#vkt-clear-filters')?.addEventListener('click',()=>{if(!confirmStoreAction('Clear all product filters and show the full catalogue?'))return;['#vkt-filter-category','#vkt-min-price','#vkt-max-price'].forEach(s=>{const x=$(s);if(x)x.value='';});$('#vkt-sort').value='newest';window.vktCategory='';if($('#q'))$('#q').value='';load(true);});
  ['#vkt-filter-category','#vkt-sort'].forEach(s=>$(s)?.addEventListener('change',()=>{window.vktCategory='';load(true);}));
