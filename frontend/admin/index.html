@@ -2460,7 +2460,8 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   
   async function loadAiSearchSetting(){try{const settings=await request("/admin/site-settings");$("aiSearchEnabled").checked=Boolean(settings.ai_search_enabled);}catch(e){message("aiSearchMessage",e.message);}}
   $("saveAiSearchBtn").onclick=async()=>{const button=$("saveAiSearchBtn");button.disabled=true;try{await request("/admin/site-settings/ai_search_enabled",{method:"PUT",body:JSON.stringify({value:$("aiSearchEnabled").checked})});message("aiSearchMessage",$("aiSearchEnabled").checked?"AI search enabled.":"AI search disabled.",true);}catch(e){message("aiSearchMessage",e.message);}finally{button.disabled=false;}};
-\n  async function loadSettings(){
+
+  async function loadSettings(){
     const data=await request("/admin/site-settings");$("settingsList").innerHTML="";
     Object.entries(data).forEach(([k,v])=>{const el=document.createElement("div");el.className="item";const a=document.createElement("strong");a.textContent=k;const b=document.createElement("span");b.className="muted";b.textContent=typeof v==="object"?JSON.stringify(v):String(v);el.append(a,b);$("settingsList").append(el);});
   }
