@@ -578,7 +578,10 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       .top-actions{gap:4px}
       .profile-trigger,#openTryonKiosk,#logoutBtn{width:36px;min-width:36px;height:36px}
     }
-  </style>
+  .nav .sidebar-logout{margin-top:auto!important;position:sticky;bottom:0;z-index:3;width:calc(100% - 16px)!important;min-height:44px!important;justify-content:flex-start!important;gap:12px!important;padding:10px 14px!important;border:1px solid #e7c7c9!important;border-radius:12px!important;background:linear-gradient(180deg,#fff5f0,#f7e4df)!important;color:#9a263b!important;font-weight:700!important;box-shadow:0 -5px 14px rgba(70,20,35,.06)!important}
+.nav .sidebar-logout svg{width:19px;height:19px;flex:0 0 19px}
+@media(max-width:760px){.nav .sidebar-logout{margin-top:12px!important;position:sticky;bottom:0}}
+</style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
 .shell,.section,.section[data-tab="dashboard"],#dashboardSummary,#dashboardAnalytics,
@@ -692,6 +695,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         
         
         <button data-tab="users" id="usersTab">Staff & Users</button>
+        <button type="button" class="sidebar-logout" id="sidebarLogoutBtn" aria-label="Sign out from VKT admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9M6.2 5.8a9 9 0 1 0 11.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Sign out</span></button>
       </nav>
 
       <section id="dashboard" class="section active">
@@ -1270,6 +1274,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(btn.dataset.tab==="tryonHistory"&&["super_admin","admin","staff"].includes(user?.role))loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
+  document.getElementById("sidebarLogoutBtn")?.addEventListener("click",()=>document.getElementById("logoutBtn")?.click());
   const tryonHistoryPageSize=20;
   let tryonHistoryOffset=0;
   async function loadTryonHistory(){
