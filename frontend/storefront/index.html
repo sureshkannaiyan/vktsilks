@@ -1303,6 +1303,26 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
  #shop .product .vkt-product-actions{margin-top:6px!important}
 }
 </style>
+<style id="vkt-mobile-search-input-fix">
+/* Keep the customer search field directly editable on touch devices and in WebView APKs. */
+.vkt-search-control,
+.vkt-search-row{position:relative;isolation:isolate;pointer-events:auto!important}
+.vkt-search-row textarea#q{
+ display:block!important;position:relative!important;z-index:2!important;
+ flex:1 1 0!important;width:100%!important;min-width:0!important;
+ min-height:56px!important;opacity:1!important;visibility:visible!important;
+ color:#342638!important;-webkit-text-fill-color:#342638!important;
+ background:transparent!important;pointer-events:auto!important;
+ touch-action:manipulation!important;user-select:text!important;-webkit-user-select:text!important;
+ cursor:text!important;
+}
+.vkt-search-row textarea#q::placeholder{color:#756b66!important;-webkit-text-fill-color:#756b66!important;opacity:1!important}
+.vkt-search-row button{position:relative;z-index:3;pointer-events:auto!important;touch-action:manipulation!important}
+@media(max-width:700px){
+ .vkt-search-row{min-height:66px}
+ .vkt-search-row textarea#q{font-size:16px!important;padding:12px!important}
+}
+</style>
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
