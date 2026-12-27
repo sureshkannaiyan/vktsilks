@@ -15,6 +15,8 @@ input,select,textarea{font-size:16px}
 :focus-visible{outline:2px solid #9d124c;outline-offset:2px}
 @supports(padding:max(0px)){body{padding-bottom:env(safe-area-inset-bottom)}}
 @media(hover:none),(pointer:coarse){button,a,[role=button]{-webkit-user-select:none;user-select:none}}
+
+.vkt-search-control{grid-column:1/-1;min-width:0}.vkt-search-control>label{display:block;font-weight:700;margin:0 0 7px;color:#64203c}.vkt-search-row{display:flex;gap:8px;align-items:stretch}.vkt-search-row input{flex:1;min-width:0}.vkt-search-row select{width:auto;max-width:42%;min-width:135px}.vkt-search-control #vkt-ai-search-help{margin:6px 0 0;font-size:.88rem}@media(max-width:520px){.vkt-search-row{flex-wrap:wrap}.vkt-search-row input{flex-basis:100%}.vkt-search-row select{max-width:100%;width:100%}}
 </style>
 <meta content="#102b55" name="theme-color"/><title>VKT Silks &amp; Sarees | Tradition Woven for Today</title>
 <style>
@@ -1401,7 +1403,7 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 </section>
 <section class="lower" id="shop"><h2>Shop by Category</h2><p>Explore traditional clothing and everyday textile essentials for the whole family.</p>
 <div class="vkt-catalog-toolbar" aria-label="Product catalogue filters">
- <input id="q" type="hidden" value="" aria-hidden="true"/>
+ <div class="vkt-search-control"><label for="q">Search products</label><div class="vkt-search-row"><input id="q" type="search" maxlength="100" placeholder="Search sarees, shirts, colours, fabrics…" autocomplete="off"><select id="vkt-search-mode" aria-label="Search mode"><option value="keyword">Keyword search</option><option value="ai" hidden>AI search</option></select></div><p id="vkt-ai-search-help" class="muted" hidden>Describe what you are looking for in everyday language.</p></div>
  <label>Category<select id="vkt-filter-category"><option value="">All collections</option></select></label>
  <label>Minimum price<input id="vkt-min-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Min"></label>
  <label>Maximum price<input id="vkt-max-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Max"></label>
