@@ -1,4 +1,4 @@
-package in.menmozhi.vkt
+package com.menmozhi.vkt
 
 import android.annotation.SuppressLint
 import android.app.Activity
