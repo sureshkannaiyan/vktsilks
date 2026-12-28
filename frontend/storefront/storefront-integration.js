@@ -6,7 +6,7 @@ const API='/api/v1', $=s=>document.querySelector(s), $$=(s,root=document)=>[...r
 if(!document.getElementById('vkt-storefront-header-interaction-fix')){
  const style=document.createElement('style');
  style.id='vkt-storefront-header-interaction-fix';
- style.textContent='.head{position:sticky!important;top:0!important;z-index:2147481000!important;isolation:isolate!important}.head .headmain,.head .tools{position:relative;z-index:1}.head .tools,.head .signin-tool{pointer-events:auto!important}.head .signin-tool{position:relative!important;z-index:2!important;touch-action:manipulation!important}';
+ style.textContent='.head{position:relative!important;top:auto!important;z-index:10!important;isolation:isolate!important;transform:none!important}.head .headmain,.head .tools{position:relative;z-index:1}.head .tools,.head .signin-tool{pointer-events:auto!important}.head .signin-tool{position:relative!important;z-index:2!important;touch-action:manipulation!important}';
  document.head.appendChild(style);
 }
 
@@ -274,7 +274,7 @@ function showProductDetails(p){
  modal.querySelector('.vkt-add')?.addEventListener('click',e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'cart',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;add(p,variantId,e.currentTarget,qty,mode);});
  modal.querySelector('.vkt-buy-now')?.addEventListener('click',async e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'buy',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Buy '+p.name+' now and proceed to your cart?'))return;if(await add(p,variantId,e.currentTarget,qty,mode)){modal.style.display='none';showCart();}});
  modal.querySelector('.vkt-wish')?.addEventListener('click',e=>{if(requestGuestProductAction(p,'wishlist'))return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);});
- modal.querySelector('.vkt-tryon')?.addEventListener('click',()=>{if(!validateRequiredVariants())return;const selector=modal.querySelector('#vkt-detail-variant'),variantId=selector?.value?Number(selector.value):null;if(variants.length&&!variantId){const picker=modal.querySelector('.vkt-colour-size-picker')||selector;picker?.classList.add('vkt-variant-selection-required');note('Please select the required size and colour options before starting Virtual Try-On.');selector?.focus();picker?.scrollIntoView({behavior:'smooth',block:'center'});return;}if(requestGuestProductAction(p,'tryon',{variantId}))return;if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;tryOn(p,variantId);});
+ modal.querySelector('.vkt-tryon')?.addEventListener('click',()=>{if(!validateRequiredVariants())return;const selector=modal.querySelector('#vkt-detail-variant'),variantId=selector?.value?Number(selector.value):null;if(variants.length&&!variantId){const picker=modal.querySelector('.vkt-colour-size-picker')||selector;picker?.classList.add('vkt-variant-selection-required');note('Please select the required size and colour options before starting Virtual Try-On.');selector?.focus();picker?.scrollIntoView({behavior:'smooth',block:'center'});return;}if(requestGuestProductAction(p,'tryon',{variantId}))return;if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;modal.style.display='none';modal.setAttribute('aria-hidden','true');tryOn(p,variantId);});
  const waitlistForm=modal.querySelector('.vkt-back-stock-form');
  waitlistForm?.addEventListener('submit',async event=>{
   event.preventDefault();const button=waitlistForm.querySelector('button[type="submit"]'),message=waitlistForm.querySelector('.vkt-back-stock-message');
@@ -1827,4 +1827,11 @@ fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configure
 #vkt-product-viewer .vkt-detail-close:hover{background:#8e174b!important;color:#fff!important;border-color:#8e174b!important}
 #vkt-product-viewer .vkt-detail-close:focus-visible{outline:3px solid rgba(201,155,67,.55)!important;outline-offset:3px!important}
 @media(max-width:700px){#vkt-product-viewer .vkt-detail-close{top:10px!important;right:10px!important}}
+`;document.head.append(style)})();
+
+/* Ensure the storefront header remains in normal document flow and cannot cover page content. */
+(()=>{const style=document.createElement('style');style.id='vkt-header-no-overlap-fix';style.textContent=`
+.head{position:relative!important;top:auto!important;inset-block-start:auto!important;z-index:10!important;transform:none!important}
+.head~main,.head~#shop,.head~.page-content{scroll-margin-top:12px}
+html{scroll-padding-top:12px}
 `;document.head.append(style)})();
