@@ -1,5 +1,15 @@
 (() => {
 const API='/api/v1', $=s=>document.querySelector(s), $$=(s,root=document)=>[...root.querySelectorAll(s)];
+// Keep the sticky storefront header and its account trigger above hash-targeted
+// sections and their positioned content. The delegated click handler below then
+// receives the avatar click consistently on /, /#shop and /#contact.
+if(!document.getElementById('vkt-storefront-header-interaction-fix')){
+ const style=document.createElement('style');
+ style.id='vkt-storefront-header-interaction-fix';
+ style.textContent='.head{position:sticky!important;top:0!important;z-index:2147481000!important;isolation:isolate!important}.head .headmain,.head .tools{position:relative;z-index:1}.head .tools,.head .signin-tool{pointer-events:auto!important}.head .signin-tool{position:relative!important;z-index:2!important;touch-action:manipulation!important}';
+ document.head.appendChild(style);
+}
+
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
 let pendingGuestProductAction=null;
 let resendTimer=null,resendUntil=0;
