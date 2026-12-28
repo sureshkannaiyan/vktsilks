@@ -707,7 +707,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <button data-tab="liveUsers">Live Users Activity</button>
         <button data-tab="chatHistory" id="chatHistoryTab">AI Chat History</button>
         <button data-tab="segments">Customer Segments</button>
-        <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="cms" id="cmsTab">Website Designer</button>
         
         
@@ -964,6 +963,11 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       </section>
 
       <section id="customers" class="section">
+        <div class="row crm-workspace-tabs" role="tablist" aria-label="CRM workspace" style="margin-bottom:14px">
+          <button type="button" class="secondary crm-workspace-tab active" data-crm-view="customers" aria-selected="true">Customers & CRM</button>
+          <button type="button" class="secondary crm-workspace-tab" data-crm-view="leads" aria-selected="false">Leads & Follow-ups</button>
+        </div>
+        <div id="crmCustomersView" class="crm-workspace-view">
         <div class="grid">
           <div class="panel"><h2>Add showroom / phone enquiry</h2>
             <label>Customer name</label><input id="customerName">
@@ -975,18 +979,42 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
           </div>
           <div class="panel"><h2>Customer directory</h2>
             <div class="row"><input id="customerSearch" placeholder="Search name, email or phone"><button class="secondary" id="searchCustomers">Search</button></div>
+            <div class="row"><label>Created from <input id="customerDateFrom" type="date"></label><label>Created to <input id="customerDateTo" type="date"></label></div>
             <div class="row"><select id="customerLifecycle"><option value="">All lifecycle stages</option><option value="new">New</option><option value="active">Active</option><option value="repeat">Repeat</option><option value="inactive">Inactive</option></select><select id="customerSourceFilter"><option value="">All sources</option><option value="website">Website</option><option value="showroom">Showroom</option><option value="phone">Phone</option><option value="import">Import</option></select><select id="customerConsentFilter"><option value="">All consent states</option><option value="true">Marketing consent</option><option value="false">No marketing consent</option></select></div>
-            <div id="customerList" class="list"></div><div class="row"><button class="secondary" id="loadMoreCustomers" type="button">Load more customers</button><span id="customerPageInfo" class="muted"></span></div><h3>Customer 360 profile</h3><div id="customer360" class="hint">Select a customer to view their CRM activity.</div></div>
+            <div id="customerList" class="list"></div><div class="row crm-pagination"><button class="secondary" id="customerPrevious" type="button" aria-label="Previous customers">‹ Previous</button><span id="customerPageInfo" class="muted"></span><button class="secondary" id="customerNext" type="button" aria-label="Next customers">Next ›</button></div><h3>Customer 360 profile</h3><div id="customer360" class="hint">Select a customer to view their CRM activity.</div></div>
         </div>
 
         <div class="panel" style="margin-top:16px" id="crmReportsPanel">
           <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM insights & reminders</h2><p class="muted">Acquisition, lead pipeline, engagement and follow-up workload — all in one workspace.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh insights</button></div>
 
-          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM Reports & Reminders</h2><p class="muted">Customer acquisition, lead pipeline, engagement and follow-up workload.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh reports</button></div>
           <div id="crmReportCards" class="grid" style="margin-top:14px"></div>
           <div class="grid" style="margin-top:14px"><div class="panel"><h3>Lead pipeline</h3><div id="crmLeadReport" class="list"></div></div><div class="panel"><h3>Customers by source</h3><div id="crmSourceReport" class="list"></div></div><div class="panel"><h3>Most viewed products · 30 days</h3><div id="crmProductReport" class="list"></div></div><div class="panel"><h3>Customer activity · 30 days</h3><div id="crmActivityReport" class="list"></div></div><div class="panel wide"><h3>Follow-up reminders · overdue and due within 24 hours</h3><div id="crmDueReminders" class="list"></div></div></div>
           <p id="crmReportMessage" class="muted" aria-live="polite"></p>
 
+        </div>
+        </div>
+        <div id="crmLeadsView" class="crm-workspace-view hidden">
+<div class="grid">
+          <div class="panel"><h2>Create enquiry / lead</h2>
+            <label>Customer ID (optional)</label><input id="leadCustomerId" type="number">
+            <label>Enquiry title</label><input id="leadTitle" placeholder="Interested in Kanchipuram silk saree">
+            <label>Channel</label><select id="leadChannel"><option>showroom</option><option>website</option><option>phone</option><option>social</option><option>other</option></select>
+            <label>Assign to staff user ID (optional)</label><input id="leadAssignee" type="number">
+            <label>Expected value (₹)</label><input id="leadValue" type="number" min="0" step="0.01">
+            <button id="createLeadBtn" style="margin-top:14px">Create lead</button><p id="leadMessage" class="muted"></p>
+          </div>
+          <div class="panel"><h2>Follow-up task</h2>
+            <label>Lead ID</label><input id="followLeadId" type="number">
+            <label>Customer ID (if no lead)</label><input id="followCustomerId" type="number">
+            <label>Assigned staff user ID</label><input id="followAssignee" type="number">
+            <label>Due date and time</label><input id="followDue" type="datetime-local">
+            <label>Notes</label><textarea id="followNotes"></textarea>
+            <button id="createFollowBtn" style="margin-top:14px">Schedule follow-up</button><p id="followMessage" class="muted"></p>
+          </div>
+          <div class="panel wide"><h2>Lead pipeline</h2><div class="row crm-date-filters"><label>Created from <input id="leadDateFrom" type="date"></label><label>Created to <input id="leadDateTo" type="date"></label><button class="secondary" id="refreshLeads">Refresh leads</button></div><div id="leadList" class="list"></div><div class="row crm-pagination"><button class="secondary" id="leadPrevious" type="button">‹ Previous</button><span id="leadPageInfo" class="muted"></span><button class="secondary" id="leadNext" type="button">Next ›</button></div></div>
+          <div class="panel wide"><h2>Follow-up queue</h2><div class="row crm-date-filters"><label>Due from <input id="followDateFrom" type="date"></label><label>Due to <input id="followDateTo" type="date"></label><select id="followFilter"><option value="">All follow-ups</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="overdue">Overdue</option></select><button class="secondary" id="refreshFollowups">Refresh follow-ups</button></div><div id="followList" class="list"></div><div class="row crm-pagination"><button class="secondary" id="followPrevious" type="button">‹ Previous</button><span id="followPageInfo" class="muted"></span><button class="secondary" id="followNext" type="button">Next ›</button></div></div>
+
+        </div>
         </div>
       </section>
 
@@ -1047,29 +1075,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
             <button id="createSegmentBtn" style="margin-top:14px">Save segment</button>
           </div>
           <div class="panel"><h2>Segment customers</h2><div id="segmentMemberTitle" class="muted">Choose a segment to view matching customers.</div><div id="segmentMembers" class="list"></div></div>
-        </div>
-      </section>
-
-      <section id="leads" class="section">
-        <div class="grid">
-          <div class="panel"><h2>Create enquiry / lead</h2>
-            <label>Customer ID (optional)</label><input id="leadCustomerId" type="number">
-            <label>Enquiry title</label><input id="leadTitle" placeholder="Interested in Kanchipuram silk saree">
-            <label>Channel</label><select id="leadChannel"><option>showroom</option><option>website</option><option>phone</option><option>social</option><option>other</option></select>
-            <label>Assign to staff user ID (optional)</label><input id="leadAssignee" type="number">
-            <label>Expected value (₹)</label><input id="leadValue" type="number" min="0" step="0.01">
-            <button id="createLeadBtn" style="margin-top:14px">Create lead</button><p id="leadMessage" class="muted"></p>
-          </div>
-          <div class="panel"><h2>Follow-up task</h2>
-            <label>Lead ID</label><input id="followLeadId" type="number">
-            <label>Customer ID (if no lead)</label><input id="followCustomerId" type="number">
-            <label>Assigned staff user ID</label><input id="followAssignee" type="number">
-            <label>Due date and time</label><input id="followDue" type="datetime-local">
-            <label>Notes</label><textarea id="followNotes"></textarea>
-            <button id="createFollowBtn" style="margin-top:14px">Schedule follow-up</button><p id="followMessage" class="muted"></p>
-          </div>
-          <div class="panel wide"><h2>Lead pipeline</h2><button class="secondary" id="refreshLeads">Refresh leads</button><div id="leadList" class="list"></div></div>
-          <div class="panel wide"><h2>Follow-up queue</h2><div class="row"><select id="followFilter"><option value="">All follow-ups</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="overdue">Overdue</option></select><button class="secondary" id="refreshFollowups">Refresh follow-ups</button></div><div id="followList" class="list"></div></div>
         </div>
       </section>
 
@@ -1310,11 +1315,23 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(btn.dataset.tab==="registeredUsers")loadRegisteredUsers().catch(e=>message("registeredUserSummary",e.message));
     if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
     if(btn.dataset.tab==="chatHistory")loadChatHistory().catch(e=>message("chatHistorySummary",e.message));
-    if(btn.dataset.tab==="customers"){loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
+    if(btn.dataset.tab==="customers"){loadCustomers().catch(e=>message("customerMessage",e.message));loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
     if(btn.dataset.tab==="tryonHistory"&&["super_admin","admin","staff"].includes(user?.role))loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
+  document.querySelectorAll("[data-crm-view]").forEach(tab=>tab.addEventListener("click",()=>{
+    const view=tab.dataset.crmView;
+    document.querySelectorAll("[data-crm-view]").forEach(item=>{
+      const active=item===tab;
+      item.classList.toggle("active",active);
+      item.setAttribute("aria-selected",String(active));
+    });
+    $("crmCustomersView").classList.toggle("hidden",view!=="customers");
+    $("crmLeadsView").classList.toggle("hidden",view!=="leads");
+    if(view==="leads"){loadLeads().catch(e=>message("leadMessage",e.message));loadFollowups().catch(e=>message("followMessage",e.message));}
+    else {loadCustomers().catch(e=>message("customerMessage",e.message));loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
+  }));
   document.getElementById("sidebarLogoutBtn")?.addEventListener("click",()=>document.getElementById("logoutBtn")?.click());
   const tryonHistoryPageSize=20;
   let tryonHistoryOffset=0;
@@ -1453,7 +1470,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       $("emailMessage").textContent=data.error_message||"";
     }catch(e){message("emailMessage",e.message);}
   }
-  $("loadMoreCustomers").onclick=()=>loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));
+  
   $("composeEmailMode").onchange=()=>{const mode=$("composeEmailMode").value;$("composeSingleWrap").classList.toggle("hidden",mode!=="one");$("composeMultiWrap").classList.toggle("hidden",mode!=="selected");$("composeFilters").classList.toggle("hidden",mode!=="filtered");$("composeCustomWrap").classList.toggle("hidden",mode!=="custom");};
   function updateChannelFields(){const email=$("channelEmail").checked,sms=$("channelSms").checked,wa=$("channelWhatsapp").checked;$("emailSubjectWrap").classList.toggle("hidden",!email);$("smsTemplateWrap").classList.toggle("hidden",!sms);$("whatsappTemplateWrap").classList.toggle("hidden",!wa);$("emailSignatureSelect").closest(".wide")?.classList.toggle("hidden",!email);}
   ["channelEmail","channelSms","channelWhatsapp"].forEach(id=>$(id).onchange=updateChannelFields);updateChannelFields();
@@ -2382,20 +2399,25 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
   async function loadRegisteredUserDetail(customerId){const root=$("registeredUserDetail");root.textContent="Loading user details…";try{const data=await request("/admin/crm/customers/"+customerId),customer=data.customer;root.innerHTML="";const heading=document.createElement("h3");heading.textContent=customer.full_name+" · Customer details";root.append(heading);const contact=document.createElement("p");contact.textContent=[customer.email,customer.phone].filter(Boolean).join(" · ");root.append(contact);const addrs=document.createElement("div"),ah=document.createElement("h4");ah.textContent="Saved addresses";addrs.append(ah);(data.addresses||[]).forEach(a=>{const p=document.createElement("p");p.textContent=[a.full_name,a.phone,a.address_line1,a.address_line2,a.city,a.state,a.postal_code,a.country,a.is_default?"(Default)":""].filter(Boolean).join(", ");addrs.append(p);});if(!(data.addresses||[]).length)addrs.append(document.createTextNode("No saved addresses."));root.append(addrs);const orders=document.createElement("div"),oh=document.createElement("h4");oh.textContent="Orders";orders.append(oh);(data.orders||[]).forEach(o=>{const p=document.createElement("p");p.textContent=[o.order_number,o.status,o.payment_status,"₹"+Number(o.grand_total||0).toLocaleString("en-IN"),o.created_at?new Date(o.created_at).toLocaleDateString("en-IN"):""].join(" · ");orders.append(p);});if(!(data.orders||[]).length)orders.append(document.createTextNode("No orders."));root.append(orders);const wish=document.createElement("div"),wh=document.createElement("h4");wh.textContent="Wishlist";wish.append(wh);(data.wishlist||[]).forEach(w=>{const p=document.createElement("p");p.textContent=w.product_name+" · ₹"+Number(w.price||0).toLocaleString("en-IN");wish.append(p);});if(!(data.wishlist||[]).length)wish.append(document.createTextNode("No wishlist items."));root.append(wish);}catch(error){root.textContent=error.message;}}
   $("exportRegisteredUsers").onclick=async()=>{const button=$("exportRegisteredUsers");button.disabled=true;try{const response=await fetch(api()+"/admin/registered-users/export?"+registeredUserQuery().replace(/(?:^|&)limit=\\d+|(?:^|&)offset=\\d+/g,"").replace(/^&/,""),{headers:token?{Authorization:"Bearer "+token}:{}});if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.detail||"Excel export failed.");}const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="vkt-registered-users.xlsx";document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);message("registeredUserSummary","Excel export downloaded.",true);}catch(error){message("registeredUserSummary",error.message);}finally{button.disabled=false;}};
   $("applyRegisteredUserFilters").onclick=()=>{registeredUsersOffset=0;loadRegisteredUsers();};$("refreshRegisteredUsers").onclick=loadRegisteredUsers;$("registeredUsersPrev").onclick=()=>{registeredUsersOffset=Math.max(0,registeredUsersOffset-registeredUsersLimit);loadRegisteredUsers();};$("registeredUsersNext").onclick=()=>{if(registeredUsersOffset+registeredUsersLimit<registeredUsersTotal){registeredUsersOffset+=registeredUsersLimit;loadRegisteredUsers();}};$("clearRegisteredUserFilters").onclick=()=>{["registeredUserSearch","registeredUserStatus","registeredUserFrom","registeredUserTo","registeredUserOrders","registeredUserWishlist"].forEach(id=>$(id).value="");registeredUsersOffset=0;loadRegisteredUsers();};
+  const crmPageSize=20;let leadOffset=0,followOffset=0;
+  function crmDateParams(params,fromId,toId){const from=$(fromId)?.value,to=$(toId)?.value;if(from&&to&&to<from)throw new Error("End date must be on or after start date.");if(from)params.set("created_after",from+"T00:00:00");if(to)params.set("created_before",to+"T00:00:00");}
   async function loadCustomers(q="",append=false){
     if(!append){customerOffset=0;customerQuery=q;$("customerList").innerHTML="";}
-    const params=new URLSearchParams({limit:"50",offset:String(customerOffset)});if(customerQuery)params.set("q",customerQuery);
+    const params=new URLSearchParams({limit:String(crmPageSize),offset:String(customerOffset)});if(customerQuery)params.set("q",customerQuery);
     if($("customerLifecycle").value)params.set("lifecycle_status",$("customerLifecycle").value);
     if($("customerSourceFilter").value)params.set("source",$("customerSourceFilter").value);
     if($("customerConsentFilter").value!=="")params.set("consent",$("customerConsentFilter").value);
-    const rows=await request("/admin/crm/customers?"+params.toString());customerHasMore=rows.length===50;
+    crmDateParams(params,"customerDateFrom","customerDateTo");
+    const rows=await request("/admin/crm/customers?"+params.toString());customerHasMore=rows.length===crmPageSize;
     rows.forEach(c=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div"),strong=document.createElement("strong");strong.textContent=c.full_name;
       const sub=document.createElement("div");sub.className="muted";sub.textContent=[c.phone,c.email,c.source,"Orders: "+c.order_count,"Lifetime: ₹"+Number(c.lifetime_value).toLocaleString("en-IN",{minimumFractionDigits:2}),c.last_order_at?"Last order: "+new Date(c.last_order_at).toLocaleDateString():"No orders"].filter(Boolean).join(" · ");info.append(strong,sub);
       const actions=document.createElement("div");actions.className="row";actions.style.flex="0 0 auto";const tag=document.createElement("span");tag.className="status";tag.textContent=c.lifecycle_status;
       const view=document.createElement("button");view.className="secondary";view.textContent="View 360";view.onclick=()=>loadCustomer360(c.id);actions.append(tag,view);el.append(info,actions);$("customerList").append(el);});
-    customerOffset+=rows.length;$("loadMoreCustomers").classList.toggle("hidden",!customerHasMore);$("customerPageInfo").textContent=customerOffset+" customers loaded";
-    if(!customerOffset)$("customerList").textContent="No customers match these filters.";
+    $("customerPrevious").disabled=customerOffset===0;$("customerNext").disabled=!customerHasMore;$("customerPageInfo").textContent="Page "+(Math.floor(customerOffset/crmPageSize)+1);
+    if(!rows.length)$("customerList").textContent="No customers match these filters.";
   }
+  $("customerPrevious").onclick=()=>{customerOffset=Math.max(0,customerOffset-crmPageSize);loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));};
+  $("customerNext").onclick=()=>{if(customerHasMore){customerOffset+=crmPageSize;loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));}};
   async function loadCustomer360(id){
     try{const p=await request("/admin/crm/customers/"+id),c=p.customer,s=p.summary||{},root=$("customer360");root.innerHTML="";
       const heading=document.createElement("h3");heading.textContent=c.full_name;
@@ -2421,15 +2443,27 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     catch(e){message("followMessage",e.message);}
   };
   async function loadLeads(){
-    const rows=await request("/admin/crm/leads");$("leadList").innerHTML="";
-    rows.forEach(l=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=l.title;const sub=document.createElement("div");sub.className="muted";sub.textContent="Lead #"+l.id+" · "+l.enquiry_channel;info.append(strong,sub);const select=document.createElement("select");["new","contacted","interested","converted","lost"].forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;o.selected=s===l.stage;select.append(o)});select.onchange=async()=>{try{await request("/admin/crm/leads/"+l.id+"/stage",{method:"PATCH",body:JSON.stringify({stage:select.value})});}catch(e){alert(e.message)}};el.append(info,select);$("leadList").append(el);});
+    const params=new URLSearchParams({limit:String(crmPageSize),offset:String(leadOffset)});crmDateParams(params,"leadDateFrom","leadDateTo");
+    const rows=await request("/admin/crm/leads?"+params.toString());$("leadList").innerHTML="";
+    rows.forEach(l=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=l.title;const sub=document.createElement("div");sub.className="muted";sub.textContent="Lead #"+l.id+" · "+l.enquiry_channel+" · "+new Date(l.created_at).toLocaleDateString();info.append(strong,sub);const select=document.createElement("select");["new","contacted","interested","converted","lost"].forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;o.selected=s===l.stage;select.append(o)});select.onchange=async()=>{try{await request("/admin/crm/leads/"+l.id+"/stage",{method:"PATCH",body:JSON.stringify({stage:select.value})});}catch(e){alert(e.message)}};el.append(info,select);$("leadList").append(el);});
+    $("leadPrevious").disabled=leadOffset===0;$("leadNext").disabled=rows.length<crmPageSize;$("leadPageInfo").textContent="Page "+(Math.floor(leadOffset/crmPageSize)+1);if(!rows.length)$("leadList").textContent="No leads match these dates.";
   }
+  $("leadPrevious").onclick=()=>{leadOffset=Math.max(0,leadOffset-crmPageSize);loadLeads().catch(e=>message("leadMessage",e.message));};
+  $("leadNext").onclick=()=>{leadOffset+=crmPageSize;loadLeads().catch(e=>message("leadMessage",e.message));};
+  ["leadDateFrom","leadDateTo"].forEach(id=>$(id).addEventListener("change",()=>{leadOffset=0;loadLeads().catch(e=>message("leadMessage",e.message));}));
   async function loadFollowups(){
-    const filter=$("followFilter").value;const rows=await request("/admin/crm/follow-ups"+(filter==="overdue"?"?overdue_only=true":filter?"?status="+encodeURIComponent(filter):""));$("followList").innerHTML="";
+    const params=new URLSearchParams({limit:String(crmPageSize),offset:String(followOffset)}),filter=$("followFilter").value;
+    if(filter==="overdue")params.set("overdue_only","true");else if(filter)params.set("status",filter);
+    const from=$("followDateFrom").value,to=$("followDateTo").value;if(from&&to&&to<from)throw new Error("End date must be on or after start date.");if(from)params.set("due_after",from+"T00:00:00");if(to)params.set("due_before",to+"T23:59:59");
+    const rows=await request("/admin/crm/follow-ups?"+params.toString());$("followList").innerHTML="";
     rows.forEach(f=>{const el=document.createElement("div");el.className="item";const info=document.createElement("div");const strong=document.createElement("strong");strong.textContent=f.notes||("Follow-up #"+f.id);const sub=document.createElement("div");sub.className="muted";sub.textContent=new Date(f.due_at).toLocaleString()+" · "+f.status;info.append(strong,sub);const btn=document.createElement("button");btn.className="secondary";btn.textContent="Complete";btn.disabled=f.status!=="pending";btn.onclick=async()=>{try{await request("/admin/crm/follow-ups/"+f.id+"/status",{method:"PATCH",body:JSON.stringify({status:"completed"})});await loadFollowups();}catch(e){alert(e.message)}};const edit=document.createElement("button");edit.className="secondary";edit.textContent="Reschedule";edit.disabled=f.status!=="pending";edit.onclick=async()=>{const current=new Date(f.due_at);const value=prompt("Enter new due date/time (YYYY-MM-DDTHH:mm)",current.toISOString().slice(0,16));if(!value)return;const due=new Date(value);if(Number.isNaN(due.getTime())){alert("Invalid date/time");return}try{await request("/admin/crm/follow-ups/"+f.id,{method:"PATCH",body:JSON.stringify({due_at:due.toISOString()})});await loadFollowups()}catch(e){alert(e.message)}};el.append(info,btn,edit);$("followList").append(el);});
+    $("followPrevious").disabled=followOffset===0;$("followNext").disabled=rows.length<crmPageSize;$("followPageInfo").textContent="Page "+(Math.floor(followOffset/crmPageSize)+1);if(!rows.length)$("followList").textContent="No follow-ups match these filters.";
   }
-  $("refreshLeads").onclick=()=>loadLeads().catch(e=>message("leadMessage",e.message));
-  $("refreshFollowups").onclick=()=>loadFollowups().catch(e=>message("followMessage",e.message));
+  $("followPrevious").onclick=()=>{followOffset=Math.max(0,followOffset-crmPageSize);loadFollowups().catch(e=>message("followMessage",e.message));};
+  $("followNext").onclick=()=>{followOffset+=crmPageSize;loadFollowups().catch(e=>message("followMessage",e.message));};
+  ["followDateFrom","followDateTo","followFilter"].forEach(id=>$(id).addEventListener("change",()=>{followOffset=0;loadFollowups().catch(e=>message("followMessage",e.message));}));
+  $("refreshLeads").onclick=()=>{leadOffset=0;loadLeads().catch(e=>message("leadMessage",e.message));};
+  $("refreshFollowups").onclick=()=>{followOffset=0;loadFollowups().catch(e=>message("followMessage",e.message));};
 
 
   async function loadLiveUsers(){
