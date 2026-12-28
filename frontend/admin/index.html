@@ -707,7 +707,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <button data-tab="liveUsers">Live Users Activity</button>
         <button data-tab="chatHistory" id="chatHistoryTab">AI Chat History</button>
         <button data-tab="segments">Customer Segments</button>
-        <button data-tab="leads">Leads & Follow-ups</button>
         <button data-tab="cms" id="cmsTab">Website Designer</button>
         
         
@@ -964,6 +963,11 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       </section>
 
       <section id="customers" class="section">
+        <div class="row crm-workspace-tabs" role="tablist" aria-label="CRM workspace" style="margin-bottom:14px">
+          <button type="button" class="secondary crm-workspace-tab active" data-crm-view="customers" aria-selected="true">Customers & CRM</button>
+          <button type="button" class="secondary crm-workspace-tab" data-crm-view="leads" aria-selected="false">Leads & Follow-ups</button>
+        </div>
+        <div id="crmCustomersView" class="crm-workspace-view">
         <div class="grid">
           <div class="panel"><h2>Add showroom / phone enquiry</h2>
             <label>Customer name</label><input id="customerName">
@@ -982,10 +986,32 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <div class="panel" style="margin-top:16px" id="crmReportsPanel">
           <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM insights & reminders</h2><p class="muted">Acquisition, lead pipeline, engagement and follow-up workload — all in one workspace.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh insights</button></div>
 
-          <div class="row" style="justify-content:space-between;align-items:center"><div><h2>CRM Reports & Reminders</h2><p class="muted">Customer acquisition, lead pipeline, engagement and follow-up workload.</p></div><button class="secondary" id="refreshCrmReports" type="button">Refresh reports</button></div>
           <div id="crmReportCards" class="grid" style="margin-top:14px"></div>
           <div class="grid" style="margin-top:14px"><div class="panel"><h3>Lead pipeline</h3><div id="crmLeadReport" class="list"></div></div><div class="panel"><h3>Customers by source</h3><div id="crmSourceReport" class="list"></div></div><div class="panel"><h3>Most viewed products · 30 days</h3><div id="crmProductReport" class="list"></div></div><div class="panel"><h3>Customer activity · 30 days</h3><div id="crmActivityReport" class="list"></div></div><div class="panel wide"><h3>Follow-up reminders · overdue and due within 24 hours</h3><div id="crmDueReminders" class="list"></div></div></div>
           <p id="crmReportMessage" class="muted" aria-live="polite"></p>
+
+        </div>
+        </div>
+        <div id="crmLeadsView" class="crm-workspace-view hidden">
+<div class="grid">
+          <div class="panel"><h2>Create enquiry / lead</h2>
+            <label>Customer ID (optional)</label><input id="leadCustomerId" type="number">
+            <label>Enquiry title</label><input id="leadTitle" placeholder="Interested in Kanchipuram silk saree">
+            <label>Channel</label><select id="leadChannel"><option>showroom</option><option>website</option><option>phone</option><option>social</option><option>other</option></select>
+            <label>Assign to staff user ID (optional)</label><input id="leadAssignee" type="number">
+            <label>Expected value (₹)</label><input id="leadValue" type="number" min="0" step="0.01">
+            <button id="createLeadBtn" style="margin-top:14px">Create lead</button><p id="leadMessage" class="muted"></p>
+          </div>
+          <div class="panel"><h2>Follow-up task</h2>
+            <label>Lead ID</label><input id="followLeadId" type="number">
+            <label>Customer ID (if no lead)</label><input id="followCustomerId" type="number">
+            <label>Assigned staff user ID</label><input id="followAssignee" type="number">
+            <label>Due date and time</label><input id="followDue" type="datetime-local">
+            <label>Notes</label><textarea id="followNotes"></textarea>
+            <button id="createFollowBtn" style="margin-top:14px">Schedule follow-up</button><p id="followMessage" class="muted"></p>
+          </div>
+          <div class="panel wide"><h2>Lead pipeline</h2><button class="secondary" id="refreshLeads">Refresh leads</button><div id="leadList" class="list"></div></div>
+          <div class="panel wide"><h2>Follow-up queue</h2><div class="row"><select id="followFilter"><option value="">All follow-ups</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="overdue">Overdue</option></select><button class="secondary" id="refreshFollowups">Refresh follow-ups</button></div><div id="followList" class="list"></div></div>
 
         </div>
       </section>
@@ -1047,29 +1073,6 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
             <button id="createSegmentBtn" style="margin-top:14px">Save segment</button>
           </div>
           <div class="panel"><h2>Segment customers</h2><div id="segmentMemberTitle" class="muted">Choose a segment to view matching customers.</div><div id="segmentMembers" class="list"></div></div>
-        </div>
-      </section>
-
-      <section id="leads" class="section">
-        <div class="grid">
-          <div class="panel"><h2>Create enquiry / lead</h2>
-            <label>Customer ID (optional)</label><input id="leadCustomerId" type="number">
-            <label>Enquiry title</label><input id="leadTitle" placeholder="Interested in Kanchipuram silk saree">
-            <label>Channel</label><select id="leadChannel"><option>showroom</option><option>website</option><option>phone</option><option>social</option><option>other</option></select>
-            <label>Assign to staff user ID (optional)</label><input id="leadAssignee" type="number">
-            <label>Expected value (₹)</label><input id="leadValue" type="number" min="0" step="0.01">
-            <button id="createLeadBtn" style="margin-top:14px">Create lead</button><p id="leadMessage" class="muted"></p>
-          </div>
-          <div class="panel"><h2>Follow-up task</h2>
-            <label>Lead ID</label><input id="followLeadId" type="number">
-            <label>Customer ID (if no lead)</label><input id="followCustomerId" type="number">
-            <label>Assigned staff user ID</label><input id="followAssignee" type="number">
-            <label>Due date and time</label><input id="followDue" type="datetime-local">
-            <label>Notes</label><textarea id="followNotes"></textarea>
-            <button id="createFollowBtn" style="margin-top:14px">Schedule follow-up</button><p id="followMessage" class="muted"></p>
-          </div>
-          <div class="panel wide"><h2>Lead pipeline</h2><button class="secondary" id="refreshLeads">Refresh leads</button><div id="leadList" class="list"></div></div>
-          <div class="panel wide"><h2>Follow-up queue</h2><div class="row"><select id="followFilter"><option value="">All follow-ups</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="overdue">Overdue</option></select><button class="secondary" id="refreshFollowups">Refresh follow-ups</button></div><div id="followList" class="list"></div></div>
         </div>
       </section>
 
@@ -1315,6 +1318,18 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(btn.dataset.tab==="tryonHistory"&&["super_admin","admin","staff"].includes(user?.role))loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
   });
+  document.querySelectorAll("[data-crm-view]").forEach(tab=>tab.addEventListener("click",()=>{
+    const view=tab.dataset.crmView;
+    document.querySelectorAll("[data-crm-view]").forEach(item=>{
+      const active=item===tab;
+      item.classList.toggle("active",active);
+      item.setAttribute("aria-selected",String(active));
+    });
+    $("crmCustomersView").classList.toggle("hidden",view!=="customers");
+    $("crmLeadsView").classList.toggle("hidden",view!=="leads");
+    if(view==="leads"){loadLeads().catch(e=>message("leadMessage",e.message));loadFollowups().catch(e=>message("followMessage",e.message));}
+    else {loadCustomers().catch(e=>message("customerMessage",e.message));loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
+  }));
   document.getElementById("sidebarLogoutBtn")?.addEventListener("click",()=>document.getElementById("logoutBtn")?.click());
   const tryonHistoryPageSize=20;
   let tryonHistoryOffset=0;
