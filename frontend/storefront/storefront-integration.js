@@ -10,7 +10,8 @@ if(!document.getElementById('vkt-storefront-header-interaction-fix')){
  document.head.appendChild(style);
 }
 
-let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
+const isVktKioskSession=new URLSearchParams(location.search).get('vktKiosk')==='1';
+let token=isVktKioskSession?'':(localStorage.getItem('vkt_access_token')||''), products=[], categories=[];
 let pendingGuestProductAction=null;
 let resendTimer=null,resendUntil=0;
 function stopResendTimer(){
@@ -55,7 +56,7 @@ function vktPageKey(){
 function sendVktActivity(eventType='heartbeat',extra={}){
  if(!vktSessionId)return;
  const headers={'Content-Type':'application/json','X-VKT-Session':vktSessionId};
- if(token)headers.Authorization='Bearer '+token;
+ if(token&&!isVktKioskSession)headers.Authorization='Bearer '+token;
  fetch(API+'/activity',{method:'POST',headers,keepalive:true,body:JSON.stringify({event_type:eventType,page_key:vktPageKey(),...extra})}).catch(()=>{});
 }
 
@@ -841,12 +842,25 @@ async function openWishlist(){
 function ensureLogin(){if(syncStorefrontToken())return true;login();return false;}
 function requestGuestProductAction(product,action,options={}){if(syncStorefrontToken())return false;pendingGuestProductAction={productId:Number(product.id),action,variantId:options.variantId||null,quantity:Math.max(1,Number(options.quantity||1)),pricingMode:options.pricingMode||'retail'};const viewer=document.getElementById('vkt-product-viewer');if(viewer)viewer.style.display='none';login();return true;}
 async function completeGuestProductAction(){const intent=pendingGuestProductAction;pendingGuestProductAction=null;if(!intent)return;const product=products.find(item=>Number(item.id)===intent.productId);if(!product){note('The selected product is no longer available. Please select it again.');return;}if(intent.action==='cart'){await add(product,intent.variantId,null,intent.quantity,intent.pricingMode);return;}if(intent.action==='buy'){if(await add(product,intent.variantId,null,intent.quantity,intent.pricingMode))showCart();return;}if(intent.action==='wishlist'){await wish(product,null);return;}if(intent.action==='tryon')tryOn(product,intent.variantId);}
-window.addEventListener('message',event=>{
- if(event.origin!==location.origin||event.data?.type!=='VKT_ADMIN_KIOSK_AUTH'||typeof event.data.token!=='string')return;
- token=event.data.token;
- try{sessionStorage.setItem('vkt_admin_handoff_token',token);localStorage.setItem('vkt_access_token',token);}catch(_){}
- tryOn(null);
-});
+if(isVktKioskSession){
+ let kioskAuthReceived=false;
+ const announceKioskReady=()=>{
+  if(kioskAuthReceived||!window.opener)return;
+  window.opener.postMessage({type:'VKT_KIOSK_AUTH_READY'},location.origin);
+ };
+ window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==window.opener||event.data?.type!=='VKT_ADMIN_KIOSK_AUTH'||typeof event.data.token!=='string'||!event.data.token.trim())return;
+  kioskAuthReceived=true;token=event.data.token;
+  try{sessionStorage.setItem('vkt_admin_handoff_token',token);}catch(_){}
+  tryOn(null);
+ });
+ announceKioskReady();
+ const kioskReadyTimer=setInterval(()=>{
+  if(kioskAuthReceived||!window.opener){clearInterval(kioskReadyTimer);return;}
+  announceKioskReady();
+ },500);
+ setTimeout(()=>clearInterval(kioskReadyTimer),15000);
+}
 async function add(p,variantId,button,quantity=1,pricingMode='retail'){
  if(!ensureLogin())return false;
  setBusy(button,true,'Adding…');try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity,pricing_mode:pricingMode})});await refreshCartBadge();showActionToast('Added to cart');return true;}
@@ -1084,7 +1098,8 @@ function tryOn(product, preferredVariantId=null){
    if(!blob.type.startsWith('image/'))throw new Error('The Try-On service did not return a valid generated image.');
    if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);
    showGeneratedResult(previewUrl,finalResultUrl);
-   setStatus('Your VKT Virtual Try-On is ready and saved to your history.');
+   const providerLabel=completedJob.provider==='GPT'?(completedJob.model||'GPT Image 2.6'):completedJob.provider==='Pruna AI'?'Pruna AI':'AI provider';
+   setStatus('Your VKT Virtual Try-On is ready and saved to your history. Generated using '+providerLabel+'.');
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
   finally{busy=false;updateGenerate();}
  };
