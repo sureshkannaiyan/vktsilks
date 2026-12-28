@@ -1346,6 +1346,96 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 @media(max-width:900px){.vkt-filter-controls{grid-template-columns:repeat(2,minmax(0,1fr))!important}.vkt-filter-actions{grid-column:1/-1!important}.vkt-filter-actions button{flex:1 1 0!important}}
 @media(max-width:600px){.vkt-catalog-toolbar{gap:12px!important}.vkt-catalog-toolbar form#vkt-product-search-form.vkt-search-row{grid-template-columns:minmax(0,1fr) 56px!important;grid-template-rows:56px!important;height:56px!important;min-height:56px!important}.vkt-catalog-toolbar form#vkt-product-search-form input#q{height:56px!important;min-height:56px!important;font-size:16px!important}.vkt-catalog-toolbar form#vkt-product-search-form button#vkt-product-search-submit{width:56px!important;min-width:56px!important;max-width:56px!important;height:56px!important;min-height:56px!important}.vkt-filter-controls{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px 10px!important}.vkt-filter-controls>label{min-width:0!important}.vkt-filter-actions{grid-column:1/-1!important;width:100%!important}.vkt-filter-actions button{width:100%!important}}
 </style>
+
+<style id="vkt-customer-catalogue-toolbar-alignment-final">
+/* Keep the signed-in catalogue toolbar structurally identical to the public storefront.
+   The legacy customer-dashboard grid placed nested search and filter controls in the
+   same grid row, causing the Category and Minimum price labels to collide. */
+body.vkt-customer-catalogue-mode #shop .vkt-catalog-toolbar{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  gap:14px!important;
+  width:100%!important;
+  min-width:0!important;
+  position:relative!important;
+}
+body.vkt-customer-catalogue-mode #shop .vkt-search-control{
+  display:block!important;
+  grid-column:auto!important;
+  width:100%!important;
+  min-width:0!important;
+}
+body.vkt-customer-catalogue-mode #shop .vkt-filter-controls{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.2fr) minmax(130px,.9fr) minmax(130px,.9fr) minmax(150px,1fr) minmax(110px,auto)!important;
+  grid-auto-flow:row!important;
+  align-items:end!important;
+  gap:12px!important;
+  width:100%!important;
+  min-width:0!important;
+}
+body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  justify-content:flex-end!important;
+  gap:7px!important;
+  float:none!important;
+  position:static!important;
+  width:100%!important;
+  min-width:0!important;
+  margin:0!important;
+  white-space:normal!important;
+}
+body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label select,
+body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label input{
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  box-sizing:border-box!important;
+}
+body.vkt-customer-catalogue-mode #shop .vkt-filter-actions{
+  display:flex!important;
+  align-items:stretch!important;
+  justify-content:flex-end!important;
+  grid-column:auto!important;
+  width:auto!important;
+  min-width:0!important;
+  margin:0!important;
+}
+body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important}
+@media(max-width:900px){
+  body.vkt-customer-catalogue-mode #shop .vkt-filter-controls{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:12px 10px!important;
+  }
+  body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label:first-child,
+  body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label:nth-child(4){
+    grid-column:1/-1!important;
+  }
+  body.vkt-customer-catalogue-mode #shop .vkt-filter-actions{
+    grid-column:1/-1!important;
+    justify-content:flex-end!important;
+  }
+}
+@media(max-width:600px){
+  body.vkt-customer-catalogue-mode #shop .vkt-catalog-toolbar{gap:12px!important}
+  body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label{
+    font-size:12px!important;
+    line-height:1.3!important;
+  }
+  body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label select,
+  body.vkt-customer-catalogue-mode #shop .vkt-filter-controls>label input{
+    height:46px!important;
+    min-height:46px!important;
+    padding:0 10px!important;
+    font-size:14px!important;
+  }
+}
+</style>
+
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
