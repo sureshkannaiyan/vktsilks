@@ -879,7 +879,7 @@ function tryOn(product, preferredVariantId=null){
  '<main class="vkt-live-main"><div class="vkt-live-toolbar" id="vkt-live-toolbar"><button type="button" id="vkt-toggle-drawer">⌂ Change Product</button><div class="vkt-mode-switch"><button type="button" class="is-active" data-mode="catalogue">Virtual Try-On</button><button type="button" data-mode="cloth">My cloth</button></div><span id="vkt-camera-label">Front camera</span></div>'+
  '<div class="vkt-live-stage" id="vkt-live-stage"><video id="vkt-live-video" autoplay muted playsinline></video><img id="vkt-live-preview" alt="Captured photograph" hidden><div class="vkt-live-empty" id="vkt-live-empty"><span>✦</span><strong>Your camera preview will appear here</strong><small>Allow camera access to begin</small></div></div>'+
  '<div class="vkt-capture-strip" id="vkt-capture-strip"><div class="vkt-capture-card"><div><strong>1. Your photo</strong><small id="vkt-person-state">Required · full-length photo</small></div><button type="button" id="vkt-capture-person" disabled>◎ Capture</button><label>Upload<input type="file" id="vkt-person-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div><div class="vkt-capture-card vkt-garment-capture" id="vkt-garment-capture"><div><strong>2. Cloth photo</strong><small id="vkt-garment-state">Spread the cloth clearly in frame</small></div><button type="button" id="vkt-capture-garment" disabled>◎ Capture cloth</button><label>Upload<input type="file" id="vkt-garment-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div></div>'+
- '<div class="vkt-live-actions" id="vkt-live-actions"><button type="button" id="vkt-generate" disabled>✦ Generate Try-On</button></div> <p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><p class="vkt-kiosk-credit">Virtual Try-on by Menmozhi Technologies Pvt Ltd</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
+ '<div class="vkt-live-actions" id="vkt-live-actions"><button type="button" id="vkt-generate" disabled>✦ Generate Try-On</button> <button type="button" id="vkt-back-product">← Back to Product</button></div> <p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><p class="vkt-kiosk-credit">Virtual Try-on by Menmozhi Technologies Pvt Ltd</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
  document.body.append(overlay);
  if(kioskMode){
   const diagnostics=document.createElement('section');diagnostics.id='vkt-kiosk-test-diagnostics';
@@ -1063,6 +1063,15 @@ function tryOn(product, preferredVariantId=null){
   home.onclick=event=>returnToDashboard(event.currentTarget);$id('vkt-live-stage').append(home);
  }
  overlay.addEventListener('click',e=>{if(e.target===overlay)close();});document.addEventListener('keydown',onKey);
+ if(!kioskMode){
+  const backProduct=$id('vkt-back-product');
+  backProduct.hidden=false;
+  backProduct.onclick=()=>{
+   if(busy)return;
+   close();
+   showProductDetails(product);
+  };
+ }else{$id('vkt-back-product').hidden=true;}
  $id('vkt-toggle-drawer').onclick=()=>$id('vkt-product-drawer').classList.toggle('is-collapsed');
  $id('vkt-drawer-close').onclick=()=>$id('vkt-product-drawer').classList.add('is-collapsed');
  $id('vkt-picked-variant').onchange=e=>{selectedVariantId=e.target.value?Number(e.target.value):null;};
@@ -1909,5 +1918,17 @@ html{scroll-padding-top:12px}
   line-height:1.2!important;font-size:clamp(14px,4vw,17px)!important;
   font-weight:700!important;white-space:nowrap!important;
  }
+}
+`;document.head.append(style);})();
+
+
+/* Customer Try-On navigation: return to the originating product detail. */
+(()=>{if(document.getElementById('vkt-back-product-responsive-style'))return;const style=document.createElement('style');style.id='vkt-back-product-responsive-style';style.textContent=`
+#vkt-kiosk-mode .vkt-live-actions{display:flex!important;align-items:center!important;justify-content:center!important;gap:12px!important;flex-wrap:nowrap!important}
+#vkt-kiosk-mode #vkt-back-product{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:64px!important;height:64px!important;padding:12px 24px!important;border:1px solid #c99b43!important;border-radius:40px!important;background:#fffaf1!important;color:#702342!important;font-size:clamp(13px,1.5vw,20px)!important;font-weight:800!important;white-space:nowrap!important;box-shadow:0 5px 10px rgba(75,22,125,.12)!important}
+#vkt-kiosk-mode #vkt-back-product[hidden]{display:none!important}
+@media(max-width:700px){
+ #vkt-kiosk-mode .vkt-live-actions{min-height:0!important;height:auto!important;flex-direction:column!important;align-items:stretch!important;justify-content:center!important;gap:10px!important;padding:10px 12px!important}
+ #vkt-kiosk-mode #vkt-generate,#vkt-kiosk-mode #vkt-back-product{width:100%!important;min-width:0!important;max-width:none!important;min-height:56px!important;height:56px!important;padding:10px 16px!important;font-size:16px!important}
 }
 `;document.head.append(style);})();
