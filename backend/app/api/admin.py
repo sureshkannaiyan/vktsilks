@@ -2179,6 +2179,24 @@ def set_product_status(
     return {"id": product.id, "is_active": product.is_active}
 
 
+@router.delete("/products/{product_id}")
+def delete_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    order_usage = db.scalar(select(func.count()).select_from(OrderItem).where(OrderItem.product_id == product_id)) or 0
+    tryon_usage = db.scalar(select(func.count()).select_from(TryOnJob).where(TryOnJob.product_id == product_id)) or 0
+    if order_usage or tryon_usage:
+        raise HTTPException(status_code=409, detail="This product is linked to order or try-on history and cannot be permanently deleted. Unpublish it instead.")
+    db.delete(product)
+    _audit(db, actor, "product.deleted", "product", str(product_id), {"sku": product.sku, "name": product.name})
+    db.commit()
+    return {"id": product_id, "deleted": True}
+
 @router.patch("/products/bulk-status")
 def bulk_set_product_status(
     payload: ProductBulkStatusIn,
