@@ -35,9 +35,15 @@ def list_products(category: str | None = None, q: str | None = None, min_price: 
     stmt = select(Product).options(selectinload(Product.images), selectinload(Product.variants)).where(Product.is_active.is_(True))
     if category:
         stmt = stmt.where(Product.category == category)
-    if q:
-        pattern = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.sku.ilike(pattern), Product.description.ilike(pattern)))
+    if q and q.strip():
+        # Normalize the query and searched fields so product search behaves
+        # case-insensitively across supported database engines.
+        pattern = f"%{q.strip().casefold()}%"
+        stmt = stmt.where(or_(
+            func.lower(Product.name).like(pattern),
+            func.lower(Product.sku).like(pattern),
+            func.lower(Product.description).like(pattern),
+        ))
     base_price = func.coalesce(Product.sale_price, Product.price)
     if min_price is not None:
         stmt = stmt.where(base_price >= min_price)
