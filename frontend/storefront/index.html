@@ -2187,3 +2187,37 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
  #shop .vkt-catalog-toolbar .vkt-filter-actions{grid-column:1/-1!important;max-width:320px!important}
 }
 </style>
+
+<style id="vkt-hide-apply-filter-control">
+#shop #vkt-apply-filters{display:none!important}
+#shop .vkt-filter-actions{display:flex!important;justify-content:flex-end!important;grid-column:auto!important;width:auto!important;min-width:0!important}
+#shop #vkt-clear-filters{min-width:110px!important}
+@media(max-width:900px){#shop .vkt-filter-actions{grid-column:1/-1!important;justify-content:flex-end!important}}
+@media(max-width:600px){#shop .vkt-filter-actions{grid-column:1/-1!important;justify-content:flex-end!important}#shop #vkt-clear-filters{width:auto!important;min-width:120px!important}}
+</style>
+<script id="vkt-auto-apply-catalogue-filters">
+(function(){
+  function bindAutoFilters(){
+    var root=document.querySelector('#shop .vkt-catalog-toolbar');
+    if(!root || root.dataset.autoFilterBound==='1') return;
+    var apply=root.querySelector('#vkt-apply-filters');
+    if(!apply) return;
+    root.dataset.autoFilterBound='1';
+    ['#vkt-filter-category','#vkt-min-price','#vkt-max-price','#vkt-sort'].forEach(function(selector){
+      var field=root.querySelector(selector);
+      if(!field) return;
+      field.addEventListener('change',function(){apply.click();});
+      if(field.matches('input')){
+        var timer;
+        field.addEventListener('input',function(){
+          clearTimeout(timer);
+          timer=setTimeout(function(){apply.click();},350);
+        });
+      }
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',bindAutoFilters);
+  else bindAutoFilters();
+  document.addEventListener('vkt:catalogue-ready',bindAutoFilters);
+})();
+</script>
