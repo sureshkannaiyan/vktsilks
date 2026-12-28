@@ -2,6 +2,14 @@
 const API='/api/v1', $=s=>document.querySelector(s), $$=(s,root=document)=>[...root.querySelectorAll(s)];
 let token=localStorage.getItem('vkt_access_token')||'', products=[], categories=[];
 let pendingGuestProductAction=null;
+let resendTimer=null,resendUntil=0;
+function stopResendTimer(){
+ if(resendTimer!==null){
+  clearInterval(resendTimer);
+  resendTimer=null;
+ }
+}
+
 function syncStorefrontToken(){
  try{
   const stored=localStorage.getItem('vkt_access_token')||'';
