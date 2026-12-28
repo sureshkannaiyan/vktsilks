@@ -1327,6 +1327,23 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
  .vkt-search-row textarea#q{font-size:16px!important;padding:12px!important}
 }
 </style>
+
+<style id="vkt-catalog-search-toolbar-layout-fix">
+.vkt-catalog-toolbar{display:grid!important;grid-template-columns:minmax(0,1.25fr) minmax(130px,.9fr) minmax(130px,.9fr) minmax(150px,1fr) auto auto!important;align-items:end!important;gap:12px!important}
+.vkt-catalog-toolbar>.vkt-search-control{grid-column:1/-1!important;grid-row:1!important;min-width:0!important;position:relative!important;z-index:5!important;pointer-events:auto!important}
+.vkt-catalog-toolbar>.vkt-search-control>label{display:block;margin-bottom:7px}
+.vkt-search-row{display:flex!important;align-items:stretch!important;position:relative!important;z-index:6!important;width:100%!important;min-height:52px!important;overflow:visible!important;pointer-events:auto!important}
+.vkt-search-row input#q{display:block!important;flex:1 1 auto!important;width:1px!important;min-width:0!important;height:52px!important;box-sizing:border-box!important;padding:0 16px!important;border:1px solid #d9c8b4!important;border-right:0!important;border-radius:12px 0 0 12px!important;background:#fff!important;color:#342638!important;-webkit-text-fill-color:#342638!important;font:16px Arial,sans-serif!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important;touch-action:pan-y!important;user-select:text!important;-webkit-user-select:text!important;cursor:text!important}
+.vkt-search-row input#q:focus{outline:2px solid #9d124c!important;outline-offset:1px}
+.vkt-search-row input#q::placeholder{color:#756b66!important;opacity:1!important}
+.vkt-search-row button#vkt-product-search-submit{position:relative!important;z-index:7!important;flex:0 0 52px!important;width:52px!important;height:52px!important;margin:0!important;border-radius:0 12px 12px 0!important;pointer-events:auto!important;touch-action:manipulation!important}
+.vkt-catalog-toolbar>label{grid-row:2!important;min-width:0!important}
+.vkt-catalog-toolbar #vkt-apply-filters,.vkt-catalog-toolbar #vkt-clear-filters{grid-row:2!important;grid-column:auto!important;justify-self:stretch!important;min-width:94px!important;height:44px!important;align-self:end!important}
+.vkt-catalog-toolbar #vkt-apply-filters{grid-column:5!important}
+.vkt-catalog-toolbar #vkt-clear-filters{grid-column:6!important}
+@media(max-width:1050px){.vkt-catalog-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))!important}.vkt-catalog-toolbar>.vkt-search-control{grid-column:1/-1!important}.vkt-catalog-toolbar>label{grid-row:auto!important}.vkt-catalog-toolbar #vkt-apply-filters,.vkt-catalog-toolbar #vkt-clear-filters{grid-row:auto!important;grid-column:auto!important}}
+@media(max-width:700px){.vkt-catalog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}.vkt-catalog-toolbar>.vkt-search-control{grid-column:1/-1!important}.vkt-search-row,.vkt-search-row input#q,.vkt-search-row button#vkt-product-search-submit{min-height:56px!important;height:56px!important}.vkt-search-row input#q{font-size:16px!important}.vkt-catalog-toolbar>label{grid-row:auto!important}.vkt-catalog-toolbar #vkt-apply-filters,.vkt-catalog-toolbar #vkt-clear-filters{grid-row:auto!important;grid-column:auto!important;width:100%!important}}
+</style>
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
@@ -1427,7 +1444,7 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 </section>
 <section class="lower" id="shop"><h2>Shop by Category</h2><p>Explore traditional clothing and everyday textile essentials for the whole family.</p>
 <div class="vkt-catalog-toolbar" aria-label="Product catalogue filters">
- <div class="vkt-search-control"><label for="q">Search products</label><form class="vkt-search-row" id="vkt-product-search-form" role="search"><textarea id="q" maxlength="300" rows="2" placeholder="Describe or search products… e.g. maroon silk saree with gold border" autocomplete="off" aria-label="Search products"></textarea><button id="vkt-product-search-submit" type="submit" aria-label="Search products" title="Search products">⌕</button></form><p id="vkt-ai-search-help" class="muted" aria-live="polite">Search by product name, fabric, colour or category.</p></div>
+ <div class="vkt-search-control"><label for="q">Search products</label><form class="vkt-search-row" id="vkt-product-search-form" role="search"><input id="q" type="search" maxlength="300" placeholder="Search product name, fabric, colour or category…" autocomplete="off" aria-label="Search products" enterkeyhint="search"/><button id="vkt-product-search-submit" type="submit" aria-label="Search products" title="Search products">⌕</button></form><p id="vkt-ai-search-help" class="muted" aria-live="polite">Search by product name, fabric, colour or category.</p></div>
  <label>Category<select id="vkt-filter-category"><option value="">All collections</option></select></label>
  <label>Minimum price<input id="vkt-min-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Min"></label>
  <label>Maximum price<input id="vkt-max-price" type="number" min="0" step="1" inputmode="numeric" placeholder="₹ Max"></label>
