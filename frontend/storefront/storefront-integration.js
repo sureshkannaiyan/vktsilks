@@ -473,13 +473,15 @@ async function openCustomerShoppingDashboard(authenticatedUser){
  note('Welcome to VKT. Your shopping dashboard is ready.');
 }
 function login(){
+ // Keep the OTP timer cleanup local to the auth flow so modal re-renders never depend on an outer binding.
+ const clearAuthResendTimer=()=>{if(resendTimer!==null){clearInterval(resendTimer);resendTimer=null;}};
  const box=$('#account .modal');if(!box){note('Account sign-in is unavailable.');return;}
  const values={full_name:'',phone:'',email:'',password:'',otp:'',new_password:''};
  let mode='login';
  const render=()=>{
   // Re-rendering the auth modal must stop the previous OTP countdown before
   // replacing its DOM; otherwise resend controls can be left bound to detached nodes.
-  stopResendTimer();
+  clearAuthResendTimer();
   const reg=mode==='register'||mode==='register_verify';
   const verify=mode==='register_verify'||mode==='reset_verify';
   const reset=mode==='forgot'||mode==='reset_verify';
@@ -498,7 +500,7 @@ function login(){
     const remaining=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));
     countdown.textContent=remaining>0?'Resend available in '+remaining+' seconds.':'Didn’t receive the email?';
     resendButton.disabled=remaining>0;
-    if(remaining===0)stopResendTimer();
+    if(remaining===0)clearAuthResendTimer();
    };
    updateCountdown();
    resendTimer=setInterval(updateCountdown,1000);
@@ -578,8 +580,8 @@ function login(){
   };
   box.querySelectorAll('[data-auth-action]').forEach(control=>control.addEventListener('click',e=>{
    e.preventDefault();e.stopPropagation();
-   if(control.dataset.authAction==='switch'){stopResendTimer();resendUntil=0;mode=mode==='login'?'register':'login';values.password='';values.otp='';values.new_password='';render();}
-   else if(control.dataset.authAction==='forgot'){stopResendTimer();resendUntil=0;mode='forgot';values.password='';values.otp='';values.new_password='';render();}
+   if(control.dataset.authAction==='switch'){clearAuthResendTimer();resendUntil=0;mode=mode==='login'?'register':'login';values.password='';values.otp='';values.new_password='';render();}
+   else if(control.dataset.authAction==='forgot'){clearAuthResendTimer();resendUntil=0;mode='forgot';values.password='';values.otp='';values.new_password='';render();}
   }));
  };
  render();showModal('account');
