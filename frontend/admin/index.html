@@ -1369,9 +1369,16 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
   document.querySelectorAll(".nav [data-tab]").forEach(btn=>btn.addEventListener("click",closeMobileNav));
   $("openTryonKiosk").onclick=()=>{
     if(!user||!["super_admin","admin","staff"].includes(user.role)){alert("Virtual Try-On Kiosk is available to Super Admin, Admin and Staff accounts.");return;}
+    if(!token){alert("Your Admin session has expired. Please sign in again before opening the kiosk.");return;}
     const kiosk=window.open("/?vktKiosk=1","_blank");
     if(!kiosk){alert("Please allow pop-ups to open the Virtual Try-On Kiosk.");return;}
-    kiosk.addEventListener("load",()=>kiosk.postMessage({type:"VKT_ADMIN_KIOSK_AUTH",token},location.origin),{once:true});
+    const sendKioskToken=event=>{
+      if(event.origin!==location.origin||event.source!==kiosk||event.data?.type!=="VKT_KIOSK_AUTH_READY")return;
+      kiosk.postMessage({type:"VKT_ADMIN_KIOSK_AUTH",token},location.origin);
+      window.removeEventListener("message",sendKioskToken);
+    };
+    window.addEventListener("message",sendKioskToken);
+    window.setTimeout(()=>window.removeEventListener("message",sendKioskToken),20000);
   };
   $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;try{sessionStorage.removeItem("vkt_admin_handoff_token");}catch(_){}window.location.replace("https://vktsilksandsarees.in/");};
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
