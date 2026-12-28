@@ -1818,3 +1818,13 @@ fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configure
 @media(max-width:700px){#vkt-product-viewer{align-items:flex-start!important;padding:76px 10px 12px!important}#vkt-product-viewer>.vkt-detail-panel{width:100%!important;max-height:calc(100dvh - 90px)!important;margin:0 auto!important;border-radius:14px!important}#vkt-product-viewer .vkt-detail-close{top:0!important}}
 @media(prefers-reduced-motion:reduce){#vkt-product-viewer .vkt-variant-selection-required{animation:none!important}}
 `;document.head.append(style);})();
+
+
+/* Anchor the product-detail close control to the dialog corner, not the gallery grid. */
+(()=>{const style=document.createElement('style');style.id='vkt-product-detail-close-corner-fix';style.textContent=`
+#vkt-product-viewer>.vkt-detail-panel{position:relative!important}
+#vkt-product-viewer .vkt-detail-close{position:absolute!important;top:14px!important;right:14px!important;left:auto!important;bottom:auto!important;float:none!important;display:grid!important;place-items:center!important;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;margin:0!important;padding:0!important;border:1px solid rgba(105,31,61,.18)!important;border-radius:50%!important;background:#fffaf1!important;color:#702342!important;font-size:25px!important;line-height:1!important;z-index:100!important;cursor:pointer!important;box-shadow:0 3px 12px rgba(55,25,35,.12)!important}
+#vkt-product-viewer .vkt-detail-close:hover{background:#8e174b!important;color:#fff!important;border-color:#8e174b!important}
+#vkt-product-viewer .vkt-detail-close:focus-visible{outline:3px solid rgba(201,155,67,.55)!important;outline-offset:3px!important}
+@media(max-width:700px){#vkt-product-viewer .vkt-detail-close{top:10px!important;right:10px!important}}
+`;document.head.append(style)})();
