@@ -814,6 +814,8 @@ def list_crm_customers(
     lifecycle_status: str | None = None,
     source: str | None = None,
     consent: bool | None = None,
+    created_after: datetime | None = None,
+    created_before: datetime | None = None,
     limit: int = 50,
     offset: int = 0,
     db: Session = Depends(get_db),
@@ -837,6 +839,10 @@ def list_crm_customers(
         stmt = stmt.where(Customer.source == source)
     if consent is not None:
         stmt = stmt.where(Customer.communication_consent.is_(consent))
+    if created_after:
+        stmt = stmt.where(Customer.created_at >= created_after)
+    if created_before:
+        stmt = stmt.where(Customer.created_at < created_before + timedelta(days=1))
     stmt = stmt.group_by(Customer.id).order_by(Customer.created_at.desc()).offset(max(offset, 0)).limit(min(max(limit, 1), 200))
     rows = db.execute(stmt).all()
     return [{
@@ -992,7 +998,10 @@ def admin_list_site_settings(
 def list_crm_leads(
     stage: str | None = None,
     assigned_to: int | None = None,
+    created_after: datetime | None = None,
+    created_before: datetime | None = None,
     limit: int = 50,
+    offset: int = 0,
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
@@ -1001,6 +1010,11 @@ def list_crm_leads(
         stmt = stmt.where(CRMLead.stage == stage)
     if assigned_to:
         stmt = stmt.where(CRMLead.assigned_to == assigned_to)
+    if created_after:
+        stmt = stmt.where(CRMLead.created_at >= created_after)
+    if created_before:
+        stmt = stmt.where(CRMLead.created_at < created_before + timedelta(days=1))
+    stmt = stmt.offset(max(offset, 0))
     return [{
         "id": lead.id, "customer_id": lead.customer_id, "title": lead.title,
         "enquiry_channel": lead.enquiry_channel, "stage": lead.stage,
@@ -1033,6 +1047,7 @@ def list_crm_follow_ups(
     status: str | None = None,
     assigned_to: int | None = None,
     limit: int = 50,
+    offset: int = 0,
     overdue_only: bool = False,
     due_before: datetime | None = None,
     due_after: datetime | None = None,
@@ -1050,6 +1065,7 @@ def list_crm_follow_ups(
         stmt = stmt.where(CRMFollowUp.due_at <= due_before)
     if due_after:
         stmt = stmt.where(CRMFollowUp.due_at >= due_after)
+    stmt = stmt.offset(max(offset, 0))
     return [{
         "id": item.id, "lead_id": item.lead_id, "customer_id": item.customer_id,
         "assigned_to": item.assigned_to, "due_at": item.due_at, "status": item.status,
