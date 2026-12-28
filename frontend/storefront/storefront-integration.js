@@ -1305,6 +1305,15 @@ async function renderPublishedCMSSections(){
 }
 
 function bind(){
+ // Keep the account shortcut above hash-target sections and other storefront layers.
+ // The header remains sticky where configured, while the button stays hit-testable
+ // after direct loads of /#shop and /#contact as well as ordinary navigation.
+ if(!document.getElementById('vkt-profile-hit-target-fix')){
+  const profileHitStyle=document.createElement('style');
+  profileHitStyle.id='vkt-profile-hit-target-fix';
+  profileHitStyle.textContent='.head{z-index:10012!important}.headmain,.tools{position:relative;z-index:10013!important;pointer-events:auto!important}.tools .signin-tool{position:relative!important;z-index:10014!important;pointer-events:auto!important;touch-action:manipulation;cursor:pointer}.tools .signin-tool>*{pointer-events:none}';
+  document.head.append(profileHitStyle);
+ }
  sendVktActivity('page_view');
  window.setInterval(()=>{if(!document.hidden)sendVktActivity('heartbeat');},30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sendVktActivity('heartbeat');});
