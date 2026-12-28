@@ -2636,7 +2636,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     finally{button.disabled=false;}
   };
   
-  async function loadAiSearchSetting(){try{const settings=await request("/admin/site-settings");$("aiSearchEnabled").checked=Boolean(settings.ai_search_enabled);}catch(e){message("aiSearchMessage",e.message);}}
+  async function loadAiSearchSetting(){if(user?.role!=="super_admin")return;try{const settings=await request("/admin/site-settings");$("aiSearchEnabled").checked=Boolean(settings.ai_search_enabled);}catch(e){message("aiSearchMessage",e.message);}}
   $("saveAiSearchBtn").onclick=async()=>{const button=$("saveAiSearchBtn");button.disabled=true;try{await request("/admin/site-settings/ai_search_enabled",{method:"PUT",body:JSON.stringify({value:$("aiSearchEnabled").checked})});message("aiSearchMessage",$("aiSearchEnabled").checked?"AI search enabled.":"AI search disabled.",true);}catch(e){message("aiSearchMessage",e.message);}finally{button.disabled=false;}};
   loadAiSearchSetting();
 
