@@ -881,6 +881,20 @@ function tryOn(product, preferredVariantId=null){
  '<div class="vkt-capture-strip" id="vkt-capture-strip"><div class="vkt-capture-card"><div><strong>1. Your photo</strong><small id="vkt-person-state">Required · full-length photo</small></div><button type="button" id="vkt-capture-person" disabled>◎ Capture</button><label>Upload<input type="file" id="vkt-person-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div><div class="vkt-capture-card vkt-garment-capture" id="vkt-garment-capture"><div><strong>2. Cloth photo</strong><small id="vkt-garment-state">Spread the cloth clearly in frame</small></div><button type="button" id="vkt-capture-garment" disabled>◎ Capture cloth</button><label>Upload<input type="file" id="vkt-garment-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div></div>'+
  '<div class="vkt-live-actions" id="vkt-live-actions"><button type="button" id="vkt-generate" disabled>✦ Generate Try-On</button></div> <p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><p class="vkt-kiosk-credit">Virtual Try-on by Menmozhi Technologies Pvt Ltd</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
  document.body.append(overlay);
+ if(kioskMode){
+  const diagnostics=document.createElement('section');diagnostics.id='vkt-kiosk-test-diagnostics';
+  diagnostics.style.cssText='position:absolute;right:12px;top:58px;z-index:2147482000;max-width:min(360px,calc(100vw - 24px));font:12px/1.45 Arial,sans-serif;color:#54213b;';
+  diagnostics.innerHTML='<button type="button" id="vkt-kiosk-diagnostics-toggle" style="border:1px solid #d8b98b;border-radius:18px;background:#fff8ec;color:#702342;padding:7px 12px;font-weight:700;cursor:pointer">Testing diagnostics</button><div id="vkt-kiosk-diagnostics-panel" hidden style="margin-top:8px;padding:12px;border:1px solid #e1cda9;border-radius:12px;background:#fffaf2;box-shadow:0 8px 24px #30132622"><strong>TESTING ONLY · Provider configuration</strong><div id="vkt-kiosk-diagnostics-content" style="margin-top:8px">Admin sign-in required.</div></div>';
+  overlay.append(diagnostics);
+  const toggle=diagnostics.querySelector('#vkt-kiosk-diagnostics-toggle'),panel=diagnostics.querySelector('#vkt-kiosk-diagnostics-panel'),content=diagnostics.querySelector('#vkt-kiosk-diagnostics-content');
+  toggle.addEventListener('click',async()=>{panel.hidden=!panel.hidden;if(panel.hidden||panel.dataset.loaded==='1')return;if(!token){content.textContent='Admin sign-in is required. Close and reopen the kiosk after signing in.';return;}content.textContent='Checking provider configuration…';try{
+   const response=await fetch(API+'/admin/tryon-credential-status',{headers:{Authorization:'Bearer '+token},cache:'no-store'}),data=await response.json();
+   if(!response.ok)throw new Error(response.status===403?'This account does not have Admin, Super Admin or Staff access.':(data.detail||'Unable to load diagnostics.'));
+   const row=(label,item)=>'<div style="margin-top:7px"><b>'+label+'</b><br>'+((item&&item.configured)?'Configured · '+String(item.masked||'••••••••'):'Not configured')+'</div>';
+   content.innerHTML='<div><b>Primary provider:</b> '+esc(data.active_provider)+'<br><b>Model:</b> '+esc(data.tryon_model)+'</div>'+row('Primary API key',data.tryon_api_key)+'<div style="margin-top:8px"><b>Fallback:</b> '+esc(data.fallback_provider)+' ('+(data.fallback_enabled?'enabled':'disabled')+')<br><b>Model:</b> '+esc(data.fallback_model)+'</div>'+row('Fallback API key',data.fallback_api_key)+'<div style="margin-top:8px;color:#795d69">'+esc(data.note)+'</div>';panel.dataset.loaded='1';
+  }catch(error){content.textContent=error.message||'Unable to load diagnostics.';}});
+ }
+
  const $id=id=>overlay.querySelector('#'+id);
  const video=$id('vkt-live-video'),preview=$id('vkt-live-preview'),empty=$id('vkt-live-empty'),status=$id('vkt-kiosk-status');
  const actions=$id('vkt-live-actions');
