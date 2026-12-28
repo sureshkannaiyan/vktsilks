@@ -36,14 +36,18 @@ def list_products(category: str | None = None, q: str | None = None, min_price: 
     if category:
         stmt = stmt.where(Product.category == category)
     if q and q.strip():
-        # Normalize the query and searched fields so product search behaves
-        # case-insensitively across supported database engines.
-        pattern = f"%{q.strip().casefold()}%"
-        stmt = stmt.where(or_(
-            func.lower(Product.name).like(pattern),
-            func.lower(Product.sku).like(pattern),
-            func.lower(Product.description).like(pattern),
-        ))
+        # Support AI-expanded comma-separated alternatives as OR terms while
+        # keeping each term case-insensitive across all searchable fields.
+        terms = [term.strip().casefold() for term in q.split(",") if term.strip()][:8]
+        if terms:
+            stmt = stmt.where(or_(*[
+                or_(
+                    func.lower(Product.name).like(f"%{term}%"),
+                    func.lower(Product.sku).like(f"%{term}%"),
+                    func.lower(Product.description).like(f"%{term}%"),
+                )
+                for term in terms
+            ]))
     base_price = func.coalesce(Product.sale_price, Product.price)
     if min_price is not None:
         stmt = stmt.where(base_price >= min_price)
