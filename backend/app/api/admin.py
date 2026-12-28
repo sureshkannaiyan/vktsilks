@@ -1277,7 +1277,7 @@ class CMSDesignSaveIn(BaseModel):
 
 
 @router.get("/cms/designs")
-def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     active = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
     active_key = active.value if active else None
     rows = db.scalars(select(HomepageSection).where(
@@ -1292,7 +1292,7 @@ def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(requir
 
 
 @router.post("/cms/designs", status_code=201)
-def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     if not (payload.html.strip() or payload.css.strip() or payload.javascript.strip()):
         raise HTTPException(status_code=422, detail="Add HTML, CSS or JavaScript before saving a design.")
     key = "cms_design_" + uuid.uuid4().hex[:16]
@@ -1311,7 +1311,7 @@ def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), act
 
 
 @router.put("/cms/designs/{section_key}")
-def cms_update_design(section_key: str, payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_update_design(section_key: str, payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
     if section is None:
         raise HTTPException(status_code=404, detail="CMS design not found.")
@@ -1340,7 +1340,7 @@ def cms_update_design(section_key: str, payload: CMSDesignSaveIn, db: Session = 
 
 
 @router.delete("/cms/designs/{section_key}")
-def cms_delete_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_delete_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
     if section is None:
         raise HTTPException(status_code=404, detail="CMS design not found.")
@@ -1363,7 +1363,7 @@ def cms_delete_design(section_key: str, db: Session = Depends(get_db), actor: Us
 
 
 @router.post("/cms/designs/{section_key}/activate")
-def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(
         HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"
     ))
@@ -1384,7 +1384,7 @@ def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: 
 
 
 @router.post("/cms/designs/{section_key}/unpublish")
-def cms_unpublish_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_unpublish_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
     if section is None:
         raise HTTPException(status_code=404, detail="CMS design not found.")
@@ -4471,7 +4471,7 @@ class CMSDesignSaveIn(BaseModel):
 
 
 @router.get("/cms/designs")
-def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     active = db.scalar(select(SiteSetting).where(SiteSetting.key == "cms_active_design_key"))
     active_key = active.value if active else None
     rows = db.scalars(select(HomepageSection).where(
@@ -4486,7 +4486,7 @@ def cms_list_designs(db: Session = Depends(get_db), actor: User = Depends(requir
 
 
 @router.post("/cms/designs", status_code=201)
-def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     if not (payload.html.strip() or payload.css.strip() or payload.javascript.strip()):
         raise HTTPException(status_code=422, detail="Add HTML, CSS or JavaScript before saving a design.")
     key = "cms_design_" + uuid.uuid4().hex[:16]
@@ -4505,7 +4505,7 @@ def cms_save_design(payload: CMSDesignSaveIn, db: Session = Depends(get_db), act
 
 
 @router.put("/cms/designs/{section_key}")
-def cms_update_design(section_key: str, payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_update_design(section_key: str, payload: CMSDesignSaveIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
     if section is None:
         raise HTTPException(status_code=404, detail="CMS design not found.")
@@ -4534,7 +4534,7 @@ def cms_update_design(section_key: str, payload: CMSDesignSaveIn, db: Session = 
 
 
 @router.delete("/cms/designs/{section_key}")
-def cms_delete_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_delete_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
     if section is None:
         raise HTTPException(status_code=404, detail="CMS design not found.")
@@ -4557,7 +4557,7 @@ def cms_delete_design(section_key: str, db: Session = Depends(get_db), actor: Us
 
 
 @router.post("/cms/designs/{section_key}/activate")
-def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(
         HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"
     ))
@@ -4578,7 +4578,7 @@ def cms_activate_design(section_key: str, db: Session = Depends(get_db), actor: 
 
 
 @router.post("/cms/designs/{section_key}/unpublish")
-def cms_unpublish_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_unpublish_design(section_key: str, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     section = db.scalar(select(HomepageSection).where(HomepageSection.section_key == section_key, HomepageSection.section_type == "custom_html"))
     if section is None:
         raise HTTPException(status_code=404, detail="CMS design not found.")
@@ -6456,7 +6456,7 @@ def _cms_setting(db: Session, key: str):
 
 
 @router.get("/cms/publishing")
-def cms_get_publishing(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_get_publishing(db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     permanent = _cms_setting(db, "cms_permanent_design_key")
     seasonal = _cms_setting(db, "cms_seasonal_schedule")
     return {"permanent_section_key": permanent.value if permanent else None,
@@ -6464,7 +6464,7 @@ def cms_get_publishing(db: Session = Depends(get_db), actor: User = Depends(requ
 
 
 @router.put("/cms/publishing")
-def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get_db), actor: User = Depends(require_roles("super_admin", "admin"))):
     design = db.scalar(select(HomepageSection).where(
         HomepageSection.section_key == payload.permanent_section_key,
         HomepageSection.section_type == "custom_html",
