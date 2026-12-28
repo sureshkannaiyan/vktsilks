@@ -817,7 +817,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
             <div class="row" style="margin-top:14px"><button id="saveProductBtn">Save product</button><button id="resetProductBtn" class="secondary">New product</button></div><p id="productMessage" class="muted"></p>
           </div>
           <div class="panel"><h2>Product catalogue</h2>
-            <div class="row"><input id="productSearch" placeholder="Search product name, SKU or description"><button id="searchProducts" class="secondary" type="button">Search</button><button id="createDemoProducts" class="secondary" type="button">Create demo products</button></div>
+            <div class="row"><input id="productSearch" placeholder="Search product name, SKU or description"><button id="searchProducts" class="secondary" type="button">Search</button></div>
             <div class="row">
               <select id="productCategoryFilter"><option value="">All categories</option></select>
               <select id="productPublishFilter"><option value="">All publish states</option><option value="true">Published</option><option value="false">Drafts</option></select>
@@ -1955,16 +1955,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       alert("Unable to save product.\n\nRoot cause:\n"+cause+"\n\nPlease correct the details and try again. If this continues, share this message with technical support.");
     }finally{button.disabled=false;button.textContent="Save product";}
   };
-  $("createDemoProducts").onclick=async()=>{
-    if(!confirm("Create six clearly labelled demo products as unpublished drafts with zero stock? They will not appear in the public storefront or be purchasable."))return;
-    const button=$("createDemoProducts");button.disabled=true;
-    try{
-      const result=await request("/admin/products/demo-seed",{method:"POST"});
-      message("productCatalogueMessage",result.created+" demo draft(s) created; "+result.existing+" already existed. Review images, verified details and prices before publishing.",true);
-      await loadProducts("[DEMO]",0);
-    }catch(e){message("productCatalogueMessage",e.message);}
-    finally{button.disabled=false;}
-  };
+
   const VKT_DEFAULT_PRODUCT_CATEGORIES=["Handloom Sarees","Cotton Sarees","Silk Cotton Sarees","Soft Silk Sarees","Original Silk Sarees","Venkatagiri Silk Sarees","Gadwal Silk Sarees","Pure Silk Sarees","Bridal Silk Sarees","Fancy Sarees","Mulmul Sarees","Hand Printed Sarees","Banarasi Silk Sarees","Surat Sarees","Jaipur Cotton Sarees","Khadi Sarees","Chudidhar and Materials","Salwar Materials","Stitched Salwars","Aari Work Blouses","Stitched and Semi-Stitched","Cotton Blouses","Ajrakh Printed Shirts","9 Yards and 10 Yards Sarees","Pochampalli Sarees"];
   const vktAdminProductSetStyle=document.createElement("style");
   vktAdminProductSetStyle.textContent=".vkt-admin-product-item{display:grid!important;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center}.vkt-admin-product-thumb{width:64px;height:72px;display:grid;place-items:center;overflow:hidden;border-radius:9px;background:#f5eee6;color:#88766b;font-size:10px;text-align:center}.vkt-admin-product-thumb img{width:100%;height:100%;object-fit:cover}.vkt-admin-product-sentinel{height:2px;width:100%;pointer-events:none}@media(max-width:640px){.vkt-admin-product-item{grid-template-columns:52px minmax(0,1fr);gap:9px}.vkt-admin-product-thumb{width:52px;height:60px}.vkt-admin-product-item>.row{grid-column:2;flex-wrap:wrap}}";
