@@ -6529,3 +6529,27 @@ def cms_set_publishing(payload: CMSSeasonalScheduleIn, db: Session = Depends(get
     _audit(db, actor, "cms.design_published", "cms_design", payload.permanent_section_key, {"schedule": schedule})
     db.commit()
     return {"permanent_section_key": payload.permanent_section_key, "seasonal_schedule": schedule, "is_published": True}
+
+
+@router.get("/tryon-credential-status")
+def tryon_credential_status(actor: User = Depends(require_roles("super_admin", "admin", "staff"))):
+    """Return non-secret provider diagnostics for authenticated testing staff only."""
+    from fastapi.responses import JSONResponse
+
+    def credential_state(value: str) -> dict:
+        configured = bool((value or "").strip())
+        return {"configured": configured, "masked": ("••••••••" + value.strip()[-4:]) if configured else "Not configured"}
+
+    return JSONResponse(content={
+        "testing_only": True,
+        "active_provider": settings.tryon_provider,
+        "tryon_model": settings.tryon_model,
+        "tryon_api_key_id": None,
+        "tryon_api_key": credential_state(settings.tryon_api_key),
+        "fallback_provider": settings.tryon_fallback_provider,
+        "fallback_enabled": settings.tryon_fallback_enabled,
+        "fallback_model": settings.openai_image_model,
+        "fallback_api_key_id": None,
+        "fallback_api_key": credential_state(settings.openai_api_key),
+        "note": "API key IDs are not configured separately. Full API secrets are never returned."
+    }, headers={"Cache-Control":"no-store, no-cache, must-revalidate","Pragma":"no-cache"})
