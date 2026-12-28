@@ -849,7 +849,17 @@ def list_crm_customers(
         func.max(Order.created_at).label("last_order_at"),
     ).outerjoin(Order, (Order.customer_id == Customer.id) & (Order.status != "cancelled")).outerjoin(User, Customer.user_id == User.id)
     stmt = stmt.where(or_(Customer.user_id.is_(None), User.role == "customer"))
-    staff_email_match = select(User.id).where(func.lower(User.email) == func.lower(Customer.email), User.role.in_(["super_admin", "admin", "staff"])).exists()
+    staff_email_match = (
+        select(User.id)
+        .where(
+            func.lower(User.email) == func.lower(Customer.email),
+            User.role.in_(["super_admin", "admin", "staff"]),
+        )
+        # User is also joined by the outer customer query; keep it local to this
+        # EXISTS subquery and correlate only the Customer row being evaluated.
+        .correlate(Customer)
+        .exists()
+    )
     stmt = stmt.where(~staff_email_match)
     if q:
         pattern = f"%{q.strip()}%"
