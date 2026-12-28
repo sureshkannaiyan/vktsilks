@@ -1721,6 +1721,49 @@ vktCompactAccountStyle.textContent=`
 document.head.append(vktCompactAccountStyle);
 
 const vktBrandStyle=document.createElement('style');vktBrandStyle.textContent=".vkt-modal-brand{display:flex;align-items:center;gap:12px;margin:0 42px 16px 0;color:#5c1838;font:700 16px Georgia,serif}.vkt-modal-brand img{width:104px;height:58px;object-fit:contain;border-radius:8px;background:#fff8ec}.vkt-account-head{margin-top:4px}@media(max-width:600px){.vkt-modal-brand{gap:8px;font-size:14px}.vkt-modal-brand img{width:82px;height:48px}}";document.head.append(vktBrandStyle);
+/* Hide the storefront masthead while the customer account dialog is being scrolled. */
+(()=> {
+ const css=document.createElement('style');
+ css.id='vkt-account-scroll-header-style';
+ css.textContent=`
+ body.vkt-account-scrolling>header,
+ body.vkt-account-scrolling> .site-header,
+ body.vkt-account-scrolling> #site-header,
+ body.vkt-account-scrolling> .main-header,
+ body.vkt-account-scrolling> #main-header,
+ body.vkt-account-scrolling> .navbar,
+ body.vkt-account-scrolling> #header,
+ body.vkt-account-scrolling header.site-header,
+ body.vkt-account-scrolling header#site-header,
+ body.vkt-account-scrolling .storefront-header,
+ body.vkt-account-scrolling #storefront-header {
+   transform:translateY(-110%)!important;
+   opacity:0!important;
+   visibility:hidden!important;
+   pointer-events:none!important;
+   transition:transform .2s ease,opacity .2s ease,visibility .2s ease!important;
+ }
+ @media(prefers-reduced-motion:reduce){body.vkt-account-scrolling>header,body.vkt-account-scrolling>.site-header,body.vkt-account-scrolling> #site-header,body.vkt-account-scrolling> .main-header,body.vkt-account-scrolling> #main-header,body.vkt-account-scrolling> .navbar,body.vkt-account-scrolling> #header,body.vkt-account-scrolling header.site-header,body.vkt-account-scrolling header#site-header,body.vkt-account-scrolling .storefront-header,body.vkt-account-scrolling #storefront-header{transition:none!important}}
+ `;
+ document.head.append(css);
+ const account=document.getElementById('account');
+ const sync=()=>{
+  const panel=account?.querySelector('.modal');
+  const active=!!account&&!account.hidden&&getComputedStyle(account).display!=='none';
+  document.body.classList.toggle('vkt-account-scrolling',active&&!!panel&&panel.scrollTop>4);
+ };
+ account?.addEventListener('scroll',sync,true);
+ account?.addEventListener('click',()=>requestAnimationFrame(sync));
+ document.addEventListener('click',event=>{
+  if(event.target?.closest('.signin-tool,[onclick*="showModal"]'))setTimeout(sync,80);
+  if(event.target?.closest('#account .vkt-detail-close,#account [data-close],#account .close'))document.body.classList.remove('vkt-account-scrolling');
+ },true);
+ window.addEventListener('resize',sync,{passive:true});
+ const observer=new MutationObserver(sync);
+ if(account)observer.observe(account,{attributes:true,attributeFilter:['style','hidden','class']});
+ sync();
+})();
+
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();refreshCartBadge();},{once:true});else{bind();refreshCartBadge();}
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();
