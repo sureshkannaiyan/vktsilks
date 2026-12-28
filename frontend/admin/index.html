@@ -1374,11 +1374,10 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     if(!kiosk){alert("Please allow pop-ups to open the Virtual Try-On Kiosk.");return;}
     const sendKioskToken=event=>{
       if(event.origin!==location.origin||event.source!==kiosk||event.data?.type!=="VKT_KIOSK_AUTH_READY")return;
+      // Keep the listener for this popup so a kiosk page refresh can re-authenticate.
       kiosk.postMessage({type:"VKT_ADMIN_KIOSK_AUTH",token},location.origin);
-      window.removeEventListener("message",sendKioskToken);
     };
     window.addEventListener("message",sendKioskToken);
-    window.setTimeout(()=>window.removeEventListener("message",sendKioskToken),20000);
   };
   $("logoutBtn").onclick=()=>{closeProfile();document.body.classList.remove("mobile-nav-open");token="";user=null;try{sessionStorage.removeItem("vkt_admin_handoff_token");}catch(_){}window.location.replace("https://vktsilksandsarees.in/");};
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
