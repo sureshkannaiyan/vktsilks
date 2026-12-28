@@ -1314,7 +1314,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     if(btn.dataset.tab==="registeredUsers")loadRegisteredUsers().catch(e=>message("registeredUserSummary",e.message));
     if(btn.dataset.tab==="liveUsers")loadLiveUsers().catch(e=>message("liveUserList",e.message));
     if(btn.dataset.tab==="chatHistory")loadChatHistory().catch(e=>message("chatHistorySummary",e.message));
-    if(btn.dataset.tab==="customers"){loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
+    if(btn.dataset.tab==="customers"){loadCustomers().catch(e=>message("customerMessage",e.message));loadCrmReports().catch(e=>message("crmReportMessage",e.message));}
     if(btn.dataset.tab==="reviews")loadReviews().catch(e=>message("reviewMessage",e.message));
     if(btn.dataset.tab==="tryonHistory"&&["super_admin","admin","staff"].includes(user?.role))loadTryonHistory().catch(e=>message("tryonHistoryMessage",e.message));
     if(btn.dataset.tab==="inventory")loadBackStockSubscriptions().catch(e=>message("backStockMessage",e.message));
