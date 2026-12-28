@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 import base64
 import json
+import logging
 import httpx
 from decimal import Decimal
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from sqlalchemy import select, func, or_, delete
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 from redis import Redis
 from rq import Queue
@@ -28,6 +30,7 @@ from ..services.email import send_email, send_order_email, send_order_status_ema
 from ..services.ai_credits import provider_credits_low, credits_message
 
 router = APIRouter(prefix="/admin", tags=["administration"])
+logger = logging.getLogger(__name__)
 
 def _project_daily_values(values: list[float], horizon: int) -> list[float]:
     """Project daily totals using a 7-day baseline and a damped 14-day linear trend."""
@@ -730,16 +733,34 @@ def create_crm_customer(
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
-    customer = Customer(
-        full_name=payload.full_name.strip(),
-        email=str(payload.email).lower() if payload.email else None,
-        phone=payload.phone, source=payload.source, notes=payload.notes,
-    )
-    db.add(customer)
-    db.flush()
-    _audit(db, actor, "crm.customer_created", "customer", str(customer.id))
-    db.commit()
-    return {"id": customer.id, "full_name": customer.full_name, "email": customer.email, "phone": customer.phone}
+    try:
+        customer = Customer(
+            full_name=payload.full_name.strip(),
+            email=str(payload.email).strip().lower() if payload.email else None,
+            phone=payload.phone.strip() if payload.phone else None,
+            source=payload.source,
+            notes=payload.notes.strip(),
+        )
+        db.add(customer)
+        db.flush()
+        _audit(db, actor, "crm.customer_created", "customer", str(customer.id))
+        db.commit()
+        db.refresh(customer)
+        return {"id": customer.id, "full_name": customer.full_name, "email": customer.email, "phone": customer.phone}
+    except IntegrityError:
+        db.rollback()
+        logger.exception("CRM customer creation failed due to a database constraint")
+        raise HTTPException(
+            status_code=409,
+            detail="This customer enquiry could not be saved because it conflicts with an existing record. Check the details and try again.",
+        )
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("CRM customer creation failed due to a database error")
+        raise HTTPException(
+            status_code=500,
+            detail="The server could not save this customer enquiry. Please retry; if the problem continues, contact support.",
+        )
 
 
 

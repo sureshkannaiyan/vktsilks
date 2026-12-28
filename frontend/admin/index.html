@@ -1204,7 +1204,19 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       ...options,
       headers: {"Content-Type":"application/json", ...(token?{Authorization:"Bearer "+token}:{}), ...(options.headers||{})}
     });
-    const data = response.status===204 ? null : await response.json().catch(()=>({detail:"Unexpected server response"}));
+    let data = null;
+    if (response.status !== 204) {
+      const responseText = await response.text();
+      if (responseText) {
+        try { data = JSON.parse(responseText); }
+        catch {
+          const preview = responseText.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 220);
+          data = {detail: preview
+            ? `Server returned an unreadable response (HTTP ${response.status}): ${preview}`
+            : `Server returned an unreadable response (HTTP ${response.status}). Please retry.`};
+        }
+      }
+    }
     if(!response.ok) {
       const detail=data?.detail;
       const message=typeof detail==="string"?detail:detail!==undefined?JSON.stringify(detail,null,2):("Request failed: "+response.status);
