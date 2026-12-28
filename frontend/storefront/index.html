@@ -2115,7 +2115,40 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initVKTNavigation);
   else initVKTNavigation();
 })();
-</script></body></html>
+</script>
+<script id="vkt-account-close-navigation">
+/* Mobile account overlay close: delegate because the signed-in account view is
+   rendered asynchronously by storefront-integration.js. */
+(function () {
+  if (window.__vktAccountCloseNavigationBound) return;
+  window.__vktAccountCloseNavigationBound = true;
+  document.addEventListener('click', function (event) {
+    const closeButton = event.target && event.target.closest
+      ? event.target.closest('#account .x, #account [data-account-close], #account [aria-label*="Close"]')
+      : null;
+    if (!closeButton) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+
+    const accountOverlay = document.getElementById('account');
+    if (accountOverlay) {
+      accountOverlay.classList.remove('show', 'open', 'active', 'vkt-page-overlay');
+      accountOverlay.setAttribute('aria-hidden', 'true');
+      accountOverlay.style.display = 'none';
+    }
+    document.body.classList.remove('modal-open', 'vkt-modal-open');
+    document.body.style.overflow = '';
+
+    if (window.location.hash !== '#shop') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + '#shop');
+    }
+    const collections = document.getElementById('shop');
+    if (collections) collections.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, true);
+})();
+</script>
+</body></html>
 <style id="vkt-checkout-responsive-refinement">
 /* Keep collapsed address inputs out of native validation and keyboard focus. */
 #cart #vkt-new-address-wrap[hidden]{display:none!important}
