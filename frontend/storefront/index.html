@@ -2344,3 +2344,43 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
   document.addEventListener('vkt:catalogue-ready',bindAutoFilters);
 })();
 </script>
+
+<script id="vkt-customer-contact-navigation-fix">
+(function () {
+  if (window.__vktCustomerContactNavigationBound) return;
+  window.__vktCustomerContactNavigationBound = true;
+
+  function openContactSection(event) {
+    var link = event.target && event.target.closest
+      ? event.target.closest('#primaryNav a.nav-contact, a.nav-contact[href="#contact"]')
+      : null;
+    if (!link) return;
+
+    var section = document.getElementById('contact');
+    if (!section) return;
+
+    // Own this navigation in capture phase so account/catalogue integrations
+    // cannot swallow the anchor click after customer sign-in.
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+
+    if (window.location.hash !== '#contact') {
+      window.history.pushState(null, '', '#contact');
+    }
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    section.setAttribute('tabindex', '-1');
+    window.setTimeout(function () { section.focus({ preventScroll: true }); }, 350);
+
+    var nav = document.getElementById('primaryNav');
+    var toggle = document.querySelector('.head .menu-toggle[aria-controls="primaryNav"]');
+    if (nav) nav.classList.remove('open');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'Open navigation menu');
+    }
+  }
+
+  document.addEventListener('click', openContactSection, true);
+})();
+</script>
