@@ -705,7 +705,7 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
         <button data-tab="cms" id="cmsTab">Website Designer</button>
         
         
-        <button data-tab="users" id="usersTab">Staff & Users</button>
+        <button data-tab="users" id="usersTab">Create Admin / Staff Accounts</button>
         <button type="button" class="sidebar-logout" id="sidebarLogoutBtn" aria-label="Sign out from VKT admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9M6.2 5.8a9 9 0 1 0 11.6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>Sign out</span></button>
       </nav>
 
@@ -1215,7 +1215,15 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
     const initials=user.full_name.split(/\\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
     $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
     $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
-    document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));document.querySelector('[data-tab="cms"]').classList.toggle("hidden",!["super_admin","admin","staff"].includes(user.role));
+    document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+    const restrictedForNonAdmin=["inventory","segments"];
+    restrictedForNonAdmin.forEach(tab=>{
+      const navItem=document.querySelector(`[data-tab="${tab}"]`);
+      const section=document.getElementById(tab);
+      const hide=user.role!=="super_admin";
+      navItem?.classList.toggle("hidden",hide);
+      section?.classList.toggle("hidden",hide);
+    });document.querySelector('[data-tab="cms"]').classList.toggle("hidden",!["super_admin","admin","staff"].includes(user.role));
     $("chatHistoryTab").classList.toggle("hidden",user.role!=="super_admin");
     $("chatHistory").classList.toggle("hidden",user.role!=="super_admin");
     $("campaignEditorPanel").classList.toggle("hidden",!["super_admin","admin"].includes(user.role));
