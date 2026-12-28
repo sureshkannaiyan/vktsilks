@@ -469,6 +469,9 @@ function login(){
  const values={full_name:'',phone:'',email:'',password:'',otp:'',new_password:''};
  let mode='login';
  const render=()=>{
+  // Re-rendering the auth modal must stop the previous OTP countdown before
+  // replacing its DOM; otherwise resend controls can be left bound to detached nodes.
+  stopResendTimer();
   const reg=mode==='register'||mode==='register_verify';
   const verify=mode==='register_verify'||mode==='reset_verify';
   const reset=mode==='forgot'||mode==='reset_verify';
@@ -479,6 +482,7 @@ function login(){
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><div class="vkt-modal-brand"><img src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><strong>VKT Silks &amp; Sarees</strong></div><h2>'+title+'</h2><form id="vkt-auth">'+(mode==='register'?'<label>Full name<input name="full_name" required minlength="2" maxlength="180" autocomplete="name"></label><label>Mobile number<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>':'')+emailField+passwordField+otpField+'<button class="btn" type="submit">'+(mode==='login'?'Sign In':mode==='register'?'Send verification code':mode==='register_verify'?'Verify & Create Account':mode==='forgot'?'Send reset code':'Update Password')+'</button></form><p id="vkt-auth-message" role="status" aria-live="polite">'+(verify?'Enter the 6-digit code sent to your email.':'')+'</p><p id="vkt-auth-links">'+(mode==='login'?'<button type="button" class="vkt-auth-link" data-auth-action="forgot">Forgot password?</button><span>·</span><button type="button" class="vkt-auth-link" data-auth-action="switch">Create an account</button>':reg?'<button type="button" class="vkt-auth-link" data-auth-action="switch">Already registered? Sign in</button>':reset?'<button type="button" class="vkt-auth-link" data-auth-action="switch">Back to sign in</button>':'')+'</p>';
   const form=$('#vkt-auth');
   if(verify){
+   if(!resendUntil)resendUntil=Date.now()+90000;
    form.insertAdjacentHTML('afterend','<div class="vkt-otp-resend"><span data-otp-countdown aria-live="polite">You can resend the code in 90 seconds.</span><button type="button" class="vkt-auth-link" data-otp-resend disabled>Resend OTP</button></div>');
    const countdown=form.parentElement.querySelector('[data-otp-countdown]');
    const resendButton=form.parentElement.querySelector('[data-otp-resend]');
@@ -486,6 +490,7 @@ function login(){
     const remaining=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));
     countdown.textContent=remaining>0?'Resend available in '+remaining+' seconds.':'Didn’t receive the email?';
     resendButton.disabled=remaining>0;
+    if(remaining===0)stopResendTimer();
    };
    updateCountdown();
    resendTimer=setInterval(updateCountdown,1000);
