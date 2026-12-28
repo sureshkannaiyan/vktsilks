@@ -221,6 +221,7 @@
     .nav button[data-tab="reviews"]:before{content:"★"}
     .nav button[data-tab="shipping"]:before{content:"↗"}
     .nav button[data-tab="reports"]:before{content:"▥"}
+    .nav button[data-tab="aiProductSearch"]:before{content:"✧"}
     .nav button[data-tab="emails"]:before{content:"✉"}
     .nav button[data-tab="customers"]:before{content:"♙"}
     .nav button[data-tab="segments"]:before{content:"◎"}
@@ -762,6 +763,7 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
         <button data-tab="orders">Orders</button>
         <button data-tab="tryonHistory" id="tryonHistoryTab">Virtual Try-On</button>
         <button data-tab="tryonSettings" id="tryonSettingsTab">Try-On Settings</button>
+        <button data-tab="aiProductSearch" id="aiProductSearchTab">AI Product Search</button>
         <button data-tab="reviews">Product Reviews</button>
         <button data-tab="shipping">Delivery & Shipping</button>
         <button data-tab="reports">Reports & Analytics</button>
@@ -791,6 +793,21 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
           <p class="muted">0 = disable customer Virtual Try-On · Blank = unlimited · Failed generations do not consume the allowance.</p>
           <button id="saveGlobalTryonLimit" type="button">Save global setting</button>
           <p id="globalTryonLimitMessage" class="muted" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+      <section id="aiProductSearch" class="section">
+        <div class="panel" style="max-width:760px">
+          <h2>AI Product Search</h2>
+          <p class="muted">Control whether customer storefront product searches use AI-assisted hybrid search or keyword matching only.</p>
+          <div class="panel" style="margin:18px 0;padding:18px;border:1px solid #ead9c7;background:#fffaf0">
+            <label for="aiSearchEnabled" style="display:flex;align-items:center;gap:12px;font-weight:700">
+              <input id="aiSearchEnabled" type="checkbox" style="width:20px;height:20px;accent-color:#8b0b40">
+              Enable AI-powered product search
+            </label>
+            <p class="muted">ON: hybrid keyword + AI search. OFF: keyword-based search only. The current saved setting is loaded when this page opens.</p>
+            <button id="saveAiSearchBtn" type="button">Save search setting</button>
+            <p id="aiSearchMessage" class="muted" role="status" aria-live="polite">Loading current setting…</p>
+          </div>
         </div>
       </section>
       <section id="tryonHistory" class="section">
@@ -1145,17 +1162,6 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
       <section id="branding" class="section">
         <div class="panel">
           <h2>Business identity and brand</h2><p class="hint">The Super Admin can update these values. Image upload and safe media processing will be added as a separate backend feature; for now this form accepts a managed media path only.</p>
-          <div class="panel" style="margin:18px 0;padding:18px;border:1px solid #ead9c7;background:#fffaf0">
-            <h3 style="margin:0 0 8px">Storefront product search</h3>
-            <p class="muted">Choose whether customer searches use AI-assisted hybrid search or keyword matching only.</p>
-            <label for="aiSearchEnabled" style="display:flex;align-items:center;gap:12px;font-weight:700">
-              <input id="aiSearchEnabled" type="checkbox" style="width:20px;height:20px;accent-color:#8b0b40">
-              Enable AI-powered product search
-            </label>
-            <p class="muted">ON: hybrid keyword + AI search. OFF: keyword-based search only. Default is OFF.</p>
-            <button id="saveAiSearchBtn" type="button">Save search setting</button>
-            <p id="aiSearchMessage" class="muted" role="status" aria-live="polite">Loading current setting…</p>
-          </div>
           <div class="grid">
             <div class="wide"><label>Upload logo / favicon / banner image</label><input id="brandImageFile" type="file" accept="image/jpeg,image/png,image/webp"><button id="uploadBrandImageBtn" class="secondary" style="margin-top:8px">Upload and copy media path</button><p id="uploadMessage" class="muted"></p></div>
             <div><label>Setting</label><select id="settingKey"><option>business_name</option><option>logo_path</option><option>favicon_path</option><option>brand_primary</option><option>brand_secondary</option><option>contact_phone</option><option>contact_email</option><option>social_links</option></select></div>
@@ -1307,7 +1313,8 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     const initials=user.full_name.split(/\\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join("")||"VK";
     $("userAvatar").textContent=initials;$("profileName").textContent=user.full_name;$("profileRole").textContent=user.role.replace("_"," ");
     $("profileFullName").textContent=user.full_name;$("profileEmail").textContent=user.email;$("profileRoleDetail").textContent="Role: "+user.role.replace("_"," ");
-    document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+    document.querySelectorAll('[data-tab="branding"],[data-tab="homepage"],[data-tab="aiProductSearch"]').forEach(b=>b.classList.toggle("hidden",user.role!=="super_admin"));
+    $("aiProductSearch").classList.toggle("hidden",user.role!=="super_admin");
     const restrictedForNonAdmin=["inventory","segments"];
     restrictedForNonAdmin.forEach(tab=>{
       const navItem=document.querySelector(`[data-tab="${tab}"]`);
@@ -1327,7 +1334,7 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     Promise.allSettled([loadCampaigns(),loadProducts(),loadInventory(),loadOrders(),loadEmails(),loadEmailRecipients(),loadCustomers(),loadLeads(),loadFollowups(),loadSegments()]);
     if(user.role==="super_admin") {
       $("usersTab").classList.remove("hidden");
-      await Promise.all([loadSettings(),loadSections(),loadUsers()]);
+      await Promise.all([loadSettings(),loadSections(),loadUsers(),loadAiSearchSetting()]);
     } else $("usersTab").classList.add("hidden");
     if(["super_admin","admin"].includes(user.role)) {
       $("cmsTab").classList.remove("hidden");
@@ -2739,7 +2746,6 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
   
   async function loadAiSearchSetting(){if(user?.role!=="super_admin")return;try{const settings=await request("/admin/site-settings");$("aiSearchEnabled").checked=Boolean(settings.ai_search_enabled);}catch(e){message("aiSearchMessage",e.message);}}
   $("saveAiSearchBtn").onclick=async()=>{const button=$("saveAiSearchBtn");button.disabled=true;try{await request("/admin/site-settings/ai_search_enabled",{method:"PUT",body:JSON.stringify({value:$("aiSearchEnabled").checked})});message("aiSearchMessage",$("aiSearchEnabled").checked?"AI search enabled.":"AI search disabled.",true);}catch(e){message("aiSearchMessage",e.message);}finally{button.disabled=false;}};
-  loadAiSearchSetting();
 
   async function loadSettings(){
     const data=await request("/admin/site-settings");$("settingsList").innerHTML="";
