@@ -1874,3 +1874,40 @@ html{scroll-padding-top:12px}
 @media(max-width:700px){.vkt-kiosk-processing .vkt-kiosk-processing-label{bottom:58px!important;font-size:11px!important}}
 @media(prefers-reduced-motion:reduce){.vkt-kiosk-processing .vkt-kiosk-processing-label{animation:none!important}.vkt-kiosk-processing .vkt-kiosk-processing-label::after{animation:none!important;content:"..."!important}}
 `;document.head.append(s)})();
+
+
+/* Mobile product-detail viewport and consistent review-submit touch target. */
+(()=>{if(document.getElementById('vkt-mobile-detail-review-fix'))return;const style=document.createElement('style');style.id='vkt-mobile-detail-review-fix';style.textContent=`
+@media(max-width:700px){
+ #vkt-product-viewer{
+  position:fixed!important;inset:0!important;
+  width:100vw!important;height:100vh!important;height:100dvh!important;
+  box-sizing:border-box!important;
+  display:none;align-items:flex-start!important;justify-content:center!important;
+  padding: max(10px,env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom))!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+ }
+ #vkt-product-viewer[style*="display: flex"],
+ #vkt-product-viewer[style*="display:flex"]{display:flex!important}
+ #vkt-product-viewer>.vkt-detail-panel{
+  width:100%!important;max-width:100%!important;
+  max-height:calc(100dvh - max(22px,env(safe-area-inset-top) + env(safe-area-inset-bottom) + 22px))!important;
+  min-height:0!important;height:auto!important;
+  margin:0 auto!important;align-self:flex-start!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+ }
+ #vkt-product-viewer .vkt-detail-gallery,
+ #vkt-product-viewer .vkt-detail-copy{min-width:0!important;max-width:100%!important}
+ .vkt-review-submit{
+  box-sizing:border-box!important;display:inline-flex!important;
+  align-items:center!important;justify-content:center!important;
+  min-height:56px!important;height:56px!important;
+  padding:10px 20px!important;border-radius:32px!important;
+  line-height:1.2!important;font-size:clamp(14px,4vw,17px)!important;
+  font-weight:700!important;white-space:nowrap!important;
+ }
+}
+`;document.head.append(style);})();
