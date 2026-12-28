@@ -928,13 +928,17 @@ function tryOn(product, preferredVariantId=null){
    const vertical=document.createElement('span');vertical.className='vkt-kiosk-scanline-vertical';vertical.setAttribute('aria-hidden','true');
    const glow=document.createElement('span');glow.className='vkt-kiosk-scan-glow';glow.setAttribute('aria-hidden','true');
    const stars=document.createElement('span');stars.className='vkt-kiosk-stars';stars.setAttribute('aria-hidden','true');
-   for(let i=0;i<12;i++){const star=document.createElement('i');star.style.setProperty('--star-x',(5+Math.random()*90)+'%');star.style.setProperty('--star-y',(8+Math.random()*78)+'%');star.style.setProperty('--star-delay',(Math.random()*2.8)+'s');stars.append(star);}
+   for(let i=0;i<36;i++){const star=document.createElement('i');star.style.setProperty('--star-x',(3+Math.random()*94)+'%');star.style.setProperty('--star-y',(4+Math.random()*90)+'%');star.style.setProperty('--star-delay',(Math.random()*1.8)+'s');star.style.setProperty('--star-size',(3+Math.random()*6)+'px');stars.append(star);}
+   const rings=document.createElement('span');rings.className='vkt-kiosk-glitter-rings';rings.setAttribute('aria-hidden','true');for(let i=0;i<9;i++){const ring=document.createElement('i');ring.style.setProperty('--ring-x',(5+Math.random()*90)+'%');ring.style.setProperty('--ring-y',(5+Math.random()*90)+'%');ring.style.setProperty('--ring-delay',(Math.random()*2.2)+'s');rings.append(ring);}
    const label=document.createElement('span');label.className='vkt-kiosk-processing-label';label.textContent='Creating your VKT look…';
    const providerMark=document.createElement('span');providerMark.className='vkt-kiosk-provider-mark';providerMark.setAttribute('aria-label',kioskMode?'GPT Image 2.6':'Pruna AI first, GPT fallback');providerMark.textContent=kioskMode?'G':'P';
-   scanner.append(source,horizontal,vertical,glow,stars,label,providerMark);$id('vkt-live-stage').append(scanner);
+   const footer=document.createElement('span');footer.className='vkt-kiosk-processing-footer';footer.textContent=kioskMode?'G · GPT':'P · Pruna AI';
+   const credentialLine=document.createElement('span');credentialLine.className='vkt-kiosk-credential-line';credentialLine.textContent='API key ID: unavailable · Secret: protected';
+   scanner.append(source,horizontal,vertical,glow,stars,rings,label,providerMark,footer,credentialLine);$id('vkt-live-stage').append(scanner);
   }
   const source=scanner.querySelector('.vkt-kiosk-source-image');
   if(source&&processingPreviewUrl)source.src=processingPreviewUrl;
+  const footer=scanner.querySelector('.vkt-kiosk-processing-footer');if(footer)footer.textContent=kioskMode?'G · GPT':'P · Pruna AI';
   scanner.hidden=false;
  }
  function hideKioskScanner(){const scanner=$id('vkt-kiosk-processing');if(scanner)scanner.remove();}
@@ -1103,6 +1107,7 @@ function tryOn(product, preferredVariantId=null){
     if(state==='failed')throw new Error(job.message||'Virtual Try-On failed.');
    }
    if(state!=='completed'){setStatus('Your Try-On is still processing. Find it in My Account → Try-On History.');return;}
+   const finalProvider=String(completedJob.provider||'').toUpperCase();const providerMark=$id('vkt-kiosk-processing')?.querySelector('.vkt-kiosk-provider-mark');const providerFooter=$id('vkt-kiosk-processing')?.querySelector('.vkt-kiosk-processing-footer');if(providerMark){providerMark.textContent=finalProvider==='GPT'?'G':'P';providerMark.setAttribute('aria-label',finalProvider==='GPT'?'Generated using GPT':'Generated using Pruna AI');}if(providerFooter)providerFooter.textContent=finalProvider==='GPT'?'G · GPT':'P · Pruna AI';
    const finalResultUrl=completedJob.result_url||completedJob.image_url||result.result_url;
    if(!finalResultUrl||/vkt-brand-logo|brand-logo|placeholder/i.test(finalResultUrl))throw new Error('The completed Try-On image URL is missing. Please check Try-On History or try again.');
    const imageResponse=await fetch(finalResultUrl,{headers:{Authorization:'Bearer '+token}});
@@ -1835,3 +1840,25 @@ fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configure
 .head~main,.head~#shop,.head~.page-content{scroll-margin-top:12px}
 html{scroll-padding-top:12px}
 `;document.head.append(style)})();
+
+/* Responsive scanner treatment shared by customer Virtual Try-On and kiosk mode. */
+(()=>{const s=document.createElement('style');s.id='vkt-responsive-scanner-glitter-style';s.textContent=`
+#vkt-kiosk-mode .vkt-live-stage{position:relative!important;isolation:isolate!important;overflow:hidden!important}
+#vkt-kiosk-mode .vkt-live-stage>.vkt-kiosk-processing{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:10000!important;display:block!important;overflow:hidden!important;pointer-events:none!important;background:rgba(25,12,42,.88)!important}
+#vkt-kiosk-mode .vkt-kiosk-processing[hidden]{display:none!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-scanline,#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-scanline-vertical{position:absolute!important;top:-45%!important;left:-18%!important;width:7px!important;height:190%!important;transform:rotate(38deg)!important;transform-origin:center!important;background:linear-gradient(180deg,transparent,#dca5ff 15%,#fff 48%,#ffe6a6 55%,#dca5ff 85%,transparent)!important;box-shadow:0 0 22px 7px #cf6aff,0 0 44px 12px #ffdb8a!important;animation:vktScannerFastDiagonal .58s linear infinite!important;z-index:5!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-scanline-vertical{width:4px!important;opacity:.75!important;animation-delay:-.29s!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-stars{position:absolute!important;inset:0!important;z-index:7!important;overflow:hidden!important;pointer-events:none!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-stars i{position:absolute!important;left:var(--star-x)!important;top:var(--star-y)!important;width:var(--star-size,5px)!important;height:var(--star-size,5px)!important;background:#fff8d8!important;border-radius:50%!important;box-shadow:0 0 8px 3px #f5c4ff,0 0 18px 5px #e6a4ff!important;animation:vktScannerStarZoom 1.05s ease-in-out var(--star-delay) infinite!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-glitter-rings{position:absolute!important;inset:0!important;z-index:6!important;overflow:hidden!important;pointer-events:none!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-glitter-rings i{position:absolute!important;left:var(--ring-x)!important;top:var(--ring-y)!important;width:clamp(18px,4vw,54px)!important;aspect-ratio:1!important;border:1px solid rgba(255,232,177,.9)!important;border-radius:50%!important;box-shadow:0 0 12px #e7aaff, inset 0 0 8px #fff!important;animation:vktScannerRingZoom 1.7s ease-out var(--ring-delay) infinite!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-provider-mark{position:absolute!important;right:10px!important;bottom:10px!important;z-index:12!important;width:18px!important;height:18px!important;display:grid!important;place-items:center!important;border-radius:50%!important;background:#fff!important;color:#64143f!important;font:800 10px/1 Arial,sans-serif!important;box-shadow:0 1px 8px #0008!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-processing-footer{position:absolute!important;left:10px!important;bottom:9px!important;z-index:12!important;padding:3px 7px!important;border-radius:12px!important;background:#1b1029cc!important;color:#fff!important;font:600 10px/1.2 Arial,sans-serif!important;letter-spacing:.2px!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-credential-line{position:absolute!important;left:10px!important;bottom:30px!important;z-index:12!important;max-width:calc(100% - 24px)!important;color:#fff!important;text-shadow:0 1px 4px #000!important;font:500 9px/1.25 Arial,sans-serif!important;overflow-wrap:anywhere!important}
+#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-processing-label{bottom:clamp(52px,8vh,76px)!important;z-index:11!important}
+@keyframes vktScannerFastDiagonal{0%{left:-20%;opacity:.2}8%{opacity:1}92%{opacity:1}100%{left:120%;opacity:.2}}
+@keyframes vktScannerStarZoom{0%,100%{opacity:0;transform:scale(.2) rotate(0)}25%,70%{opacity:1;transform:scale(1.8) rotate(70deg)}}
+@keyframes vktScannerRingZoom{0%{opacity:0;transform:scale(.15)}18%{opacity:.95}100%{opacity:0;transform:scale(2.4)}}
+@media(max-width:700px){#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-processing-label{bottom:58px!important;font-size:11px!important}#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-processing-footer{font-size:9px!important;left:7px!important;bottom:7px!important}#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-credential-line{left:7px!important;bottom:25px!important;font-size:8px!important}#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-provider-mark{right:7px!important;bottom:7px!important}}
+@media(prefers-reduced-motion:reduce){#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-scanline,#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-scanline-vertical,#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-stars i,#vkt-kiosk-mode .vkt-kiosk-processing .vkt-kiosk-glitter-rings i{animation-duration:5s!important}}
+`;document.head.append(s)})();
