@@ -125,7 +125,7 @@ function productPrice(p){return Number(p.campaign_price??p.sale_price??p.price??
 function productImages(p){return (p.images||[]).slice().sort((a,b)=>Number(Boolean(b.is_primary))-Number(Boolean(a.is_primary))).map(x=>x.image_path?(x.image_path.startsWith('/')||x.image_path.startsWith('http')?x.image_path:'/media/'+x.image_path):'').filter(Boolean);}
 function catalogueQuery(){
  const q=new URLSearchParams({limit:'24',skip:String(catalogueSkip),sort:$('#vkt-sort')?.value||'newest'});
- const term=$('#q')?.value.trim();if(term)q.set('q',term);
+ const term=window.vktAiSearchTerms||$('#q')?.value.trim();if(term)q.set('q',term);
  const category=$('#vkt-filter-category')?.value||window.vktCategory||'';if(category)q.set('category',category);
  const min=$('#vkt-min-price')?.value,max=$('#vkt-max-price')?.value;
  if(min!==''&&min!=null)q.set('min_price',min);if(max!==''&&max!=null)q.set('max_price',max);
@@ -1375,7 +1375,17 @@ function bind(){
  const submitProductSearch=()=>searchForm?.requestSubmit?searchForm.requestSubmit():searchForm?.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
  searchSubmit?.addEventListener('click',e=>{e.preventDefault();submitProductSearch();});
  searchForm?.addEventListener('submit',async e=>{e.preventDefault();const term=String(searchInput?.value||'').trim();if(!term){searchInput?.focus();return;}const submit=searchSubmit;if(submit)submit.disabled=true;const status=$('#vkt-result-count'),help=$('#vkt-ai-search-help');if(status)status.textContent=aiSearchEnabled?'Finding relevant products…':'Searching products…';try{
-  if(aiSearchEnabled){try{const response=await fetch(API+'/chatbot/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'Identify useful product keywords and category terms for this VKT catalogue search. Return only a short comma-separated list of search terms, preserving the customer intent: '+term})});if(!response.ok)throw new Error('Smart search unavailable');const result=await response.json();const terms=String(result.answer||'').replace(/[\\n*•]+/g,' ').trim();if(terms&&help)help.textContent='Smart matching enabled · '+terms.slice(0,220);}catch(_){if(help)help.textContent='Smart matching is temporarily unavailable; showing keyword matches.';}}
+  window.vktAiSearchTerms='';
+  if(aiSearchEnabled){try{
+   // ChatRequest currently limits messages to 15 words. Keep this prompt short;
+   // the previous long instruction always failed validation (HTTP 422).
+   const response=await fetch(API+'/chatbot/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'Find VKT product search keywords for: '+term})});
+   if(!response.ok)throw new Error('Smart search unavailable ('+response.status+')');
+   const result=await response.json();
+   const expanded=String(result.answer||'').replace(/[\\n*•]+/g,' ').replace(/[^\\p{L}\\p{N}, -]/gu,' ').split(/[;,]/).map(x=>x.trim()).filter(x=>x&&x.length<=60);
+   window.vktAiSearchTerms=[term,...expanded].join(',');
+   if(help)help.textContent='AI + keyword search · '+expanded.slice(0,5).join(', ');
+  }catch(error){window.vktAiSearchTerms='';if(help)help.textContent='AI matching unavailable ('+error.message+'); using keyword search.';}}
   window.vktCategory='';const category=$('#vkt-filter-category');if(category)category.value='';await load(true);
  }finally{if(submit)submit.disabled=false;}});
  searchInput?.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitProductSearch();}});
