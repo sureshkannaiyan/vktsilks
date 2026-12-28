@@ -1513,15 +1513,12 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
       card.append(actions);list.append(card);
     });
     const pager=$("reviewPagination");pager.innerHTML="";
-    const totalPages=Math.ceil(total/reviewPageSize);
-    if(totalPages>1){
-      const previous=document.createElement("button");previous.type="button";previous.className="secondary report-page-arrow";previous.setAttribute("aria-label","Previous reviews");previous.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';previous.disabled=reviewPageOffset===0;
-      const label=document.createElement("span");label.className="muted";label.textContent=(reviewPageOffset+1)+"–"+Math.min(reviewPageOffset+rows.length,total)+" of "+total;
-      const next=document.createElement("button");next.type="button";next.className="secondary report-page-arrow";next.setAttribute("aria-label","Next reviews");next.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';next.disabled=reviewPageOffset+reviewPageSize>=total;
-      previous.onclick=()=>{reviewPageOffset=Math.max(0,reviewPageOffset-reviewPageSize);loadReviews().catch(e=>message("reviewMessage",e.message));};
-      next.onclick=()=>{reviewPageOffset+=reviewPageSize;loadReviews().catch(e=>message("reviewMessage",e.message));};
-      pager.append(previous,label,next);
-    }
+    const previous=document.createElement("button");previous.type="button";previous.className="secondary report-page-arrow";previous.setAttribute("aria-label","Previous reviews");previous.title="Previous reviews";previous.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';previous.disabled=reviewPageOffset===0||total===0;
+    const label=document.createElement("span");label.className="muted";label.setAttribute("aria-live","polite");label.textContent=total===0?"0 of 0":(reviewPageOffset+1)+"–"+Math.min(reviewPageOffset+rows.length,total)+" of "+total;
+    const next=document.createElement("button");next.type="button";next.className="secondary report-page-arrow";next.setAttribute("aria-label","Next reviews");next.title="Next reviews";next.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';next.disabled=reviewPageOffset+reviewPageSize>=total;
+    previous.onclick=()=>{if(previous.disabled)return;reviewPageOffset=Math.max(0,reviewPageOffset-reviewPageSize);loadReviews().catch(e=>message("reviewMessage",e.message));};
+    next.onclick=()=>{if(next.disabled)return;reviewPageOffset+=reviewPageSize;loadReviews().catch(e=>message("reviewMessage",e.message));};
+    pager.append(previous,label,next);
     $("reviewMessage").textContent=total+" review"+(total===1?"":"s")+" found.";
   }
   $("refreshReviews").onclick=()=>loadReviews().catch(e=>message("reviewMessage",e.message));
