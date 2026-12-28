@@ -1265,8 +1265,14 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
       $("usersTab").classList.remove("hidden");
       await Promise.all([loadSettings(),loadSections(),loadUsers()]);
     } else $("usersTab").classList.add("hidden");
+    if(["super_admin","admin"].includes(user.role)) {
+      $("cmsTab").classList.remove("hidden");
+      await loadCMSSections();
+    } else {
+      $("cmsTab").classList.add("hidden");
+    }
     if(["super_admin","admin","staff"].includes(user.role)) {
-      await Promise.all([loadCMSSections(),loadGlobalTryonLimit()]);
+      await loadGlobalTryonLimit();
     }
   }
   $("loginBtn").onclick = async () => {
