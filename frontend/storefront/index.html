@@ -1307,6 +1307,10 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 /* Keep the customer search field directly editable on touch devices and in WebView APKs. */
 .vkt-search-control,
 .vkt-search-row{position:relative;isolation:isolate;pointer-events:auto!important}
+/* Keep the search action at the right edge on mobile and desktop. */
+.vkt-search-row{display:flex!important;flex-direction:row!important;direction:ltr!important;}
+.vkt-search-row textarea#q{order:1!important;flex:1 1 auto!important;text-align:left!important;}
+.vkt-search-row button#vkt-product-search-submit{order:2!important;flex:0 0 48px!important;margin-left:auto!important;}
 .vkt-search-row textarea#q{
  display:block!important;position:relative!important;z-index:2!important;
  flex:1 1 0!important;width:100%!important;min-width:0!important;
