@@ -881,6 +881,20 @@ function tryOn(product, preferredVariantId=null){
  '<div class="vkt-capture-strip" id="vkt-capture-strip"><div class="vkt-capture-card"><div><strong>1. Your photo</strong><small id="vkt-person-state">Required · full-length photo</small></div><button type="button" id="vkt-capture-person" disabled>◎ Capture</button><label>Upload<input type="file" id="vkt-person-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div><div class="vkt-capture-card vkt-garment-capture" id="vkt-garment-capture"><div><strong>2. Cloth photo</strong><small id="vkt-garment-state">Spread the cloth clearly in frame</small></div><button type="button" id="vkt-capture-garment" disabled>◎ Capture cloth</button><label>Upload<input type="file" id="vkt-garment-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div></div>'+
  '<div class="vkt-live-actions" id="vkt-live-actions"><button type="button" id="vkt-generate" disabled>✦ Generate Try-On</button></div> <p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><p class="vkt-kiosk-credit">Virtual Try-on by Menmozhi Technologies Pvt Ltd</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
  document.body.append(overlay);
+ if(kioskMode){
+  const diagnostics=document.createElement('section');diagnostics.id='vkt-kiosk-test-diagnostics';
+  diagnostics.style.cssText='position:absolute;right:12px;top:58px;z-index:2147482000;max-width:min(360px,calc(100vw - 24px));font:12px/1.45 Arial,sans-serif;color:#54213b;';
+  diagnostics.innerHTML='<button type="button" id="vkt-kiosk-diagnostics-toggle" style="border:1px solid #d8b98b;border-radius:18px;background:#fff8ec;color:#702342;padding:7px 12px;font-weight:700;cursor:pointer">Testing diagnostics</button><div id="vkt-kiosk-diagnostics-panel" hidden style="margin-top:8px;padding:12px;border:1px solid #e1cda9;border-radius:12px;background:#fffaf2;box-shadow:0 8px 24px #30132622"><strong>TESTING ONLY · Provider configuration</strong><div id="vkt-kiosk-diagnostics-content" style="margin-top:8px">Admin sign-in required.</div></div>';
+  overlay.append(diagnostics);
+  const toggle=diagnostics.querySelector('#vkt-kiosk-diagnostics-toggle'),panel=diagnostics.querySelector('#vkt-kiosk-diagnostics-panel'),content=diagnostics.querySelector('#vkt-kiosk-diagnostics-content');
+  toggle.addEventListener('click',async()=>{panel.hidden=!panel.hidden;if(panel.hidden||panel.dataset.loaded==='1')return;if(!token){content.textContent='Admin sign-in is required. Close and reopen the kiosk after signing in.';return;}content.textContent='Checking provider configuration…';try{
+   const response=await fetch(API+'/admin/tryon-credential-status',{headers:{Authorization:'Bearer '+token},cache:'no-store'}),data=await response.json();
+   if(!response.ok)throw new Error(response.status===403?'This account does not have Admin, Super Admin or Staff access.':(data.detail||'Unable to load diagnostics.'));
+   const row=(label,item)=>'<div style="margin-top:7px"><b>'+label+'</b><br>'+((item&&item.configured)?'Configured · '+String(item.masked||'••••••••'):'Not configured')+'</div>';
+   content.innerHTML='<div><b>Primary provider:</b> '+esc(data.active_provider)+'<br><b>Model:</b> '+esc(data.tryon_model)+'</div>'+row('Primary API key',data.tryon_api_key)+'<div style="margin-top:8px"><b>Fallback:</b> '+esc(data.fallback_provider)+' ('+(data.fallback_enabled?'enabled':'disabled')+')<br><b>Model:</b> '+esc(data.fallback_model)+'</div>'+row('Fallback API key',data.fallback_api_key)+'<div style="margin-top:8px;color:#795d69">'+esc(data.note)+'</div>';panel.dataset.loaded='1';
+  }catch(error){content.textContent=error.message||'Unable to load diagnostics.';}});
+ }
+
  const $id=id=>overlay.querySelector('#'+id);
  const video=$id('vkt-live-video'),preview=$id('vkt-live-preview'),empty=$id('vkt-live-empty'),status=$id('vkt-kiosk-status');
  const actions=$id('vkt-live-actions');
@@ -916,7 +930,8 @@ function tryOn(product, preferredVariantId=null){
    const stars=document.createElement('span');stars.className='vkt-kiosk-stars';stars.setAttribute('aria-hidden','true');
    for(let i=0;i<12;i++){const star=document.createElement('i');star.style.setProperty('--star-x',(5+Math.random()*90)+'%');star.style.setProperty('--star-y',(8+Math.random()*78)+'%');star.style.setProperty('--star-delay',(Math.random()*2.8)+'s');stars.append(star);}
    const label=document.createElement('span');label.className='vkt-kiosk-processing-label';label.textContent='Creating your VKT look…';
-   scanner.append(source,horizontal,vertical,glow,stars,label);$id('vkt-live-stage').append(scanner);
+   const providerMark=document.createElement('span');providerMark.className='vkt-kiosk-provider-mark';providerMark.setAttribute('aria-label',kioskMode?'GPT Image 2.6':'Pruna AI first, GPT fallback');providerMark.textContent=kioskMode?'G':'P';
+   scanner.append(source,horizontal,vertical,glow,stars,label,providerMark);$id('vkt-live-stage').append(scanner);
   }
   const source=scanner.querySelector('.vkt-kiosk-source-image');
   if(source&&processingPreviewUrl)source.src=processingPreviewUrl;
@@ -1027,24 +1042,22 @@ function tryOn(product, preferredVariantId=null){
   photoState();setStatus(mode==='cloth'?'Capture your photo, then capture a separate cloth reference.':'Choose a catalogue product and capture your photo.');
  }
  overlay.querySelector('.vkt-kiosk-close').onclick=close;
- overlay.querySelector('.vkt-kiosk-dashboard').onclick=async()=>{
-  const dashboardButton=overlay.querySelector('.vkt-kiosk-dashboard');
-  dashboardButton.disabled=true;
+ const returnToDashboard=async button=>{
+  button.disabled=true;
   try{
-   // Both catalogue try-on and kiosk should return to the storefront product listing.
-   close();
-   setCustomerCatalogueMode(true);
-   hideModal('account');
-   const shop=$('#shop');
-   if(!shop)throw new Error('The VKT product catalogue is unavailable.');
+   close();setCustomerCatalogueMode(true);hideModal('account');
+   const shop=$('#shop');if(!shop)throw new Error('The VKT product catalogue is unavailable.');
    if(!document.querySelector('#shop .product[data-id]'))await load(true);
    shop.scrollIntoView({behavior:'smooth',block:'start'});
    window.setTimeout(()=>$('#vkt-filter-category')?.focus({preventScroll:true}),350);
-  }catch(error){
-   dashboardButton.disabled=false;
-   setStatus(error.message||'Unable to return to the product listing. Please try again.',true);
-  }
+  }catch(error){button.disabled=false;setStatus(error.message||'Unable to return to the product listing. Please try again.',true);}
  };
+ overlay.querySelector('.vkt-kiosk-dashboard').onclick=event=>returnToDashboard(event.currentTarget);
+ if(kioskMode){
+  const home=document.createElement('button');home.type='button';home.className='vkt-kiosk-live-home';home.title='Back to VKT dashboard';home.setAttribute('aria-label','Back to VKT dashboard');
+  home.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9.5 20v-6h5v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  home.onclick=event=>returnToDashboard(event.currentTarget);$id('vkt-live-stage').append(home);
+ }
  overlay.addEventListener('click',e=>{if(e.target===overlay)close();});document.addEventListener('keydown',onKey);
  $id('vkt-toggle-drawer').onclick=()=>$id('vkt-product-drawer').classList.toggle('is-collapsed');
  $id('vkt-drawer-close').onclick=()=>$id('vkt-product-drawer').classList.add('is-collapsed');
@@ -1595,8 +1608,14 @@ const vktKioskFinalLayout=document.createElement('style');vktKioskFinalLayout.te
 #vkt-kiosk-mode .vkt-live-stage>.vkt-kiosk-processing{position:absolute!important;inset:0!important;z-index:10000!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;overflow:hidden!important;background:rgba(36,17,58,.94)!important;pointer-events:none!important}
 #vkt-kiosk-mode .vkt-kiosk-processing[hidden]{display:none!important}
 #vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-source-image{position:absolute!important;inset:0!important;z-index:1!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;opacity:.72!important}
-#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline{position:absolute!important;display:block!important;left:0!important;right:0!important;top:0!important;height:4px!important;z-index:5!important;opacity:1!important;background:linear-gradient(90deg,transparent,#f6dcff 20%,#fff 50%,#f6dcff 80%,transparent)!important;box-shadow:0 0 18px 5px #d66aff!important;animation:vktKioskScan 2.2s linear infinite!important}
-#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline-vertical{position:absolute!important;display:block!important;top:0!important;bottom:0!important;left:0!important;width:4px!important;z-index:5!important;opacity:1!important;background:linear-gradient(180deg,transparent,#fff 50%,transparent)!important;box-shadow:0 0 18px 5px #d66aff!important;animation:vktKioskScanVertical 2.8s linear infinite!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline,#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline-vertical{position:absolute!important;display:block!important;top:-35%!important;left:-12%!important;right:auto!important;bottom:auto!important;width:5px!important;height:170%!important;z-index:5!important;opacity:1!important;transform:rotate(35deg)!important;transform-origin:center!important;background:linear-gradient(180deg,transparent,#f6dcff 18%,#fff 50%,#f6dcff 82%,transparent)!important;box-shadow:0 0 18px 5px #d66aff!important;animation:vktKioskDiagonalScan .72s linear infinite!important}
+#vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scanline-vertical{width:3px!important;opacity:.8!important;animation-delay:-.36s!important}
+#vkt-kiosk-mode .vkt-kiosk-provider-mark{position:absolute!important;right:12px!important;bottom:10px!important;z-index:8!important;display:grid!important;place-items:center!important;width:18px!important;height:18px!important;border-radius:50%!important;background:#fff!important;color:#55113c!important;font:800 10px/1 Arial,sans-serif!important;box-shadow:0 1px 6px #0006!important;opacity:.9!important}
+#vkt-kiosk-mode .vkt-kiosk-processing-label{bottom:10px!important;left:50%!important}
+#vkt-kiosk-mode .vkt-kiosk-live-home{position:absolute!important;top:12px!important;left:12px!important;z-index:20!important;display:grid!important;place-items:center!important;width:42px!important;height:42px!important;padding:9px!important;border:1px solid #fff9!important;border-radius:50%!important;background:#64143fdd!important;color:#fff!important;box-shadow:0 2px 12px #0005!important;cursor:pointer!important}
+#vkt-kiosk-mode .vkt-kiosk-live-home svg{display:block!important;width:22px!important;height:22px!important}
+#vkt-kiosk-mode .vkt-kiosk-live-home:active{transform:scale(.94)!important}
+@keyframes vktKioskDiagonalScan{0%{left:-12%;opacity:.25}8%{opacity:1}92%{opacity:1}100%{left:112%;opacity:.25}}
 #vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-scan-glow{position:absolute!important;display:block!important;inset:0!important;z-index:3!important;opacity:1!important;pointer-events:none!important;animation:vktKioskGlow 2.4s linear infinite!important}
 #vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-stars{z-index:6!important}
 #vkt-kiosk-mode .vkt-kiosk-processing>.vkt-kiosk-processing-label{z-index:7!important}
