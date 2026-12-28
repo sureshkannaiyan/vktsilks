@@ -1338,7 +1338,13 @@ function bind(){
   const isAccount=trigger.classList.contains('signin-tool')||inline.includes("'account'")||inline.includes('"account"');
   if(isCart){e.preventDefault();e.stopImmediatePropagation();showCart();}
   else if(isWishlist){e.preventDefault();e.stopImmediatePropagation();openWishlist();}
-  else if(isAccount){e.preventDefault();e.stopImmediatePropagation();openAccount();}
+  else if(isAccount){
+   e.preventDefault();e.stopImmediatePropagation();
+   // Always rebuild and reopen the sign-in form for logged-out visitors.
+   // Do not rely on the previous modal DOM after it has been closed.
+   if(!token){showModal('account');login();}
+   else openAccount();
+  }
  },true);
  $$('#shop .product').forEach(p=>p.remove());
  Promise.allSettled([loadCategories(),load(),renderPublishedCMSSections()]);
