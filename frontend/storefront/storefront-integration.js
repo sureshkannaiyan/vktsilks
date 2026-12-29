@@ -461,41 +461,19 @@ function updateStorefrontAccountButton(user){
  const headerWishlist=document.querySelector('.headmain .wishlist-tool');
  const signInButton=document.querySelector('.headmain .signin-tool');
  const avatarButton=document.querySelector('.headmain .customer-avatar-tool');
- const signOutButton=document.querySelector('.headmain .signout-tool');
- for(const [element,visible] of [[headerCart,signedIn],[headerWishlist,signedIn],[avatarButton,signedIn],[signOutButton,signedIn],[signInButton,!signedIn]]){
+ for(const [element,visible] of [[headerCart,signedIn],[headerWishlist,signedIn],[avatarButton,signedIn],[signInButton,!signedIn]]){
   if(!element)continue;
   element.hidden=!visible;element.setAttribute('aria-hidden',visible?'false':'true');element.tabIndex=visible?0:-1;
  }
  if(avatarButton){
   avatarButton.setAttribute('aria-expanded','false');
-  avatarButton.setAttribute('aria-label',signedIn?'Open your customer account':'Customer account');
+  avatarButton.setAttribute('aria-label','Open your customer account');
+  avatarButton.title='My Account';
  }
+ const oldMenu=document.getElementById('vkt-profile-menu');if(oldMenu)oldMenu.remove();
  if(signedIn)refreshWishlistBadge();else updateWishlistBadge(0);
- let menu=document.getElementById('vkt-profile-menu');
- if(!menu){
-  menu=document.createElement('div');menu.id='vkt-profile-menu';menu.className='vkt-profile-menu';menu.hidden=true;
-  menu.innerHTML='<button type="button" data-profile-tab="orders">My Orders</button><button type="button" data-profile-tab="notifications">Notifications</button><button type="button" data-profile-tab="tryon">Virtual Try-On History</button><button type="button" data-profile-tab="wishlist">Wishlist</button><button type="button" data-profile-tab="addresses">Addresses</button><button type="button" data-profile-tab="payments">Payment History</button><button type="button" data-profile-tab="profile">My Profile</button><button type="button" data-profile-tab="messages">Messages</button><button type="button" data-profile-tab="support">Help &amp; Support</button><button type="button" data-profile-tab="security">Password &amp; Security</button><button type="button" data-profile-action="signout">Sign Out</button>';
-  (document.querySelector('.head .tools')||document.body).append(menu);
-  menu.addEventListener('click',async event=>{
-   const signout=event.target.closest('[data-profile-action="signout"]');
-   if(signout){performStorefrontSignOut();return;}
-   const item=event.target.closest('[data-profile-tab]');if(!item)return;
-   menu.hidden=true;avatarButton?.setAttribute('aria-expanded','false');
-   try{await openAccount();document.querySelector('#account [data-tab="'+item.dataset.profileTab+'"]')?.click();}
-   catch(error){note(error.message||'Unable to open your account.');}
-  });
- }
- if(!signedIn)menu.hidden=true;
- if(!document.documentElement.dataset.vktProfileMenuBound){
-  document.addEventListener('click',event=>{
-   if(!event.target.closest('.customer-avatar-tool')&&!event.target.closest('#vkt-profile-menu')){
-    const current=document.getElementById('vkt-profile-menu');if(current)current.hidden=true;
-    document.querySelector('.customer-avatar-tool')?.setAttribute('aria-expanded','false');
-   }
-  });
-  document.documentElement.dataset.vktProfileMenuBound='true';
- }
 }
+
 function performStorefrontSignOut(){
  token='';user=null;
  try{localStorage.removeItem('vkt_access_token');}catch(_){}
@@ -913,9 +891,8 @@ if(!window.__vktGuestAuthClickGuard){
   if(!target)return;
   const signIn=target.closest('.head .signin-tool,.nav-signin-tool,.tools .signin-tool');
   const avatar=target.closest('.head .customer-avatar-tool');
-  const signOut=target.closest('.head .signout-tool');
   const protectedAction=target.closest('.vkt-add,.vkt-buy-now,.vkt-wish');
-  if(!signIn&&!avatar&&!signOut&&!protectedAction)return;
+  if(!signIn&&!avatar&&!protectedAction)return;
   if(protectedAction){
    event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
    const action=protectedAction.classList.contains('vkt-buy-now')?'buy':protectedAction.classList.contains('vkt-wish')?'wishlist':'cart';
@@ -925,11 +902,10 @@ if(!window.__vktGuestAuthClickGuard){
   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
   const profileMenu=document.getElementById('vkt-profile-menu');
   if(profileMenu)profileMenu.hidden=true;
-  if(signOut){performStorefrontSignOut();return;}
   if(avatar){
    if(!syncStorefrontToken()){login();return;}
-   const menu=document.getElementById('vkt-profile-menu');
-   if(menu){menu.hidden=!menu.hidden;avatar.setAttribute('aria-expanded',String(!menu.hidden));}
+   // Avatar opens the full customer account dashboard directly, not a small dropdown.
+   openAccount().catch(error=>note(error.message||'Unable to open your account.'));
    return;
   }
   if(signIn){login();return;}
