@@ -128,8 +128,11 @@ try {
     await page.locator(".tryon-pop-close").click({ force: true }).catch(() => {});
   }
 
-  const signInButton = page.locator(".signin-tool").first();
+  // The responsive header can retain both desktop and mobile navigation
+  // controls in the DOM. Select the control actually visible at this viewport.
+  const signInButton = page.locator(".signin-tool:visible").first();
   if (await signInButton.count()) {
+    await signInButton.waitFor({ state: "visible", timeout: 5000 });
     await signInButton.click();
     await page.locator("#account").waitFor({ state: "visible", timeout: 10000 });
     const accountLayout = await page.locator("#account .modal").evaluate(el => {
