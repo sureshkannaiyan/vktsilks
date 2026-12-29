@@ -17,6 +17,28 @@ input,select,textarea{font-size:16px}
 @media(hover:none),(pointer:coarse){button,a,[role=button]{-webkit-user-select:none;user-select:none}}
 
 .vkt-search-control{grid-column:1/-1;min-width:0}.vkt-search-control>label{display:block;font-weight:700;margin:0 0 7px;color:#64203c}.vkt-search-row{display:flex;align-items:stretch;gap:8px;padding:5px;border:1.5px solid #d7c4a7;border-radius:16px;background:#fff;box-shadow:0 2px 8px #bca77a22}.vkt-search-row textarea{display:block;flex:1 1 auto;width:100%;min-width:0;min-height:54px;max-height:130px;resize:vertical;border:0!important;outline:0!important;background:transparent;padding:12px 14px;font:16px/1.45 Arial,sans-serif;color:#342638}.vkt-search-row button{flex:0 0 48px;width:48px;min-height:48px;border:0;border-radius:12px;background:#9d124c;color:#fff;display:grid;place-items:center;font-size:22px;font-weight:700}.vkt-search-row button:disabled{opacity:.55}.vkt-search-control #vkt-ai-search-help{margin:6px 0 0;font-size:.88rem}@media(max-width:520px){.vkt-search-row textarea{min-height:52px;font-size:16px}.vkt-search-row button{flex-basis:46px;width:46px;min-height:46px}}
+
+/* Keep Sign In with the primary landing-page menu at the upper right. */
+.head .headmain>.nav>.nav-signin-tool{
+ flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+ flex-direction:row;gap:7px;margin-left:clamp(6px,1vw,14px);
+ min-height:40px;padding:9px 16px;border:1px solid #9d124c;border-radius:24px;
+ background:#9d124c;color:#fff;font-weight:700;white-space:nowrap;
+}
+.head .headmain>.nav>.nav-signin-tool:hover{background:#7d0d3c;border-color:#7d0d3c;color:#fff}
+.head .headmain>.nav>.nav-signin-tool i{font-size:17px;color:inherit}
+.head .headmain>.nav>.nav-signin-tool span{font-size:12px;font-weight:700;color:inherit}
+@media(max-width:1100px) and (min-width:701px){
+ .head .headmain>.nav>.nav-signin-tool{margin-left:4px;padding:8px 10px}
+}
+@media(max-width:700px){
+ .head .headmain>.nav>.nav-signin-tool{
+  display:flex;width:100%;min-height:44px;box-sizing:border-box;
+  justify-content:flex-start;margin:5px 0 0;padding:11px 13px;border-radius:10px;
+ }
+ .head .headmain>.nav>.nav-signin-tool span{font-size:13px}
+}
+
 </style>
 <meta content="#102b55" name="theme-color"/><title>VKT Silks &amp; Sarees | Tradition Woven for Today</title>
 <style>
@@ -1446,9 +1468,9 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 <a class="nav-home active" href="/">Home</a>
 <a class="nav-collections" href="#shop">Collections</a>
 <a class="nav-contact" href="#contact">Contact</a>
+<button aria-label="Sign in to your account" class="tool signin-tool nav-signin-tool" type="button"><i aria-hidden="true">♙</i><span>Sign In</span></button>
 </nav>
 <div aria-label="Customer shortcuts" class="tools">
-<button aria-label="Sign in to your account" class="tool signin-tool"  type="button"><i aria-hidden="true">♙</i><span>Sign In</span></button>
 <button aria-label="Open your wishlist" class="tool wishlist-tool" type="button"><i aria-hidden="true">♡</i><span>Wishlist</span></button>
 <button aria-label="Shopping cart" class="tool cart-tool" onclick="showModal('cart')" type="button"><i aria-hidden="true">🛒</i><span>Cart <b id="count">0</b></span></button>
 <button aria-controls="primaryNav" aria-expanded="false" aria-label="Open navigation menu" class="menu-toggle" onclick="toggleVKTMenu()" type="button"><span></span><span></span><span></span></button>
