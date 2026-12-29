@@ -426,32 +426,6 @@ function updateStorefrontAccountButton(user){
   });
  }
  menu.hidden=true;
- // Delegate sign-in clicks so dynamically replaced and mobile header controls work.
- if(!document.documentElement.dataset.vktSigninDelegated){
-  document.addEventListener('click',event=>{
-   const trigger=event.target.closest('.signin-tool');
-   if(!trigger)return;
-   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
-   syncStorefrontToken();
-   const currentMenu=document.getElementById('vkt-profile-menu');
-   if(!token){
-    if(currentMenu)currentMenu.hidden=true;
-    login();
-    return;
-   }
-   if(trigger!==button||!currentMenu)return;
-   const willOpen=currentMenu.hidden;currentMenu.hidden=!willOpen;
-   if(willOpen){
-    const rect=trigger.getBoundingClientRect(),gap=8,menuWidth=Math.min(280,window.innerWidth-24);
-    const left=Math.max(12,Math.min(rect.right-menuWidth,window.innerWidth-menuWidth-12));
-    currentMenu.style.left=left+'px';
-    currentMenu.style.top=Math.min(window.innerHeight-20,rect.bottom+gap)+'px';
-    const menuRect=currentMenu.getBoundingClientRect();
-    if(menuRect.bottom>window.innerHeight-12)currentMenu.style.top=Math.max(12,rect.top-menuRect.height-gap)+'px';
-   }
-  },true);
-  document.documentElement.dataset.vktSigninDelegated='true';
- }
 
  if(!document.documentElement.dataset.vktProfileMenuBound){
   document.addEventListener('click',event=>{if(!event.target.closest('.signin-tool')&&!event.target.closest('#vkt-profile-menu')){const current=document.getElementById('vkt-profile-menu');if(current)current.hidden=true;}});
@@ -856,7 +830,28 @@ async function openWishlist(){
   const content=$('#vkt-wishlist-content');if(content)content.innerHTML='<p class="vkt-account-empty">'+esc(error.message||'Unable to load your wishlist.')+'</p>';
  }
 }
+
 function ensureLogin(){if(syncStorefrontToken())return true;login();return false;}
+// Global capture guard: bind once at script scope, not inside account-button
+// rendering. This survives modal close/reopen and dynamically rebuilt headers.
+if(!window.__vktGuestAuthClickGuard){
+ window.__vktGuestAuthClickGuard=true;
+ document.addEventListener('click',event=>{
+  const target=event.target instanceof Element?event.target:null;
+  if(!target)return;
+  const signIn=target.closest('.signin-tool');
+  const protectedAction=target.closest('.vkt-add,.vkt-buy-now,.vkt-wish');
+  if(!signIn&&!protectedAction)return;
+  if(syncStorefrontToken())return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+  const profileMenu=document.getElementById('vkt-profile-menu');
+  if(profileMenu)profileMenu.hidden=true;
+  login();
+ },true);
+}
+
 function requestGuestProductAction(product,action,options={}){if(syncStorefrontToken())return false;pendingGuestProductAction={productId:Number(product.id),action,variantId:options.variantId||null,quantity:Math.max(1,Number(options.quantity||1)),pricingMode:options.pricingMode||'retail'};const viewer=document.getElementById('vkt-product-viewer');if(viewer)viewer.style.display='none';login();return true;}
 async function completeGuestProductAction(){const intent=pendingGuestProductAction;pendingGuestProductAction=null;if(!intent)return;const product=products.find(item=>Number(item.id)===intent.productId);if(!product){note('The selected product is no longer available. Please select it again.');return;}if(intent.action==='cart'){await add(product,intent.variantId,null,intent.quantity,intent.pricingMode);return;}if(intent.action==='buy'){if(await add(product,intent.variantId,null,intent.quantity,intent.pricingMode))showCart();return;}if(intent.action==='wishlist'){await wish(product,null);return;}if(intent.action==='tryon')tryOn(product,intent.variantId);}
 if(isVktKioskSession){
