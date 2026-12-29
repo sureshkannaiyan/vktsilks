@@ -169,6 +169,13 @@ if(!window.__vktPhotoNavigationInstalled){
   if(!imageButton)return;
   event.preventDefault();
   event.stopPropagation();
+  // Product-photo taps are gated for guests just like the product action
+  // buttons. Keep the visitor on the landing page and open the login form.
+  if(!syncStorefrontToken()){
+   event.stopImmediatePropagation();
+   login();
+   return;
+  }
   const card=imageButton.closest('.product[data-id]');
   const id=imageButton.getAttribute('data-product-id')||card?.getAttribute('data-id');
   const data=Array.isArray(products)?products:[];
