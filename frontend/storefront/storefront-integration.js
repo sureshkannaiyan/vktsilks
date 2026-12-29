@@ -146,7 +146,7 @@ function variantSelectionHTML(variants,detail=false){
 
 
 const variantPromptStyle=document.createElement('style');
-variantPromptStyle.textContent='.vkt-variant-selection-required{padding:12px!important;border:2px solid #a36b19!important;border-radius:12px!important;background:#fff8e9!important;animation:vkt-variant-pulse 1.2s ease-in-out 2}@keyframes vkt-variant-pulse{50%{box-shadow:0 0 0 4px #a36b1922}}.vkt-sleeve-picker{display:block!important;margin:18px 0 8px!important;padding:16px!important;border:1px solid #e8d9bd!important;border-radius:16px!important;background:linear-gradient(135deg,#fffaf0,#f8eedc)!important}.vkt-sleeve-heading{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.vkt-sleeve-title{font-weight:700;color:#6d1838;font-size:1rem;letter-spacing:.02em}.vkt-sleeve-hint{font-size:.82rem;color:#887565}.vkt-sleeve-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.vkt-sleeve-choice{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 12px;border:1px solid #d9c8aa;border-radius:12px;background:#fffdf8;color:#4c3440;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}.vkt-sleeve-choice .vkt-sleeve-check{display:none;margin-left:7px;color:#fff}.vkt-sleeve-choice.is-selected{border:2px solid #a00050;background:#a00050;color:#fff;box-shadow:0 3px 10px #a0005028}.vkt-sleeve-choice.is-selected .vkt-sleeve-check{display:inline}.vkt-sleeve-choice:disabled{opacity:.48;cursor:not-allowed;text-decoration:line-through}.vkt-sleeve-stock{display:block;font-size:.68rem;font-weight:400}.vkt-sleeve-variant{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}@media(max-width:420px){.vkt-sleeve-picker{padding:12px!important}.vkt-sleeve-choice{min-height:46px;padding:9px 7px;font-size:.84rem}}';
+variantPromptStyle.textContent='.vkt-variant-selection-required{padding:12px!important;border:2px solid #a36b19!important;border-radius:12px!important;background:#fff8e9!important;animation:vkt-variant-pulse 1.2s ease-in-out 2}.vkt-variant-field-required{border:2px solid #b42318!important;background:#fff1f0!important;outline:2px solid #b4231833!important;outline-offset:1px;animation:vkt-variant-pulse 1.2s ease-in-out 2}.vkt-variant-field-required:focus{outline:3px solid #b4231866!important}.vkt-sleeve-picker.vkt-variant-selection-required .vkt-sleeve-choice:not(:disabled){border-color:#b42318!important;background:#fff1f0!important}.vkt-sleeve-picker.vkt-variant-selection-required .vkt-sleeve-choice.is-selected{background:#a00050!important;border-color:#a00050!important}@keyframes vkt-variant-pulse{50%{box-shadow:0 0 0 4px #a36b1922}}.vkt-sleeve-picker{display:block!important;margin:18px 0 8px!important;padding:16px!important;border:1px solid #e8d9bd!important;border-radius:16px!important;background:linear-gradient(135deg,#fffaf0,#f8eedc)!important}.vkt-sleeve-heading{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.vkt-sleeve-title{font-weight:700;color:#6d1838;font-size:1rem;letter-spacing:.02em}.vkt-sleeve-hint{font-size:.82rem;color:#887565}.vkt-sleeve-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.vkt-sleeve-choice{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 12px;border:1px solid #d9c8aa;border-radius:12px;background:#fffdf8;color:#4c3440;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}.vkt-sleeve-choice .vkt-sleeve-check{display:none;margin-left:7px;color:#fff}.vkt-sleeve-choice.is-selected{border:2px solid #a00050;background:#a00050;color:#fff;box-shadow:0 3px 10px #a0005028}.vkt-sleeve-choice.is-selected .vkt-sleeve-check{display:inline}.vkt-sleeve-choice:disabled{opacity:.48;cursor:not-allowed;text-decoration:line-through}.vkt-sleeve-stock{display:block;font-size:.68rem;font-weight:400}.vkt-sleeve-variant{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}@media(max-width:420px){.vkt-sleeve-picker{padding:12px!important}.vkt-sleeve-choice{min-height:46px;padding:9px 7px;font-size:.84rem}}';
 document.head.appendChild(variantPromptStyle);
 function bindVariantSelection(root){
  const colour=root.querySelector('.vkt-variant-colour'),size=root.querySelector('.vkt-variant-size'),sleeve=root.querySelector('.vkt-sleeve-variant'),selected=root.querySelector('#vkt-detail-variant');
@@ -277,17 +277,43 @@ function showProductDetails(p){
  modal.onclick=e=>{if(e.target===modal)modal.style.display='none';};
  const detailMode=modal.querySelector('#vkt-detail-pricing-mode'),detailQty=modal.querySelector('#vkt-detail-quantity'),detailPrice=modal.querySelector('#vkt-detail-current-price');
  const validateRequiredVariants=()=>{
-  const sleeve=modal.querySelector('.vkt-sleeve-variant'),picker=modal.querySelector('.vkt-colour-size-picker');
+  const sleevePicker=modal.querySelector('.vkt-sleeve-picker'),sleeve=modal.querySelector('.vkt-sleeve-variant');
+  const picker=modal.querySelector('.vkt-colour-size-picker');
   const colour=picker?.querySelector('.vkt-variant-colour'),size=picker?.querySelector('.vkt-variant-size');
-  if((sleeve&&!sleeve.value)||(colour&&!colour.value)||(size&&!size.value)){
-   (sleeve&&!sleeve.value?sleeve:picker)?.classList.add('vkt-variant-selection-required');
-   note('Please select the available product options, including sleeve length, before continuing.');
-   (sleeve&&!sleeve.value?sleeve:(!colour?.value?colour:size))?.focus();
-   (sleeve&&!sleeve.value?sleeve:picker)?.scrollIntoView({behavior:'smooth',block:'center'});
+  const hasAvailableSleeve=variants.some(v=>String(v.variant_type||'').toLowerCase()==='sleeve length'&&Number(v.stock_quantity)>0);
+  const hasAvailableStandard=variants.some(v=>String(v.variant_type||'').toLowerCase()!=='sleeve length'&&Number(v.stock_quantity)>0);
+  const missing=[];
+  if(hasAvailableStandard&&colour&&!colour.value)missing.push(colour);
+  if(hasAvailableStandard&&size&&!size.value)missing.push(size);
+  if(hasAvailableSleeve&&sleeve&&!sleeve.value)missing.push(sleeve);
+  picker?.classList.toggle('vkt-variant-selection-required',missing.some(field=>field===colour||field===size));
+  colour?.classList.toggle('vkt-variant-field-required',missing.includes(colour));
+  size?.classList.toggle('vkt-variant-field-required',missing.includes(size));
+  colour?.setAttribute('aria-invalid',String(missing.includes(colour)));
+  size?.setAttribute('aria-invalid',String(missing.includes(size)));
+  sleevePicker?.classList.toggle('vkt-variant-selection-required',missing.includes(sleeve));
+  if(missing.length){
+   missing.forEach(field=>field?.setAttribute('aria-invalid','true'));
+   note('Please select the highlighted product option(s) before continuing.');
+   const first=missing[0]===sleeve?sleevePicker?.querySelector('.vkt-sleeve-choice:not(:disabled)'):missing[0];
+   first?.focus?.();
+   (missing[0]===sleeve?sleevePicker:picker)?.scrollIntoView({behavior:'smooth',block:'center'});
    return false;
   }
-  picker?.classList.remove('vkt-variant-selection-required');return true;
+  sleeve?.removeAttribute('aria-invalid');
+  return true;
  };
+ const clearVariantPrompt=()=>{
+  const picker=modal.querySelector('.vkt-colour-size-picker'),sleevePicker=modal.querySelector('.vkt-sleeve-picker');
+  picker?.classList.remove('vkt-variant-selection-required');
+  sleevePicker?.classList.remove('vkt-variant-selection-required');
+  [modal.querySelector('.vkt-variant-colour'),modal.querySelector('.vkt-variant-size')].forEach(field=>{
+   field?.classList.remove('vkt-variant-field-required');field?.setAttribute('aria-invalid','false');
+  });
+  modal.querySelector('.vkt-sleeve-variant')?.removeAttribute('aria-invalid');
+ };
+ modal.querySelectorAll('.vkt-variant-colour,.vkt-variant-size,.vkt-sleeve-variant').forEach(field=>field.addEventListener('change',clearVariantPrompt));
+ modal.querySelectorAll('.vkt-sleeve-choice').forEach(button=>button.addEventListener('click',clearVariantPrompt));
 
  detailMode?.addEventListener('change',()=>{const wholesaleMode=detailMode.value==='wholesale',nextPrice=wholesaleMode?Number(p.wholesale_price||p.price||0):Number(p.retail_price||p.sale_price||p.price||0),minimum=wholesaleMode?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(detailPrice)detailPrice.textContent=money(nextPrice);if(detailQty){detailQty.min=String(minimum);if(Number(detailQty.value)<minimum)detailQty.value=String(minimum);}});
  modal.querySelector('.vkt-add')?.addEventListener('click',e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'cart',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;add(p,variantId,e.currentTarget,qty,mode);});
