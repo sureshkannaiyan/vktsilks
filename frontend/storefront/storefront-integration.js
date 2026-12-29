@@ -118,6 +118,9 @@ function image(p){let x=(p.images||[]).find(i=>i.is_primary)||(p.images||[])[0];
 function cartImageUrl(path){if(!path)return '';return path.startsWith('/')||path.startsWith('http')?path:'/media/'+path;}
 function updateCartBadge(count){const badge=$('#count');if(badge){badge.textContent=String(Math.max(0,Number(count)||0));badge.setAttribute('aria-label',String(count||0)+' items in cart');}const tool=$('.cart-tool');if(tool)tool.setAttribute('aria-label','Shopping cart, '+Math.max(0,Number(count)||0)+' items');}
 async function refreshCartBadge(){if(!token){updateCartBadge(0);return;}try{const cart=await api('/cart');updateCartBadge((cart.items||[]).reduce((sum,item)=>sum+Number(item.quantity||0),0));}catch(_){}}
+function updateWishlistBadge(count){const badge=$('#wishlist-count');if(badge){const value=Math.max(0,Number(count)||0);badge.textContent=String(value);badge.setAttribute('aria-label',value+' saved products');}const tool=$('.wishlist-tool');if(tool)tool.setAttribute('aria-label','Open your wishlist, '+Math.max(0,Number(count)||0)+' saved products');}
+async function refreshWishlistBadge(){if(!token){updateWishlistBadge(0);return;}try{const items=await api('/wishlist');updateWishlistBadge(Array.isArray(items)?items.length:0);}catch(error){console.warn('[VKT] Could not refresh wishlist count:',error?.message||error);}}
+
 
 let catalogueSkip=0,catalogueHasMore=true,catalogueLoading=false,catalogueObserver=null,catalogueSentinel=null,cataloguePage=0,catalogueScrollDirection=0,catalogueLastScrollY=window.scrollY||0,catalogueIgnoreScrollUntil=0;
 window.addEventListener('scroll',()=>{if(Date.now()<catalogueIgnoreScrollUntil)return;const y=window.scrollY||0;catalogueScrollDirection=y>catalogueLastScrollY?1:y<catalogueLastScrollY?-1:catalogueScrollDirection;catalogueLastScrollY=y;},{passive:true});
@@ -429,6 +432,13 @@ function updateStorefrontAccountButton(user){
   headerCart.setAttribute('aria-hidden',signedIn?'false':'true');
   headerCart.tabIndex=signedIn?0:-1;
  }
+ const headerWishlist=document.querySelector('.headmain .wishlist-tool');
+ if(headerWishlist){
+  headerWishlist.hidden=!signedIn;
+  headerWishlist.setAttribute('aria-hidden',signedIn?'false':'true');
+  headerWishlist.tabIndex=signedIn?0:-1;
+ }
+ if(signedIn)refreshWishlistBadge();else updateWishlistBadge(0);
  const button=$('.signin-tool');if(!button)return;
  const label=button.querySelector('span');
  if(label)label.textContent=signedIn?'Sign Out':'Sign In';
@@ -833,7 +843,7 @@ async function openWishlist(){
   $('#vkt-wishlist-close')?.addEventListener('click',()=>hideModal('account'));
   $('#vkt-wishlist-profile')?.addEventListener('click',()=>showCustomerDashboard(user));
   $('#vkt-wishlist-shop')?.addEventListener('click',()=>hideModal('account'));
-  const items=await api('/wishlist'),rows=Array.isArray(items)?items:[];
+  const items=await api('/wishlist'),rows=Array.isArray(items)?items:[];updateWishlistBadge(rows.length);
   const content=$('#vkt-wishlist-content');
   const renderWishlist=()=>{
    content.innerHTML=rows.length?rows.map(item=>{
@@ -842,7 +852,7 @@ async function openWishlist(){
    }).join(''):'<div class="vkt-wishlist-empty"><span>♡</span><h2>Your wishlist is waiting</h2><p>Save products you love and they will appear here.</p><button type="button" class="btn" id="vkt-wishlist-empty-shop">Explore Collection</button></div>';
    content.querySelectorAll('.vkt-wishlist-remove').forEach(button=>button.addEventListener('click',async()=>{
     const id=Number(button.dataset.productId);button.disabled=true;
-    try{await api('/wishlist/'+id,{method:'DELETE'});const index=rows.findIndex(item=>Number(item.product_id)===id);if(index>=0)rows.splice(index,1);renderWishlist();}
+    try{await api('/wishlist/'+id,{method:'DELETE'});const index=rows.findIndex(item=>Number(item.product_id)===id);if(index>=0)rows.splice(index,1);updateWishlistBadge(rows.length);renderWishlist();}
     catch(error){note(error.message||'Unable to remove this product.');button.disabled=false;}
    }));
    $('#vkt-wishlist-empty-shop')?.addEventListener('click',()=>hideModal('account'));
@@ -952,7 +962,7 @@ async function add(p,variantId,button,quantity=1,pricingMode='retail'){
  setBusy(button,true,'Adding…');try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity,pricing_mode:pricingMode})});await refreshCartBadge();showActionToast('Added to cart');return true;}
  catch(e){note(e.message);return false;}finally{setBusy(button,false);}
 }
-async function wish(p,button){if(!ensureLogin())return;setBusy(button,true,'Saving…');try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});showActionToast('Added to wishlist');}catch(e){note(e.message);}finally{setBusy(button,false);}}
+async function wish(p,button){if(!ensureLogin())return;setBusy(button,true,'Saving…');try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});await refreshWishlistBadge();showActionToast('Added to wishlist');}catch(e){note(e.message);}finally{setBusy(button,false);}}
 function tryOn(product, preferredVariantId=null){
  if(!ensureLogin())return;
  const kioskMode=!product;
@@ -1310,7 +1320,31 @@ async function showCheckout(){
   const checkoutItems=$('#vkt-checkout-items');
   const renderCheckoutItems=cart=>{
    const rows=cart.items||[];
-   checkoutItems.innerHTML='<h3>Order items ('+rows.length+')</h3>'+(rows.length?rows.map(item=>'<article class="vkt-checkout-item">'+(item.image?'<img src="'+esc(cartImageUrl(item.image))+'" alt="'+esc(item.name)+'">':'<div class="vkt-checkout-item-image">VKT</div>')+'<div><strong>'+esc(item.name)+'</strong><small>'+esc(item.pricing_mode||'retail').toUpperCase()+' · Base: '+money(item.base_product_price||0)+'</small><small>Colour / variant extra: '+money(item.variant_extra_price||0)+'</small><small>Original price: '+money(item.unit_price||0)+'</small>'+(Number(item.campaign_discount||0)>0?'<small>Campaign discount: −'+money(item.campaign_discount)+'</small>':'')+(Number(item.bulk_discount_amount||0)>0?'<small>Bulk discount: −'+money(item.bulk_discount_amount)+'</small>':'')+'<small>Final unit price: '+money(item.final_unit_price)+'</small><small>GST ('+Number(item.gst_percentage||0)+'%): '+money(item.gst_amount||0)+'</small><div class="vkt-checkout-quantity"><button type="button" data-checkout-qty="'+item.id+'" data-next="'+Math.max(1,Number(item.quantity)-1)+'">−</button><input type="number" min="1" value="'+Number(item.quantity)+'" data-checkout-input="'+item.id+'"><button type="button" data-checkout-qty="'+item.id+'" data-next="'+(Number(item.quantity)+1)+'">+</button></div></div><b>'+money(item.line_total)+'</b></article>').join(''):'<p>Your cart is empty.</p>')+'<p>Products total: <strong>'+money(Number(cart.grand_total||0)-Number(cart.shipping_fee||0)-Number(cart.tax_total||0))+'</strong></p><p>GST: <strong>'+money(cart.tax_total||0)+'</strong></p><p>Delivery fee: <strong>'+money(cart.shipping_fee||0)+'</strong></p><p>Order total: <strong>'+money(cart.grand_total)+'</strong></p>';
+   const productSubtotal=Number(cart.grand_total||0)-Number(cart.shipping_fee||0)-Number(cart.tax_total||0);
+   const itemMarkup=rows.map(item=>{
+    const quantity=Math.max(1,Number(item.quantity||1));
+    const base=Number(item.base_product_price||0),variant=Number(item.variant_extra_price||0);
+    const original=Number(item.unit_price??(base+variant));
+    const campaign=Number(item.campaign_discount||0),bulk=Number(item.bulk_discount_amount||0);
+    const finalUnit=Number(item.final_unit_price??(original-campaign-bulk));
+    const gstRate=Number(item.gst_percentage||0),gst=Number(item.gst_amount||0);
+    return '<article class="vkt-checkout-item">'+(item.image?'<img src="'+esc(cartImageUrl(item.image))+'" alt="'+esc(item.name)+'">':'<div class="vkt-checkout-item-image">VKT</div>')+
+     '<div class="vkt-checkout-item-copy"><div class="vkt-checkout-item-heading"><strong>'+esc(item.name)+'</strong><small>'+esc(item.pricing_mode||'retail').toUpperCase()+'</small></div>'+
+     '<div class="vkt-checkout-pricing"><div class="vkt-checkout-price-row"><span>Base price</span><strong>'+money(base)+'</strong></div>'+
+     '<div class="vkt-checkout-price-row"><span>Variant extra</span><strong>'+money(variant)+'</strong></div>'+
+     '<div class="vkt-checkout-price-row"><span>Original unit price</span><strong>'+money(original)+'</strong></div>'+
+     (campaign>0?'<div class="vkt-checkout-price-row is-discount"><span>Campaign offer</span><strong>−'+money(campaign)+'</strong></div>':'')+
+     (bulk>0?'<div class="vkt-checkout-price-row is-discount"><span>Bulk discount</span><strong>−'+money(bulk)+'</strong></div>':'')+
+     '<div class="vkt-checkout-price-row is-final"><span>Final unit price</span><strong>'+money(finalUnit)+'</strong></div>'+
+     '<div class="vkt-checkout-price-row is-gst"><span>GST ('+gstRate+'%)</span><strong>'+money(gst)+'</strong></div></div>'+
+     '<div class="vkt-checkout-quantity"><button type="button" aria-label="Decrease quantity" data-checkout-qty="'+item.id+'" data-next="'+Math.max(1,quantity-1)+'">−</button><input type="number" min="1" value="'+quantity+'" data-checkout-input="'+item.id+'" aria-label="Quantity for '+esc(item.name)+'"><button type="button" aria-label="Increase quantity" data-checkout-qty="'+item.id+'" data-next="'+(quantity+1)+'">+</button></div></div>'+
+     '<div class="vkt-checkout-item-total"><small>Line total</small><strong>'+money(item.line_total)+'</strong></div></article>';
+   }).join('');
+   checkoutItems.innerHTML='<h3>Order items ('+rows.length+')</h3>'+(rows.length?itemMarkup:'<p>Your cart is empty.</p>')+
+    '<div class="vkt-checkout-totals"><div class="vkt-checkout-total-row"><span>Products subtotal</span><strong>'+money(productSubtotal)+'</strong></div>'+
+    '<div class="vkt-checkout-total-row"><span>GST</span><strong>'+money(cart.tax_total||0)+'</strong></div>'+
+    '<div class="vkt-checkout-total-row"><span>Delivery fee</span><strong>'+money(cart.shipping_fee||0)+'</strong></div>'+
+    '<div class="vkt-checkout-total-row is-grand"><span>Order total</span><strong>'+money(cart.grand_total)+'</strong></div></div>';
    checkoutItems.querySelectorAll('[data-checkout-qty]').forEach(button=>button.addEventListener('click',()=>changeCheckoutQuantity(button.dataset.checkoutQty,button.dataset.next,button)));
    checkoutItems.querySelectorAll('[data-checkout-input]').forEach(input=>input.addEventListener('change',()=>changeCheckoutQuantity(input.dataset.checkoutInput,input.value,input)));
   };
