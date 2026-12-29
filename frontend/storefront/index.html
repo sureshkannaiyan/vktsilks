@@ -1497,6 +1497,17 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 }
 </style>
 
+
+<style id="vkt-account-dashboard-and-wishlist-icon">
+.head .tools .wishlist-tool{width:44px;height:44px;min-width:44px;padding:0;position:relative;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:#8d1748}
+.head .tools .wishlist-tool>i{font-style:normal;font-size:29px;line-height:1}
+.head .tools .wishlist-tool>#wishlist-count{position:absolute;top:0;right:0;min-width:17px;height:17px;padding:0 4px;border-radius:12px;background:#9d124c;color:#fff;font:700 10px/17px Arial,sans-serif;text-align:center}
+.head .tools .wishlist-tool>#wishlist-count:empty{display:none}
+.head .tools .wishlist-tool[hidden]{display:none!important}
+.head .tools .customer-avatar-tool{cursor:pointer}
+#vkt-profile-menu{display:none!important}
+@media(max-width:700px){.head .tools .wishlist-tool{width:38px;height:40px;min-width:38px}.head .tools .wishlist-tool>i{font-size:27px}}
+</style>
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
@@ -1510,10 +1521,10 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 
 </nav>
 <div aria-label="Customer shortcuts" class="tools">
-<button aria-label="Open your wishlist" class="tool wishlist-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">♡</i><span>Wishlist <b id="wishlist-count">0</b></span></button>
+<button aria-label="Open your wishlist" title="Wishlist" class="tool wishlist-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">♡</i><b id="wishlist-count" aria-label="Wishlist item count">0</b></button>
 <button aria-label="Sign in to your account" class="tool signin-tool" type="button"><i aria-hidden="true">↪</i><span>Sign In</span></button>
 <button aria-label="Open your customer account" aria-haspopup="true" aria-expanded="false" class="tool customer-avatar-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">👤</i><span>My Account</span></button>
-<button aria-label="Sign out of your VKT account" class="tool signout-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">⇥</i><span>Sign Out</span></button>
+
 <button aria-label="Shopping cart" class="tool cart-tool" onclick="showModal('cart')" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">🛒</i><span>Cart <b id="count">0</b></span></button>
 <button aria-controls="primaryNav" aria-expanded="false" aria-label="Open navigation menu" class="menu-toggle" onclick="toggleVKTMenu()" type="button"><span></span><span></span><span></span></button>
 </div>
