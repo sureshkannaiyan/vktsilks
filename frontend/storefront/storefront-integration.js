@@ -305,12 +305,19 @@ function showProductDetails(p){
  };
  const clearVariantPrompt=()=>{
   const picker=modal.querySelector('.vkt-colour-size-picker'),sleevePicker=modal.querySelector('.vkt-sleeve-picker');
-  picker?.classList.remove('vkt-variant-selection-required');
-  sleevePicker?.classList.remove('vkt-variant-selection-required');
-  [modal.querySelector('.vkt-variant-colour'),modal.querySelector('.vkt-variant-size')].forEach(field=>{
-   field?.classList.remove('vkt-variant-field-required');field?.setAttribute('aria-invalid','false');
-  });
-  modal.querySelector('.vkt-sleeve-variant')?.removeAttribute('aria-invalid');
+  const colour=modal.querySelector('.vkt-variant-colour'),size=modal.querySelector('.vkt-variant-size'),sleeve=modal.querySelector('.vkt-sleeve-variant');
+  const hasAvailableSleeve=variants.some(v=>String(v.variant_type||'').toLowerCase()==='sleeve length'&&Number(v.stock_quantity)>0);
+  const hasAvailableStandard=variants.some(v=>String(v.variant_type||'').toLowerCase()!=='sleeve length'&&Number(v.stock_quantity)>0);
+  const missingColour=Boolean(hasAvailableStandard&&colour&&!colour.value);
+  const missingSize=Boolean(hasAvailableStandard&&size&&!size.value);
+  const missingSleeve=Boolean(hasAvailableSleeve&&sleeve&&!sleeve.value);
+  colour?.classList.toggle('vkt-variant-field-required',missingColour);
+  size?.classList.toggle('vkt-variant-field-required',missingSize);
+  colour?.setAttribute('aria-invalid',String(missingColour));
+  size?.setAttribute('aria-invalid',String(missingSize));
+  picker?.classList.toggle('vkt-variant-selection-required',missingColour||missingSize);
+  sleevePicker?.classList.toggle('vkt-variant-selection-required',missingSleeve);
+  sleeve?.setAttribute('aria-invalid',String(missingSleeve));
  };
  modal.querySelectorAll('.vkt-variant-colour,.vkt-variant-size,.vkt-sleeve-variant').forEach(field=>field.addEventListener('change',clearVariantPrompt));
  modal.querySelectorAll('.vkt-sleeve-choice').forEach(button=>button.addEventListener('click',clearVariantPrompt));
