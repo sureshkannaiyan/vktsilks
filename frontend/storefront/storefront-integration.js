@@ -880,9 +880,9 @@ if(!window.__vktGuestAuthClickGuard){
     updateStorefrontAccountButton(null);
     hideModal('account');
    }else{
-    // Keep the current hash/scroll position; open the modal in-place.
-    showModal('account');
-    login();
+    // Refresh the current storefront URL, then reopen login after initialization.
+    try{sessionStorage.setItem('vkt_open_login_after_refresh','1');}catch(_){}
+    window.location.reload();
    }
    return;
   }
@@ -1823,7 +1823,13 @@ const vktBrandStyle=document.createElement('style');vktBrandStyle.textContent=".
  sync();
 })();
 
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();refreshCartBadge();},{once:true});else{bind();refreshCartBadge();}
+const reopenLoginAfterRefresh=()=>{
+ let shouldOpen=false;
+ try{shouldOpen=sessionStorage.getItem('vkt_open_login_after_refresh')==='1';if(shouldOpen)sessionStorage.removeItem('vkt_open_login_after_refresh');}catch(_){}
+ if(!shouldOpen)return;
+ window.setTimeout(()=>{showModal('account');login();},180);
+};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{bind();refreshCartBadge();reopenLoginAfterRefresh();},{once:true});else{bind();refreshCartBadge();reopenLoginAfterRefresh();}
 fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configured)$$('.tryon-pop-cta,#tryonSideDock').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();note(d.message||'Virtual Try-On is not configured yet.');}));}).catch(()=>{});
 })();
 (()=>{if(document.querySelector('script[data-vkt-chatbot-loader]'))return;const script=document.createElement('script');script.src='/chatbot-widget.js';script.defer=true;script.dataset.vktChatbotLoader='true';document.head.append(script);})();
