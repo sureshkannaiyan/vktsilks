@@ -481,9 +481,16 @@ function updateStorefrontAccountButton(user){
  let menu=document.getElementById('vkt-profile-menu');
  if(!menu){
   menu=document.createElement('div');menu.id='vkt-profile-menu';menu.className='vkt-profile-menu';menu.hidden=true;
-  menu.innerHTML='<button type="button" data-profile-tab="orders">My Orders</button><button type="button" data-profile-tab="addresses">Addresses</button><button type="button" data-profile-tab="wishlist">Wishlist</button><button type="button" data-profile-tab="profile">My Profile</button>';
+  menu.innerHTML='<button type="button" data-profile-tab="orders">My Orders</button><button type="button" data-profile-tab="notifications">Notifications</button><button type="button" data-profile-tab="tryon">Virtual Try-On History</button><button type="button" data-profile-tab="wishlist">Wishlist</button><button type="button" data-profile-tab="addresses">Addresses</button><button type="button" data-profile-tab="payments">Payment History</button><button type="button" data-profile-tab="profile">My Profile</button><button type="button" data-profile-tab="messages">Messages</button><button type="button" data-profile-tab="support">Help &amp; Support</button><button type="button" data-profile-tab="security">Password &amp; Security</button><button type="button" data-profile-action="signout">Sign Out</button>';
   document.body.append(menu);
   menu.addEventListener('click',async event=>{
+   const signout=event.target.closest('[data-profile-action="signout"]');
+   if(signout){
+    menu.hidden=true;token='';localStorage.removeItem('vkt_access_token');
+    try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}
+    setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');
+    window.location.replace('https://vktsilksandsarees.in/');return;
+   }
    const item=event.target.closest('[data-profile-tab]');if(!item)return;
    menu.hidden=true;
    try{await openAccount();document.querySelector('#account [data-tab="'+item.dataset.profileTab+'"]')?.click();}
