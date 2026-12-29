@@ -868,15 +868,19 @@ if(!window.__vktGuestAuthClickGuard){
   const profileMenu=document.getElementById('vkt-profile-menu');
   if(profileMenu)profileMenu.hidden=true;
   if(signIn){
-   if(syncStorefrontToken()){
+   // Follow the button's rendered auth state, not a possibly stale token.
+   // A button that says Sign In must never trigger a logout redirect/reload.
+   const isSignedIn=signIn.dataset.authenticated==='true';
+   if(isSignedIn){
     token='';
+    user=null;
     try{localStorage.removeItem('vkt_access_token');}catch(_){}
     try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}
     setCustomerCatalogueMode(false);
     updateStorefrontAccountButton(null);
     hideModal('account');
-    window.location.replace('https://vktsilksandsarees.in/');
    }else{
+    // Keep the current hash/scroll position; open the modal in-place.
     showModal('account');
     login();
    }
