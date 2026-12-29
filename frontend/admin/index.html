@@ -601,6 +601,40 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 
 
 .vkt-sleeve-options{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}.vkt-sleeve-options .checkline{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid #e4d5c2;border-radius:9px;background:#fffaf3;cursor:pointer}.vkt-sleeve-options input{width:auto;margin:0;accent-color:#8b1748}.vkt-sleeve-options .checkline:has(input:checked){border-color:#8b1748;background:#f9eaf1;color:#74143a;font-weight:700}
+
+/* Product option editor: keep colour, size controls and remove action aligned
+   inside the available Add Product panel width. */
+#products #productVariants{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;box-sizing:border-box}
+#products .variant-row{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr) auto!important;
+ grid-template-rows:auto auto!important;
+ align-items:start!important;
+ gap:10px!important;
+ width:100%!important;min-width:0!important;max-width:100%!important;
+ box-sizing:border-box!important;overflow:hidden;
+}
+#products .variant-row>label{grid-column:1!important;grid-row:1!important;min-width:0!important;width:100%!important;box-sizing:border-box}
+#products .variant-row>label input{display:block;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box}
+#products .variant-row>.variant-size-options{grid-column:1/-1!important;grid-row:2!important;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;overflow:visible!important}
+#products .variant-row>.variant-remove{grid-column:2!important;grid-row:1!important;align-self:end!important;max-width:100%;white-space:nowrap}
+#products .variant-size-config{
+ display:grid!important;
+ grid-template-columns:52px minmax(0,1.35fr) minmax(58px,.7fr) minmax(72px,.8fr)!important;
+ gap:7px!important;align-items:end!important;min-width:0!important;width:100%!important;box-sizing:border-box
+}
+#products .variant-size-config>label{min-width:0!important;max-width:100%!important;box-sizing:border-box}
+#products .variant-size-config>label input{width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box}
+#products .variant-size-config .checkline{min-width:0!important;white-space:nowrap}
+@media(max-width:520px){
+ #products .variant-row{padding:9px!important;gap:8px!important}
+ #products .variant-size-options{padding:8px 6px!important}
+ #products .variant-size-config{grid-template-columns:44px minmax(0,1.2fr) minmax(52px,.7fr) minmax(64px,.8fr)!important;gap:5px!important}
+ #products .variant-size-config>label{font-size:9px!important}
+ #products .variant-size-config>label input{padding:6px 5px!important;font-size:12px!important}
+ #products .variant-remove{font-size:11px!important;padding:8px!important}
+}
+
 </style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
