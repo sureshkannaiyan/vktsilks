@@ -13,6 +13,7 @@ import hashlib
 import html
 import re
 import imaplib
+import logging
 import secrets
 import smtplib
 import ssl
@@ -24,6 +25,8 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..models import Product
 from ..models_platform import OutboundEmail, Order, OrderItem, Customer
+
+logger = logging.getLogger(__name__)
 
 
 def _cipher() -> Fernet:
@@ -270,11 +273,11 @@ def _review_links_for_order(db: Session, items: list[OrderItem]) -> tuple[str, s
             continue
         url = f"https://vktsilksandsarees.in/product/{product.slug}"
         name = html.escape(item.product_name_snapshot or product.name)
-        text_links.append(f"{item.product_name_snapshot or product.name}: {url}")
+        text_links.append(f"Rate and share feedback for {item.product_name_snapshot or product.name}: {url}")
         html_links.append(
             f"<li style='margin:8px 0'><a href='{html.escape(url, quote=True)}' "
             "style='display:inline-block;padding:10px 16px;background:#71183f;color:#fff7e9;"
-            "text-decoration:none;border-radius:6px;font-weight:bold'>Write a review</a> "
+            "text-decoration:none;border-radius:6px;font-weight:bold'>Rate &amp; share feedback</a> "
             f"<span>{name}</span></li>"
         )
     return "\\n".join(text_links), "".join(html_links)
@@ -319,6 +322,7 @@ def send_order_email(
     text_body = (
         f"Dear {customer.full_name},\\n\\n{label} for order {order.order_number}.\\n\\n"
         + "\\n".join(lines)
+        + ("\\n\\nRate and share your feedback for the purchased items:\\n" + review_text if review_text else "")
         + f"\\n\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
         + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
         + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
