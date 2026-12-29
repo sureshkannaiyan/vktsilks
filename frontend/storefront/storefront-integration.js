@@ -208,8 +208,12 @@ function bindProductCards(root){
    if(quantity){quantity.min=String(minimum);if(Number(quantity.value)<minimum)quantity.value=String(minimum);}
   });
   one('.vkt-add')?.addEventListener('click',e=>{
-   e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;if(!ensureLogin())return;
+   e.preventDefault();e.stopPropagation();if(e.currentTarget.disabled)return;
    const mode=pricing?.value||'retail',qty=Math.max(1,Number(quantity?.value||1));
+   // For guest visitors on the landing-page catalogue, open sign-in immediately
+   // and retain the cart intent so it can be completed after successful login.
+   if(requestGuestProductAction(p,'cart',{quantity:qty,pricingMode:mode}))return;
+   if(!syncStorefrontToken()){login();return;}
    const minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);
    if(qty<minimum){note('Minimum '+mode+' order quantity is '+minimum+'.');quantity?.focus();return;}
    if((p.variants||[]).length){
