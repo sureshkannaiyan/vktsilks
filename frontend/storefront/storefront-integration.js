@@ -426,31 +426,31 @@ function updateStorefrontAccountButton(user){
   });
  }
  menu.hidden=true;
- // Bind once with a stable listener. Re-render the login form on every guest
- // click so closing the modal never leaves the avatar with a stale handler.
- if(!button.dataset.vktAccountClickBound){
-  button.addEventListener('click',async event=>{
-   event.preventDefault();event.stopPropagation();
+ // Delegate sign-in clicks so dynamically replaced and mobile header controls work.
+ if(!document.documentElement.dataset.vktSigninDelegated){
+  document.addEventListener('click',event=>{
+   const trigger=event.target.closest('.signin-tool');
+   if(!trigger)return;
+   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
    syncStorefrontToken();
+   const currentMenu=document.getElementById('vkt-profile-menu');
    if(!token){
-    const currentMenu=document.getElementById('vkt-profile-menu');if(currentMenu)currentMenu.hidden=true;
+    if(currentMenu)currentMenu.hidden=true;
     login();
     return;
    }
-   const currentMenu=document.getElementById('vkt-profile-menu');
-   if(!currentMenu)return;
-   const willOpen=currentMenu.hidden;
-   currentMenu.hidden=!willOpen;
+   if(trigger!==button||!currentMenu)return;
+   const willOpen=currentMenu.hidden;currentMenu.hidden=!willOpen;
    if(willOpen){
-    const rect=button.getBoundingClientRect(),gap=8,menuWidth=Math.min(280,window.innerWidth-24);
+    const rect=trigger.getBoundingClientRect(),gap=8,menuWidth=Math.min(280,window.innerWidth-24);
     const left=Math.max(12,Math.min(rect.right-menuWidth,window.innerWidth-menuWidth-12));
     currentMenu.style.left=left+'px';
     currentMenu.style.top=Math.min(window.innerHeight-20,rect.bottom+gap)+'px';
     const menuRect=currentMenu.getBoundingClientRect();
     if(menuRect.bottom>window.innerHeight-12)currentMenu.style.top=Math.max(12,rect.top-menuRect.height-gap)+'px';
    }
-  });
-  button.dataset.vktAccountClickBound='true';
+  },true);
+  document.documentElement.dataset.vktSigninDelegated='true';
  }
 
  if(!document.documentElement.dataset.vktProfileMenuBound){
