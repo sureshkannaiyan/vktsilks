@@ -2353,6 +2353,7 @@ def admin_list_orders(
         "id": order.id, "order_number": order.order_number,
         "customer_id": order.customer_id, "customer_name": customer.full_name if customer else "Customer",
         "customer_phone": customer.phone if customer else "",
+        "shipping_address": order.shipping_address_snapshot or {},
         "status": order.status, "payment_method": order.payment_method,
         "payment_status": order.payment_status, "grand_total": order.grand_total,
         "created_at": order.created_at,
