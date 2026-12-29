@@ -1024,8 +1024,11 @@ body.vkt-customer-catalogue-mode #shop .vkt-catalog-meta{margin:12px 0 16px!impo
 .vkt-catalog-search{display:none!important}
 /* Keep Home, Collections and Contact visible on the public landing-page header. */
 .tools .wishlist-tool{display:none!important}
-.tools .signin-tool{position:relative;min-width:44px;width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
+.tools .signin-tool{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;min-width:44px;width:44px;height:44px;padding:0;border:1px solid #dfcdb5;border-radius:50%;background:#fffaf2;color:#7d1744;cursor:pointer;z-index:30}
+.tools .signin-tool>i{font-style:normal;font-size:23px;line-height:1}
 .tools .signin-tool>span{display:none!important}
+.tools .signin-tool[data-authenticated="true"]{background:#9d124c;border-color:#9d124c;color:#fff;box-shadow:0 2px 8px #9d124c30}
+.tools .signin-tool:focus-visible{outline:3px solid #d5a33b;outline-offset:3px}
 .vkt-profile-menu{position:absolute;right:0;top:calc(100% + 10px);z-index:10050;min-width:190px;padding:8px;background:#fffaf2;border:1px solid #e7d8c3;border-radius:14px;box-shadow:0 12px 32px #4c173022;display:grid;gap:4px}
 .vkt-profile-menu[hidden]{display:none!important}
 .vkt-profile-menu button{border:0;background:transparent;color:#64143b;text-align:left;padding:11px 13px;border-radius:9px;font:600 15px Georgia,serif;cursor:pointer}
@@ -1469,10 +1472,11 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 <a class="nav-home active" href="/">Home</a>
 <a class="nav-collections" href="#shop">Collections</a>
 <a class="nav-contact" href="#contact">Contact</a>
-<button aria-label="Sign in to your account" class="tool signin-tool nav-signin-tool" type="button"><i aria-hidden="true">♙</i><span>Sign In</span></button>
+
 </nav>
 <div aria-label="Customer shortcuts" class="tools">
 <button aria-label="Open your wishlist" class="tool wishlist-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">♡</i><span>Wishlist <b id="wishlist-count">0</b></span></button>
+<button aria-label="Sign in to your account" class="tool signin-tool customer-profile-tool" type="button"><i aria-hidden="true">♙</i><span>Sign In</span></button>
 <button aria-label="Shopping cart" class="tool cart-tool" onclick="showModal('cart')" type="button"><i aria-hidden="true">🛒</i><span>Cart <b id="count">0</b></span></button>
 <button aria-controls="primaryNav" aria-expanded="false" aria-label="Open navigation menu" class="menu-toggle" onclick="toggleVKTMenu()" type="button"><span></span><span></span><span></span></button>
 </div>
@@ -1959,7 +1963,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
  .vkt-checkout-price-row.is-final,.vkt-checkout-price-row.is-gst{grid-column:auto}
 }
 </style>
-<script src="/storefront-integration.js?v=20261229-19" defer></script>
+<script src="/storefront-integration.js?v=20261229-profile-menu-1" defer></script>
 
 <style id="vkt-live-customer-reviews">
 .vkt-live-reviews{overflow:hidden;padding:clamp(24px,4vw,48px) 0}
