@@ -5,6 +5,7 @@ bodies are encrypted at rest using a Fernet key derived from the existing
 JWT_SECRET with domain separation; no additional archive secret is required.
 """
 from datetime import datetime, timezone
+from decimal import Decimal
 from email import policy
 from email.message import EmailMessage
 from email.utils import formatdate
