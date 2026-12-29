@@ -757,6 +757,28 @@ def list_customer_payment_history(db: Session = Depends(get_db), user: User = De
     } for payment, order in rows]
 
 
+@router.get("/api/v1/account/payments/page")
+def list_customer_payment_history(from_date: str | None = None, to_date: str | None = None, page: int = 1, limit: int = 10, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    if page < 1:
+        raise HTTPException(status_code=422, detail="Page must be at least 1.")
+    limit = min(max(limit, 1), 50)
+    filters = [Order.customer_id == customer.id]
+    try:
+        if from_date:
+            filters.append(Payment.created_at >= datetime.fromisoformat(from_date).replace(hour=0, minute=0, second=0, microsecond=0))
+        if to_date:
+            filters.append(Payment.created_at <= datetime.fromisoformat(to_date).replace(hour=23, minute=59, second=59, microsecond=999999))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Dates must use YYYY-MM-DD format.") from exc
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(status_code=422, detail="From date cannot be after To date.")
+    query = select(Payment, Order).join(Order, Order.id == Payment.order_id).where(*filters)
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = db.execute(query.order_by(Payment.created_at.desc(), Payment.id.desc()).offset((page - 1) * limit).limit(limit)).all()
+    return {"items": [{"id": payment.id, "order_id": order.id, "order_number": order.order_number, "gateway": payment.gateway, "amount": payment.amount, "currency": payment.currency, "status": payment.status, "payment_id": payment.gateway_payment_id, "created_at": payment.created_at, "order_status": order.status} for payment, order in rows], "page": page, "limit": limit, "total": total, "total_pages": max(1, (total + limit - 1) // limit)}
+
+
 @router.get("/api/v1/account/notifications")
 def list_customer_notifications(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     customer = _customer(db, user)
