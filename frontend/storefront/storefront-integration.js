@@ -428,8 +428,10 @@ function updateStorefrontAccountButton(user){
   headerCart.tabIndex=signedIn?0:-1;
  }
  const button=$('.signin-tool');if(!button)return;
- button.setAttribute('aria-label',signedIn?'Open your VKT profile menu':'Sign in to your account');
- button.setAttribute('title',signedIn?'My Profile':'Sign In');
+ const label=button.querySelector('span');
+ if(label)label.textContent=signedIn?'Sign Out':'Sign In';
+ button.setAttribute('aria-label',signedIn?'Sign out of your VKT account':'Sign in to your account');
+ button.setAttribute('title',signedIn?'Sign Out':'Sign In');
  button.dataset.authenticated=signedIn?'true':'false';
  let menu=document.getElementById('vkt-profile-menu');
  if(!menu){
@@ -866,15 +868,18 @@ if(!window.__vktGuestAuthClickGuard){
   const profileMenu=document.getElementById('vkt-profile-menu');
   if(profileMenu)profileMenu.hidden=true;
   if(signIn){
-   // An explicit Sign In tap must never be swallowed by a stale local token.
    if(syncStorefrontToken()){
-    openAccount().catch(()=>{
-     token='';
-     try{localStorage.removeItem('vkt_access_token');}catch(_){}
-     updateStorefrontAccountButton(null);
-     login();
-    });
-   }else login();
+    // The authenticated header action is Sign Out.
+    token='';
+    try{localStorage.removeItem('vkt_access_token');}catch(_){}
+    try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}
+    setCustomerCatalogueMode(false);
+    updateStorefrontAccountButton(null);
+    hideModal('account');
+    window.location.replace('https://vktsilksandsarees.in/');
+   }else{
+    login();
+   }
    return;
   }
   if(syncStorefrontToken())return;
