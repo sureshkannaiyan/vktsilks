@@ -1462,6 +1462,41 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 }
 </style>
 
+
+<style id="vkt-customer-header-auth-controls">
+.head .headmain{grid-template-columns:minmax(150px,260px) minmax(0,1fr) auto}
+.head .tools{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:clamp(8px,1.2vw,18px);min-width:0}
+.head .tools .tool{flex:0 0 auto;min-width:44px;min-height:44px;padding:5px 7px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;white-space:nowrap}
+.head .tools .tool[hidden]{display:none!important}
+.head .tools .signin-tool{width:auto;height:44px;min-width:94px;padding:0 15px;border:1px solid #9d124c;border-radius:24px;background:#9d124c;color:#fff;flex-direction:row;gap:8px}
+.head .tools .signin-tool>i,.head .tools .signout-tool>i{font-size:19px}
+.head .tools .signin-tool>span,.head .tools .signout-tool>span{display:inline!important;font-size:12px;font-weight:700}
+.head .tools .customer-avatar-tool{width:46px;height:46px;padding:0;border:1px solid #d9c49f;border-radius:50%;background:#fffaf2;color:#7d1744}
+.head .tools .customer-avatar-tool>i{font-size:23px}
+.head .tools .customer-avatar-tool>span{display:none}
+.head .tools .customer-avatar-tool[aria-expanded="true"]{background:#9d124c;border-color:#9d124c;color:#fff}
+.head .tools .signout-tool{min-width:88px;height:42px;padding:0 13px;border:1px solid #9d124c;border-radius:22px;background:#fff;color:#9d124c;flex-direction:row;gap:7px}
+.head .tools .signout-tool:hover{background:#9d124c;color:#fff}
+#vkt-profile-menu{position:absolute;top:calc(100% + 9px);right:0;z-index:10050;min-width:230px;max-height:min(70vh,560px);overflow:auto;padding:8px;background:#fffaf2;border:1px solid #e7d8c3;border-radius:14px;box-shadow:0 12px 32px #4c173022;display:grid;gap:4px}
+#vkt-profile-menu[hidden]{display:none!important}
+#vkt-profile-menu button{width:100%;min-height:40px;padding:9px 12px;border:0;border-radius:9px;background:transparent;color:#33243a;text-align:left;font-size:13px;font-weight:600;cursor:pointer}
+#vkt-profile-menu button:hover,#vkt-profile-menu button:focus-visible{background:#f7e9ed;color:#8d1748}
+#vkt-profile-menu [data-profile-action="signout"]{margin-top:5px;border-top:1px solid #eadcc9;border-radius:0;color:#9d124c;font-weight:800}
+@media(max-width:700px){
+ .head .headmain{grid-template-columns:minmax(0,1fr) auto;gap:8px;min-height:78px}
+ .head .headmain>.nav{grid-column:1/-1;grid-row:2;justify-content:flex-start;min-height:0;display:none;flex-direction:column;align-items:stretch;gap:3px;padding:0 0 10px}
+ .head .headmain>.nav.is-open{display:flex}
+ .head .tools{grid-column:2;grid-row:1;gap:5px}
+ .head .tools .wishlist-tool,.head .tools .cart-tool{min-width:36px;padding:3px;font-size:10px}
+ .head .tools .wishlist-tool i,.head .tools .cart-tool i{font-size:21px}
+ .head .tools .signin-tool{min-width:78px;height:40px;padding:0 9px}
+ .head .tools .signin-tool>span,.head .tools .signout-tool>span{font-size:11px}
+ .head .tools .customer-avatar-tool{width:40px;height:40px;min-width:40px}
+ .head .tools .signout-tool{display:none!important}
+ #vkt-profile-menu{position:absolute;top:calc(100% + 8px);right:0;min-width:min(260px,calc(100vw - 24px))}
+}
+</style>
+
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
@@ -1476,8 +1511,10 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 </nav>
 <div aria-label="Customer shortcuts" class="tools">
 <button aria-label="Open your wishlist" class="tool wishlist-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">♡</i><span>Wishlist <b id="wishlist-count">0</b></span></button>
-<button aria-label="Sign in to your account" class="tool signin-tool customer-profile-tool" type="button"><i aria-hidden="true">♙</i><span>Sign In</span></button>
-<button aria-label="Shopping cart" class="tool cart-tool" onclick="showModal('cart')" type="button"><i aria-hidden="true">🛒</i><span>Cart <b id="count">0</b></span></button>
+<button aria-label="Sign in to your account" class="tool signin-tool" type="button"><i aria-hidden="true">↪</i><span>Sign In</span></button>
+<button aria-label="Open your customer account" aria-haspopup="true" aria-expanded="false" class="tool customer-avatar-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">👤</i><span>My Account</span></button>
+<button aria-label="Sign out of your VKT account" class="tool signout-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">⇥</i><span>Sign Out</span></button>
+<button aria-label="Shopping cart" class="tool cart-tool" onclick="showModal('cart')" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">🛒</i><span>Cart <b id="count">0</b></span></button>
 <button aria-controls="primaryNav" aria-expanded="false" aria-label="Open navigation menu" class="menu-toggle" onclick="toggleVKTMenu()" type="button"><span></span><span></span><span></span></button>
 </div>
 </div>

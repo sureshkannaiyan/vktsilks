@@ -457,53 +457,53 @@ async function loadCategories(){
 }
 function updateStorefrontAccountButton(user){
  const signedIn=!!token;
- // Keep the landing-page header cart available only to authenticated customers.
- // The mobile bottom-navigation cart remains unchanged.
  const headerCart=document.querySelector('.headmain .cart-tool');
- if(headerCart){
-  headerCart.hidden=!signedIn;
-  headerCart.setAttribute('aria-hidden',signedIn?'false':'true');
-  headerCart.tabIndex=signedIn?0:-1;
- }
  const headerWishlist=document.querySelector('.headmain .wishlist-tool');
- if(headerWishlist){
-  headerWishlist.hidden=!signedIn;
-  headerWishlist.setAttribute('aria-hidden',signedIn?'false':'true');
-  headerWishlist.tabIndex=signedIn?0:-1;
+ const signInButton=document.querySelector('.headmain .signin-tool');
+ const avatarButton=document.querySelector('.headmain .customer-avatar-tool');
+ const signOutButton=document.querySelector('.headmain .signout-tool');
+ for(const [element,visible] of [[headerCart,signedIn],[headerWishlist,signedIn],[avatarButton,signedIn],[signOutButton,signedIn],[signInButton,!signedIn]]){
+  if(!element)continue;
+  element.hidden=!visible;element.setAttribute('aria-hidden',visible?'false':'true');element.tabIndex=visible?0:-1;
+ }
+ if(avatarButton){
+  avatarButton.setAttribute('aria-expanded','false');
+  avatarButton.setAttribute('aria-label',signedIn?'Open your customer account':'Customer account');
  }
  if(signedIn)refreshWishlistBadge();else updateWishlistBadge(0);
- const button=$('.signin-tool');if(!button)return;
- const label=button.querySelector('span');
- if(label)label.textContent=signedIn?'Sign Out':'Sign In';
- button.setAttribute('aria-label',signedIn?'Sign out of your VKT account':'Sign in to your account');
- button.setAttribute('title',signedIn?'Sign Out':'Sign In');
- button.dataset.authenticated=signedIn?'true':'false';
  let menu=document.getElementById('vkt-profile-menu');
  if(!menu){
   menu=document.createElement('div');menu.id='vkt-profile-menu';menu.className='vkt-profile-menu';menu.hidden=true;
   menu.innerHTML='<button type="button" data-profile-tab="orders">My Orders</button><button type="button" data-profile-tab="notifications">Notifications</button><button type="button" data-profile-tab="tryon">Virtual Try-On History</button><button type="button" data-profile-tab="wishlist">Wishlist</button><button type="button" data-profile-tab="addresses">Addresses</button><button type="button" data-profile-tab="payments">Payment History</button><button type="button" data-profile-tab="profile">My Profile</button><button type="button" data-profile-tab="messages">Messages</button><button type="button" data-profile-tab="support">Help &amp; Support</button><button type="button" data-profile-tab="security">Password &amp; Security</button><button type="button" data-profile-action="signout">Sign Out</button>';
-  document.body.append(menu);
+  (document.querySelector('.head .tools')||document.body).append(menu);
   menu.addEventListener('click',async event=>{
    const signout=event.target.closest('[data-profile-action="signout"]');
-   if(signout){
-    menu.hidden=true;token='';localStorage.removeItem('vkt_access_token');
-    try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}
-    setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');
-    window.location.replace('https://vktsilksandsarees.in/');return;
-   }
+   if(signout){performStorefrontSignOut();return;}
    const item=event.target.closest('[data-profile-tab]');if(!item)return;
-   menu.hidden=true;
+   menu.hidden=true;avatarButton?.setAttribute('aria-expanded','false');
    try{await openAccount();document.querySelector('#account [data-tab="'+item.dataset.profileTab+'"]')?.click();}
    catch(error){note(error.message||'Unable to open your account.');}
   });
  }
- menu.hidden=true;
-
+ if(!signedIn)menu.hidden=true;
  if(!document.documentElement.dataset.vktProfileMenuBound){
-  document.addEventListener('click',event=>{if(!event.target.closest('.signin-tool')&&!event.target.closest('#vkt-profile-menu')){const current=document.getElementById('vkt-profile-menu');if(current)current.hidden=true;}});
+  document.addEventListener('click',event=>{
+   if(!event.target.closest('.customer-avatar-tool')&&!event.target.closest('#vkt-profile-menu')){
+    const current=document.getElementById('vkt-profile-menu');if(current)current.hidden=true;
+    document.querySelector('.customer-avatar-tool')?.setAttribute('aria-expanded','false');
+   }
+  });
   document.documentElement.dataset.vktProfileMenuBound='true';
  }
 }
+function performStorefrontSignOut(){
+ token='';user=null;
+ try{localStorage.removeItem('vkt_access_token');}catch(_){}
+ try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}
+ setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');
+ const menu=document.getElementById('vkt-profile-menu');if(menu)menu.hidden=true;
+}
+
 async function restoreStorefrontSession(){
  if(!token){updateStorefrontAccountButton(null);return;}
  try{
@@ -912,8 +912,10 @@ if(!window.__vktGuestAuthClickGuard){
   const target=event.target instanceof Element?event.target:null;
   if(!target)return;
   const signIn=target.closest('.head .signin-tool,.nav-signin-tool,.tools .signin-tool');
+  const avatar=target.closest('.head .customer-avatar-tool');
+  const signOut=target.closest('.head .signout-tool');
   const protectedAction=target.closest('.vkt-add,.vkt-buy-now,.vkt-wish');
-  if(!signIn&&!protectedAction)return;
+  if(!signIn&&!avatar&&!signOut&&!protectedAction)return;
   if(protectedAction){
    event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
    const action=protectedAction.classList.contains('vkt-buy-now')?'buy':protectedAction.classList.contains('vkt-wish')?'wishlist':'cart';
@@ -923,27 +925,14 @@ if(!window.__vktGuestAuthClickGuard){
   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
   const profileMenu=document.getElementById('vkt-profile-menu');
   if(profileMenu)profileMenu.hidden=true;
-  if(signIn){
-   // Follow the button's rendered auth state, not a possibly stale token.
-   // A button that says Sign In must never trigger a logout redirect/reload.
-   const isSignedIn=signIn.dataset.authenticated==='true';
-   if(isSignedIn){
-    token='';
-    user=null;
-    try{localStorage.removeItem('vkt_access_token');}catch(_){}
-    try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}
-    setCustomerCatalogueMode(false);
-    updateStorefrontAccountButton(null);
-    hideModal('account');
-   }else{
-    // Refresh the current storefront URL, then reopen login after initialization.
-    try{sessionStorage.setItem('vkt_open_login_after_refresh','1');}catch(_){}
-    window.location.reload();
-   }
+  if(signOut){performStorefrontSignOut();return;}
+  if(avatar){
+   if(!syncStorefrontToken()){login();return;}
+   const menu=document.getElementById('vkt-profile-menu');
+   if(menu){menu.hidden=!menu.hidden;avatar.setAttribute('aria-expanded',String(!menu.hidden));}
    return;
   }
-  if(syncStorefrontToken())return;
-  login();
+  if(signIn){login();return;}
  },true);
 }
 
