@@ -455,8 +455,11 @@ def get_tryon_job(job_id: int, db: Session = Depends(get_db), user: User = Depen
         message = "Virtual Try-On could not complete. Please try again."
     provider = job.provider if job.status == "completed" else None
     model = "gpt-image-2.6-flare" if provider == "GPT" else None
+    result_url = (f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/result"
+                  if job.status == "completed" and job.result_image_path else None)
     return {"job_id": job.id, "status": job.status, "message": message,
-            "provider": provider, "model": model}
+            "provider": provider, "model": model, "result_url": result_url,
+            "result_available": bool(result_url)}
 
 
 @router.get("/jobs/{job_id}/input")
