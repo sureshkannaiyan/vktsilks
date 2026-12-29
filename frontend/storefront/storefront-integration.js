@@ -862,6 +862,9 @@ if(!window.__vktGuestAuthClickGuard){
   const signIn=target.closest('.head .signin-tool,.nav-signin-tool,.tools .signin-tool');
   const protectedAction=target.closest('.vkt-add,.vkt-buy-now,.vkt-wish');
   if(!signIn&&!protectedAction)return;
+  // Authenticated product actions must reach their own handlers below.
+  // Only guest actions are intercepted here to open the login modal.
+  if(!signIn&&syncStorefrontToken())return;
   event.preventDefault();
   event.stopPropagation();
   event.stopImmediatePropagation();
@@ -1885,6 +1888,13 @@ fetch(API+'/virtual-tryon/providers').then(r=>r.json()).then(d=>{if(!d.configure
 `;document.head.append(style);})();
 
 
+/* Show the complete uploaded product photo in the detail dialog on every screen size. */
+(()=>{const style=document.createElement('style');style.id='vkt-product-detail-image-contain-fix';style.textContent=`
+#vkt-product-viewer .vkt-detail-gallery{box-sizing:border-box!important;min-width:0!important;min-height:0!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:12px!important;overflow:visible!important}
+#vkt-product-viewer .vkt-detail-gallery img{display:block!important;box-sizing:border-box!important;width:100%!important;height:auto!important;max-width:100%!important;max-height:min(72vh,760px)!important;object-fit:contain!important;object-position:center center!important;flex:0 0 auto!important}
+@media(max-width:700px){#vkt-product-viewer .vkt-detail-gallery img{max-height:min(58vh,560px)!important}}
+`;document.head.append(style)})();
+ 
 /* Anchor the product-detail close control to the dialog corner, not the gallery grid. */
 (()=>{const style=document.createElement('style');style.id='vkt-product-detail-close-corner-fix';style.textContent=`
 #vkt-product-viewer>.vkt-detail-panel{position:relative!important}
