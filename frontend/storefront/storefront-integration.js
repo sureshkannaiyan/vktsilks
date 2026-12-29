@@ -1074,12 +1074,17 @@ function tryOn(product, preferredVariantId=null){
    stream=nextStream;video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;await video.play();
    if(request!==cameraRequest)return;
    if(video.readyState<2||!video.videoWidth){
-    await new Promise(resolve=>{
-     let settled=false;const finish=()=>{if(settled)return;settled=true;video.removeEventListener('loadeddata',finish);video.removeEventListener('canplay',finish);resolve();};
-     video.addEventListener('loadeddata',finish);video.addEventListener('canplay',finish);setTimeout(finish,2500);
+    await new Promise((resolve,reject)=>{
+     let settled=false;
+     const cleanup=()=>{video.removeEventListener('loadeddata',check);video.removeEventListener('canplay',check);clearTimeout(timer);};
+     const check=()=>{if(video.readyState>=2&&video.videoWidth>0){if(settled)return;settled=true;cleanup();resolve();}};
+     const timer=setTimeout(()=>{if(settled)return;settled=true;cleanup();reject(new Error('Camera connected but no video frames arrived. Close other camera apps, then tap Enable Camera to retry.'));},7000);
+     video.addEventListener('loadeddata',check);video.addEventListener('canplay',check);check();
     });
    }
    if(request!==cameraRequest)return;
+   if(!video.videoWidth||video.readyState<2)throw new Error('Camera is not producing video frames. Tap Enable Camera to retry.');
+   stream.getVideoTracks().forEach(track=>{track.onended=()=>{if(request!==cameraRequest)return;stopCamera();if(enableButton){enableButton.hidden=false;enableButton.disabled=false;}empty.hidden=false;setStatus('Camera disconnected. Tap Enable Camera to reconnect.',true);updateGenerate();};});
    $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;
    if(enableButton){enableButton.hidden=true;enableButton.disabled=false;}
    $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
@@ -1212,18 +1217,21 @@ function tryOn(product, preferredVariantId=null){
     setStatus('Please wait, I am generating image ....');
     await new Promise(resolve=>setTimeout(resolve,2000));
     const job=await api('/virtual-tryon/jobs/'+encodeURIComponent(result.job_id));
-    completedJob=job;state=job.status;
+    completedJob={...completedJob,...job};state=job.status;
+    if(state==='retrying'){setStatus(job.message||'A provider is temporarily unavailable. VKT is retrying your try-on automatically.');continue;}
     if(state==='failed')throw new Error(job.message||'Virtual Try-On failed.');
+    if(state==='expired'||state==='deleted')throw new Error(job.message||'This Try-On result is no longer available. Please create a new one.');
    }
    if(state!=='completed'){setStatus('Your Try-On is still processing. Find it in My Account → Try-On History.');return;}
    const finalResultUrl=completedJob.result_url||completedJob.image_url||result.result_url;
-   if(!finalResultUrl||/vkt-brand-logo|brand-logo|placeholder/i.test(finalResultUrl))throw new Error('The completed Try-On image URL is missing. Please check Try-On History or try again.');
-   const imageResponse=await fetch(finalResultUrl,{headers:{Authorization:'Bearer '+token}});
+   if(!finalResultUrl||/vkt-brand-logo|brand-logo|placeholder/i.test(finalResultUrl))throw new Error('The job completed but its result URL is missing. Open Try-On History or contact VKT support.');
+   const resolvedResultUrl=new URL(finalResultUrl,API.endsWith('/')?API:API+'/').href;
+   const imageResponse=await fetch(resolvedResultUrl,{headers:{Authorization:'Bearer '+token}});
    if(!imageResponse.ok)throw new Error('The generated image could not be loaded.');
    const blob=await imageResponse.blob();
    if(!blob.type.startsWith('image/'))throw new Error('The Try-On service did not return a valid generated image.');
    if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);
-   showGeneratedResult(previewUrl,finalResultUrl);
+   showGeneratedResult(previewUrl,resolvedResultUrl);
    const providerLabel=completedJob.provider==='GPT'?(completedJob.model||'GPT Image 2.6'):completedJob.provider==='Pruna AI'?'Pruna AI':'AI provider';
    setStatus('Your VKT Virtual Try-On is ready and saved to your history. Generated using '+providerLabel+'.');
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
