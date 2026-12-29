@@ -22,6 +22,7 @@ from .auth_otp import _consume
 from ..services.email import send_order_email
 
 router = APIRouter(tags=["payments"])
+logger = logging.getLogger(__name__)
 
 
 def _configured() -> None:
