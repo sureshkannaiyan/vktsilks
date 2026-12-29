@@ -852,14 +852,14 @@ async function openWishlist(){
 }
 
 function ensureLogin(){if(syncStorefrontToken())return true;login();return false;}
-// Global capture guard: bind once at script scope, not inside account-button
-// rendering. This survives modal close/reopen and dynamically rebuilt headers.
+// Handle the header account action at window capture, before page-level
+// handlers can swallow the click. The same path works on #shop and #contact.
 if(!window.__vktGuestAuthClickGuard){
  window.__vktGuestAuthClickGuard=true;
- document.addEventListener('click',event=>{
+ window.addEventListener('click',event=>{
   const target=event.target instanceof Element?event.target:null;
   if(!target)return;
-  const signIn=target.closest('.signin-tool');
+  const signIn=target.closest('.head .signin-tool,.nav-signin-tool,.tools .signin-tool');
   const protectedAction=target.closest('.vkt-add,.vkt-buy-now,.vkt-wish');
   if(!signIn&&!protectedAction)return;
   event.preventDefault();
@@ -869,7 +869,6 @@ if(!window.__vktGuestAuthClickGuard){
   if(profileMenu)profileMenu.hidden=true;
   if(signIn){
    if(syncStorefrontToken()){
-    // The authenticated header action is Sign Out.
     token='';
     try{localStorage.removeItem('vkt_access_token');}catch(_){}
     try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}
@@ -878,6 +877,7 @@ if(!window.__vktGuestAuthClickGuard){
     hideModal('account');
     window.location.replace('https://vktsilksandsarees.in/');
    }else{
+    showModal('account');
     login();
    }
    return;
@@ -1453,13 +1453,7 @@ function bind(){
   const isAccount=trigger.classList.contains('signin-tool')||inline.includes("'account'")||inline.includes('"account"');
   if(isCart){e.preventDefault();e.stopImmediatePropagation();showCart();}
   else if(isWishlist){e.preventDefault();e.stopImmediatePropagation();openWishlist();}
-  else if(isAccount){
-   e.preventDefault();e.stopImmediatePropagation();
-   // Always rebuild and reopen the sign-in form for logged-out visitors.
-   // Do not rely on the previous modal DOM after it has been closed.
-   if(!token){showModal('account');login();}
-   else openAccount();
-  }
+  else if(isAccount){e.preventDefault();e.stopImmediatePropagation();if(!token){showModal('account');login();}else openAccount();}
  },true);
  $$('#shop .product').forEach(p=>p.remove());
  Promise.allSettled([loadCategories(),load(),renderPublishedCMSSections()]);
