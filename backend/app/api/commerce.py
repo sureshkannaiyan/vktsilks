@@ -741,6 +741,23 @@ class CustomerIssueIn(BaseModel):
 
 
 @router.get("/api/v1/account/payments")
+def list_customer_payment_history(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    customer = _customer(db, user)
+    rows = db.execute(
+        select(Payment, Order).join(Order, Order.id == Payment.order_id)
+        .where(Order.customer_id == customer.id)
+        .order_by(Payment.created_at.desc(), Payment.id.desc())
+        .limit(100)
+    ).all()
+    return [{
+        "id": payment.id, "order_id": order.id, "order_number": order.order_number,
+        "gateway": payment.gateway, "amount": payment.amount, "currency": payment.currency,
+        "status": payment.status, "payment_id": payment.gateway_payment_id,
+        "created_at": payment.created_at, "order_status": order.status,
+    } for payment, order in rows]
+
+
+@router.get("/api/v1/account/payments/page")
 def list_customer_payment_history(from_date: str | None = None, to_date: str | None = None, page: int = 1, limit: int = 10, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     customer = _customer(db, user)
     if page < 1:
