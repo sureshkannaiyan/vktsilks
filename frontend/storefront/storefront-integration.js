@@ -843,7 +843,7 @@ async function openWishlist(){
   $('#vkt-wishlist-close')?.addEventListener('click',()=>hideModal('account'));
   $('#vkt-wishlist-profile')?.addEventListener('click',()=>showCustomerDashboard(user));
   $('#vkt-wishlist-shop')?.addEventListener('click',()=>hideModal('account'));
-  const items=await api('/wishlist'),rows=Array.isArray(items)?items:[];
+  const items=await api('/wishlist'),rows=Array.isArray(items)?items:[];updateWishlistBadge(rows.length);
   const content=$('#vkt-wishlist-content');
   const renderWishlist=()=>{
    content.innerHTML=rows.length?rows.map(item=>{
@@ -852,7 +852,7 @@ async function openWishlist(){
    }).join(''):'<div class="vkt-wishlist-empty"><span>♡</span><h2>Your wishlist is waiting</h2><p>Save products you love and they will appear here.</p><button type="button" class="btn" id="vkt-wishlist-empty-shop">Explore Collection</button></div>';
    content.querySelectorAll('.vkt-wishlist-remove').forEach(button=>button.addEventListener('click',async()=>{
     const id=Number(button.dataset.productId);button.disabled=true;
-    try{await api('/wishlist/'+id,{method:'DELETE'});const index=rows.findIndex(item=>Number(item.product_id)===id);if(index>=0)rows.splice(index,1);renderWishlist();}
+    try{await api('/wishlist/'+id,{method:'DELETE'});const index=rows.findIndex(item=>Number(item.product_id)===id);if(index>=0)rows.splice(index,1);updateWishlistBadge(rows.length);renderWishlist();}
     catch(error){note(error.message||'Unable to remove this product.');button.disabled=false;}
    }));
    $('#vkt-wishlist-empty-shop')?.addEventListener('click',()=>hideModal('account'));
