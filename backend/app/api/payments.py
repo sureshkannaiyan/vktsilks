@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 from datetime import datetime
 import urllib.error
@@ -21,6 +22,7 @@ from .auth_otp import _consume
 from ..services.email import send_order_email
 
 router = APIRouter(tags=["payments"])
+logger = logging.getLogger(__name__)
 
 
 def _configured() -> None:
@@ -291,7 +293,7 @@ def convert_unpaid_order_to_cod(
     try:
         send_order_email(db, order.id, invoice=False)
     except Exception:
-        pass
+        logger.exception("COD order confirmation email failed for order_id=%s", order.id)
     return {"order_id": order.id, "order_number": order.order_number,
             "status": order.status, "payment_method": "cod",
             "payment_status": order.payment_status, "grand_total": order.grand_total}
@@ -577,6 +579,6 @@ async def razorpay_webhook(
         try:
             send_order_email(db, order.id, invoice=True)
         except Exception:
-            # Do not roll back a verified payment because email delivery is unavailable.
-            pass
+            # Do not roll back a verified payment; retain the failure in server logs and OutboundEmail.
+            logger.exception("Razorpay order invoice email failed for order_id=%s", order.id)
     return {"received": True, "processed": True, "payment_status": order.payment_status if order else "captured"}
