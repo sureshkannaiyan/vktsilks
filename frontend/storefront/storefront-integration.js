@@ -845,12 +845,24 @@ if(!window.__vktGuestAuthClickGuard){
   const signIn=target.closest('.signin-tool');
   const protectedAction=target.closest('.vkt-add,.vkt-buy-now,.vkt-wish');
   if(!signIn&&!protectedAction)return;
-  if(syncStorefrontToken())return;
   event.preventDefault();
   event.stopPropagation();
   event.stopImmediatePropagation();
   const profileMenu=document.getElementById('vkt-profile-menu');
   if(profileMenu)profileMenu.hidden=true;
+  if(signIn){
+   // An explicit Sign In tap must never be swallowed by a stale local token.
+   if(syncStorefrontToken()){
+    openAccount().catch(()=>{
+     token='';
+     try{localStorage.removeItem('vkt_access_token');}catch(_){}
+     updateStorefrontAccountButton(null);
+     login();
+    });
+   }else login();
+   return;
+  }
+  if(syncStorefrontToken())return;
   login();
  },true);
 }
