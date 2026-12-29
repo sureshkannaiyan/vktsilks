@@ -34,16 +34,20 @@ jobs:
           test -s frontend/storefront/index.html
           python3 - <<'PY'
           from pathlib import Path
+          import os
+          import re
           p = Path("frontend/storefront/index.html")
           html = p.read_text()
-          script = '<script src="/storefront-integration.js?v=20261222-session-restore-3" defer></script>'
-          legacy_script = '<script src="/storefront-integration.js" defer></script>'
-          if legacy_script in html:
-              html = html.replace(legacy_script, script, 1)
-          elif script not in html:
+          # Preserve the checked-in script reference, but version it per deployed
+          # commit so browsers/CDNs cannot keep an older storefront integration JS.
+          script = f'<script src="/storefront-integration.js?v={os.environ["GITHUB_SHA"][:12]}" defer></script>'
+          script_pattern = re.compile(r'<script src="/storefront-integration\\.js(?:\\?[^"]*)?" defer></script>')
+          if script_pattern.search(html):
+              html = script_pattern.sub(lambda _match: script, html, count=1)
+          else:
               if "</body>" not in html:
                   raise SystemExit("Storefront homepage is missing closing body tag")
-              html = html.replace("</body>", script + "\n</body>", 1)
+              html = html.replace("</body>", script + "\\n</body>", 1)
           p.write_text(html)
           integration = Path("frontend/storefront/storefront-integration.js").read_text(encoding="utf-8")
           page_markers = ['id="shop"', 'id="account"', 'id="cart"', 'id="virtual-tryon"',
