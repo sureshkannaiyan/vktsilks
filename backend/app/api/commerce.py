@@ -1,4 +1,5 @@
 from datetime import datetime
+import logging
 from email import policy
 from email.parser import BytesParser
 from decimal import Decimal
@@ -498,8 +499,7 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
     try:
         send_order_email(db, order.id, invoice=False)
     except Exception:
-        # Keep the checkout successful during temporary mail-provider outages.
-        pass
+        logger.exception("COD order confirmation email failed for order_id=%s", order.id)
     return {"order_id": order.id, "order_number": order.order_number, "status": order.status,
             "payment_method": "cod", "payment_status": order.payment_status,
             "subtotal": subtotal, "discount_total": discount_total, "tax_total": tax_total,
