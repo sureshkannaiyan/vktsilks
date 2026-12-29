@@ -1223,7 +1223,7 @@ function tryOn(product, preferredVariantId=null){
    const providerLabel=completedJob.provider==='GPT'?(completedJob.model||'GPT Image 2.6'):completedJob.provider==='Pruna AI'?'Pruna AI':'AI provider';
    setStatus('Your VKT Virtual Try-On is ready and saved to your history. Generated using '+providerLabel+'.');
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
-  finally{busy=false;updateGenerate();}
+  finally{waitLayer.remove();hideKioskScanner();hideKioskCountdown();busy=false;updateGenerate();}
  };
  if(!kioskMode)setStatus('Selected garment: '+(selectedProduct?.name||'Selected product')+'. Capture your photo to see the look.');
  startCamera();photoState();
