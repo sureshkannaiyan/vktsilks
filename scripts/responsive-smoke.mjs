@@ -128,8 +128,15 @@ try {
     await page.locator(".tryon-pop-close").click({ force: true }).catch(() => {});
   }
 
-  // The responsive header can retain both desktop and mobile navigation
-  // controls in the DOM. Select the control actually visible at this viewport.
+  // At phone widths, Sign In is intentionally inside the collapsed
+  // hamburger navigation. Open that menu before looking for the visible item.
+  const mobileMenuToggle = page.locator(".menu-toggle:visible").first();
+  if (await mobileMenuToggle.count()) {
+    await mobileMenuToggle.click();
+    await page.locator("#primaryNav").waitFor({ state: "visible", timeout: 5000 });
+  }
+  // Select the visible navigation control; hidden desktop/mobile copies must
+  // not be mistaken for the actionable sign-in entry.
   const signInButton = page.locator(".signin-tool:visible").first();
   if (await signInButton.count()) {
     await signInButton.waitFor({ state: "visible", timeout: 5000 });
