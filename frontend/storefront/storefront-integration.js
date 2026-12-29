@@ -1323,19 +1323,19 @@ async function showCheckout(){
    const productSubtotal=Number(cart.grand_total||0)-Number(cart.shipping_fee||0)-Number(cart.tax_total||0);
    const itemMarkup=rows.map(item=>{
     const quantity=Math.max(1,Number(item.quantity||1));
-    const base=Number(item.base_product_price||0),variant=Number(item.variant_extra_price||0);
-    const original=Number(item.unit_price??(base+variant));
+    const original=Number(item.base_product_price??item.unit_price??0);
+    const variant=Number(item.variant_extra_price||0);
     const campaign=Number(item.campaign_discount||0),bulk=Number(item.bulk_discount_amount||0);
-    const finalUnit=Number(item.final_unit_price??(original-campaign-bulk));
+    const preDiscount=original+variant;
+    const finalUnit=Number(item.final_unit_price??(preDiscount-campaign-bulk));
     const gstRate=Number(item.gst_percentage||0),gst=Number(item.gst_amount||0);
     return '<article class="vkt-checkout-item">'+(item.image?'<img src="'+esc(cartImageUrl(item.image))+'" alt="'+esc(item.name)+'">':'<div class="vkt-checkout-item-image">VKT</div>')+
      '<div class="vkt-checkout-item-copy"><div class="vkt-checkout-item-heading"><strong>'+esc(item.name)+'</strong><small>'+esc(item.pricing_mode||'retail').toUpperCase()+'</small></div>'+
-     '<div class="vkt-checkout-pricing"><div class="vkt-checkout-price-row"><span>Base price</span><strong>'+money(base)+'</strong></div>'+
-     '<div class="vkt-checkout-price-row"><span>Variant extra</span><strong>'+money(variant)+'</strong></div>'+
-     '<div class="vkt-checkout-price-row"><span>Original unit price</span><strong>'+money(original)+'</strong></div>'+
-     (campaign>0?'<div class="vkt-checkout-price-row is-discount"><span>Campaign offer</span><strong>−'+money(campaign)+'</strong></div>':'')+
+     '<div class="vkt-checkout-pricing"><div class="vkt-checkout-price-row"><span>Original price</span><strong>'+money(original)+'</strong></div>'+
+     (variant>0?'<div class="vkt-checkout-price-row"><span>Variant extra</span><strong>+'+money(variant)+'</strong></div>':'')+
+     (campaign>0?'<div class="vkt-checkout-price-row is-discount"><span>Campaign discount</span><strong>−'+money(campaign)+'</strong></div>':'')+
      (bulk>0?'<div class="vkt-checkout-price-row is-discount"><span>Bulk discount</span><strong>−'+money(bulk)+'</strong></div>':'')+
-     '<div class="vkt-checkout-price-row is-final"><span>Final unit price</span><strong>'+money(finalUnit)+'</strong></div>'+
+     '<div class="vkt-checkout-price-row is-final"><span>Selling price</span><strong>'+money(finalUnit)+'</strong></div>'+
      '<div class="vkt-checkout-price-row is-gst"><span>GST ('+gstRate+'%)</span><strong>'+money(gst)+'</strong></div></div>'+
      '<div class="vkt-checkout-quantity"><button type="button" aria-label="Decrease quantity" data-checkout-qty="'+item.id+'" data-next="'+Math.max(1,quantity-1)+'">−</button><input type="number" min="1" value="'+quantity+'" data-checkout-input="'+item.id+'" aria-label="Quantity for '+esc(item.name)+'"><button type="button" aria-label="Increase quantity" data-checkout-qty="'+item.id+'" data-next="'+(quantity+1)+'">+</button></div></div>'+
      '<div class="vkt-checkout-item-total"><small>Line total</small><strong>'+money(item.line_total)+'</strong></div></article>';
