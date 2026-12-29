@@ -259,8 +259,9 @@ function showProductDetails(p){
  // Activity tracking must never block the customer-facing product details.
  try{sendVktActivity('product_view',{product_id:Number(p.id)});}catch(error){console.warn('VKT product-view activity tracking failed',error);}
  let modal=document.getElementById('vkt-product-viewer');
- modal.dataset.productId=String(p.id);
  if(!modal){modal=document.createElement('div');modal.id='vkt-product-viewer';document.body.append(modal);}
+ // Set the product context only after creating the viewer; on first open modal is null.
+ modal.dataset.productId=String(p.id);
  const imgs=productImages(p),price=productPrice(p),variants=p.variants||[];
  const gallery=imgs.length?imgs.map(src=>'<img loading="lazy" src="'+esc(src)+'" alt="'+esc(p.name)+'">').join(''):'<p>Product images will be updated soon.</p>';
  const options=variants.length?variantSelectionHTML(variants,true):'';
