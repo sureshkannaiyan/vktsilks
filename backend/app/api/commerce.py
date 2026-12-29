@@ -21,6 +21,7 @@ from ..services.pricing import quote_product_prices
 from ..services.email import send_order_email, decrypt_message
 
 router = APIRouter(tags=["customer-commerce"])
+logger = logging.getLogger(__name__)
 CENT = Decimal("0.01")
 
 
