@@ -411,8 +411,16 @@ async function loadCategories(){
  }));
 }
 function updateStorefrontAccountButton(user){
- const button=$('.signin-tool');if(!button)return;
  const signedIn=!!token;
+ // Keep the landing-page header cart available only to authenticated customers.
+ // The mobile bottom-navigation cart remains unchanged.
+ const headerCart=document.querySelector('.headmain .cart-tool');
+ if(headerCart){
+  headerCart.hidden=!signedIn;
+  headerCart.setAttribute('aria-hidden',signedIn?'false':'true');
+  headerCart.tabIndex=signedIn?0:-1;
+ }
+ const button=$('.signin-tool');if(!button)return;
  button.setAttribute('aria-label',signedIn?'Open your VKT profile menu':'Sign in to your account');
  button.setAttribute('title',signedIn?'My Profile':'Sign In');
  button.dataset.authenticated=signedIn?'true':'false';
