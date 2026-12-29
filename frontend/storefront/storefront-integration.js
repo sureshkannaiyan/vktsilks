@@ -422,20 +422,33 @@ function updateStorefrontAccountButton(user){
   });
  }
  menu.hidden=true;
- button.onclick=async event=>{
-  event.preventDefault();event.stopPropagation();
-  if(!token){showModal('account');return;}
-  const willOpen=menu.hidden;
-  menu.hidden=!willOpen;
-  if(willOpen){
-   const rect=button.getBoundingClientRect(),gap=8,menuWidth=Math.min(280,window.innerWidth-24);
-   const left=Math.max(12,Math.min(rect.right-menuWidth,window.innerWidth-menuWidth-12));
-   menu.style.left=left+'px';
-   menu.style.top=Math.min(window.innerHeight-20,rect.bottom+gap)+'px';
-   const menuRect=menu.getBoundingClientRect();
-   if(menuRect.bottom>window.innerHeight-12)menu.style.top=Math.max(12,rect.top-menuRect.height-gap)+'px';
-  }
- };
+ // Bind once with a stable listener. Re-render the login form on every guest
+ // click so closing the modal never leaves the avatar with a stale handler.
+ if(!button.dataset.vktAccountClickBound){
+  button.addEventListener('click',async event=>{
+   event.preventDefault();event.stopPropagation();
+   syncStorefrontToken();
+   if(!token){
+    const currentMenu=document.getElementById('vkt-profile-menu');if(currentMenu)currentMenu.hidden=true;
+    login();
+    return;
+   }
+   const currentMenu=document.getElementById('vkt-profile-menu');
+   if(!currentMenu)return;
+   const willOpen=currentMenu.hidden;
+   currentMenu.hidden=!willOpen;
+   if(willOpen){
+    const rect=button.getBoundingClientRect(),gap=8,menuWidth=Math.min(280,window.innerWidth-24);
+    const left=Math.max(12,Math.min(rect.right-menuWidth,window.innerWidth-menuWidth-12));
+    currentMenu.style.left=left+'px';
+    currentMenu.style.top=Math.min(window.innerHeight-20,rect.bottom+gap)+'px';
+    const menuRect=currentMenu.getBoundingClientRect();
+    if(menuRect.bottom>window.innerHeight-12)currentMenu.style.top=Math.max(12,rect.top-menuRect.height-gap)+'px';
+   }
+  });
+  button.dataset.vktAccountClickBound='true';
+ }
+
  if(!document.documentElement.dataset.vktProfileMenuBound){
   document.addEventListener('click',event=>{if(!event.target.closest('.signin-tool')&&!event.target.closest('#vkt-profile-menu')){const current=document.getElementById('vkt-profile-menu');if(current)current.hidden=true;}});
   document.documentElement.dataset.vktProfileMenuBound='true';
