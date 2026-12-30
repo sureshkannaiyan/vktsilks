@@ -11,7 +11,7 @@ if(!document.getElementById('vkt-storefront-header-interaction-fix')){
 }
 
 const isVktKioskSession=new URLSearchParams(location.search).get('vktKiosk')==='1';
-let token=isVktKioskSession?'':(localStorage.getItem('vkt_access_token')||''), products=[], categories=[];
+let token=isVktKioskSession?(()=>{try{return sessionStorage.getItem('vkt_admin_handoff_token')||'';}catch(_){return '';}})():(localStorage.getItem('vkt_access_token')||''), products=[], categories=[];
 let pendingGuestProductAction=null;
 let resendTimer=null,resendUntil=0;
 function stopResendTimer(){
@@ -890,7 +890,7 @@ async function openWishlist(){
  }
 }
 
-function ensureLogin(){if(syncStorefrontToken())return true;login();return false;}
+function ensureLogin(){if(isVktKioskSession&&token)return true;if(syncStorefrontToken())return true;login();return false;}
 // Handle the header account action at window capture, before page-level
 // handlers can swallow the click. The same path works on #shop and #contact.
 if(!window.__vktGuestAuthClickGuard){
@@ -1111,9 +1111,9 @@ function tryOn(product, preferredVariantId=null){
   if(!switchButton){switchButton=document.createElement('button');switchButton.type='button';switchButton.id='vkt-back-live';switchButton.className='vkt-back-live-overlay';switchButton.textContent='◉ Live Camera';switchButton.setAttribute('aria-label','Switch back to live camera');switchButton.onclick=returnToLive;stage.append(switchButton);}
   image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;
   let qrWrap=$id('vkt-generated-qr-wrap');
-  if(!qrWrap){qrWrap=document.createElement('div');qrWrap.id='vkt-generated-qr-wrap';qrWrap.className='vkt-generated-qr-wrap';qrWrap.style.cssText='position:absolute!important;right:28px!important;bottom:72px!important;left:auto!important;z-index:20!important;display:flex;flex-direction:column;align-items:center;gap:5px;background:#fff;padding:7px;border-radius:12px;box-shadow:0 3px 14px #0003';const qr=document.createElement('img');qr.id='vkt-generated-qr';qr.alt='QR code to download your generated VKT try-on image';qr.style.cssText='width:88px;height:88px;display:block';const label=document.createElement('span');label.textContent='Scan to download';label.style.cssText='font-size:10px;font-weight:700;color:#45122f';qrWrap.append(qr,label);stage.append(qrWrap);}
+  if(!qrWrap){qrWrap=document.createElement('div');qrWrap.id='vkt-generated-qr-wrap';qrWrap.className='vkt-generated-qr-wrap';qrWrap.style.cssText='position:absolute!important;right:42px!important;bottom:72px!important;left:auto!important;z-index:20!important;display:flex;flex-direction:column;align-items:center;gap:5px;background:#fff;padding:7px;border-radius:12px;box-shadow:0 3px 14px #0003';const qr=document.createElement('img');qr.id='vkt-generated-qr';qr.alt='QR code to download your generated VKT try-on image';qr.style.cssText='width:88px;height:88px;display:block';const label=document.createElement('span');label.textContent='Scan to download';label.style.cssText='font-size:10px;font-weight:700;color:#45122f';qrWrap.append(qr,label);stage.append(qrWrap);}
   let downloadButton=$id('vkt-generated-download');
-  if(!downloadButton){downloadButton=document.createElement('a');downloadButton.id='vkt-generated-download';downloadButton.className='vkt-generated-download';downloadButton.textContent='⬇ Download Image';downloadButton.style.cssText='position:absolute;right:28px;bottom:14px;z-index:21;padding:9px 14px;border-radius:20px;background:#6500a5;color:#fff;font-weight:700;font-size:12px;text-decoration:none;box-shadow:0 3px 12px #0003';stage.append(downloadButton);}
+  if(!downloadButton){downloadButton=document.createElement('a');downloadButton.id='vkt-generated-download';downloadButton.className='vkt-generated-download';downloadButton.textContent='⬇ Download Image';downloadButton.style.cssText='position:absolute;right:42px;bottom:14px;z-index:21;padding:9px 14px;border-radius:20px;background:#6500a5;color:#fff;font-weight:700;font-size:12px;text-decoration:none;box-shadow:0 3px 12px #0003';stage.append(downloadButton);}
   downloadButton.href=url;downloadButton.download='VKT-Virtual-TryOn.jpg';downloadButton.hidden=false;
   qrWrap.hidden=true;
   const jobMatch=String(downloadUrl||'').match(/\/jobs\/(\d+)\/result(?:\?|$)/);
