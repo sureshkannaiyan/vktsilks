@@ -314,7 +314,21 @@ def send_order_email(
         preference = item.variant_snapshot or "Not specified"
         preference_parts = [part.strip() for part in re.split(r"[|;,]+", preference) if part.strip()]
         preference_text = ", ".join(preference_parts) or "Not specified"
-        lines.append(f"{item.product_name_snapshot} | Selected preferences: {preference_text} | Qty {item.quantity} | Base {base:.2f} + Variant extra {extra:.2f} = Original {item.unit_price:.2f} each | Campaign discount {campaign:.2f} + Bulk discount {bulk:.2f} | Line total INR {item.line_total:.2f}")
+        gst_amount = Decimal(str(item.gst_amount or 0))
+        parts = [f"Qty {item.quantity}", f"Unit price INR {item.unit_price:.2f}"]
+        preference = ", ".join(part.strip() for part in re.split(r"[|;,]+", item.variant_snapshot or "") if part.strip())
+        if preference:
+            parts.append(f"Selected preferences: {preference}")
+        if extra != 0:
+            parts.append(f"Variant extra INR {extra:.2f}")
+        if campaign != 0:
+            parts.append(f"Campaign discount INR {campaign:.2f}")
+        if bulk != 0:
+            parts.append(f"Bulk discount INR {bulk:.2f}")
+        if gst_amount != 0:
+            parts.append(f"GST ({Decimal(str(item.gst_percentage or 0)):.2f}%): INR {gst_amount:.2f}")
+        parts.append(f"Line total INR {item.line_total:.2f}")
+        lines.append(f"{item.product_name_snapshot} | " + " | ".join(parts))
     address = order.shipping_address_snapshot or {}
     address_text = ", ".join(
         str(address.get(key, "")) for key in
@@ -326,7 +340,7 @@ def send_order_email(
         + "\\n".join(lines)
         + ("\\n\\nRate and share your feedback for the purchased items:\\n" + review_text if review_text else "")
         + f"\\n\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
-        + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
+        + f"\\nGST: INR {Decimal(str(order.tax_total or 0)):.2f}\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
         + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
         + "\\n\\nThank you for shopping with VKT Silks & Sarees."
     )
@@ -335,12 +349,19 @@ def send_order_email(
         extra = Decimal(str(item.variant_extra_price or 0))
         bulk = Decimal(str(item.bulk_discount_amount or 0))
         campaign = max(Decimal("0.00"), Decimal(str(item.discount_amount or 0)) - bulk)
-        details = [f"<strong>Selected preferences:</strong> {html.escape(item.variant_snapshot or 'Not specified')}"]
+        details = []
+        preference = ", ".join(part.strip() for part in re.split(r"[|;,]+", item.variant_snapshot or "") if part.strip())
+        if preference:
+            details.append(f"<strong>Selected preferences:</strong> {html.escape(preference)}")
         if extra != 0:
             details.append(f"Variant extra: ₹{extra:.2f}")
-        details.append(f"Campaign discount: ₹{campaign:.2f}")
+        if campaign != 0:
+            details.append(f"Campaign discount: ₹{campaign:.2f}")
         if bulk != 0:
             details.append(f"Bulk discount: ₹{bulk:.2f}")
+        gst_amount = Decimal(str(item.gst_amount or 0))
+        if gst_amount != 0:
+            details.append(f"GST ({Decimal(str(item.gst_percentage or 0)):.2f}%): ₹{gst_amount:.2f}")
         item_rows_list.append(
             f"<tr><td>{html.escape(item.product_name_snapshot)}</td>"
             f"<td>{'<br>'.join(details)}</td>"
@@ -356,7 +377,7 @@ def send_order_email(
         "<thead><tr><th>Product</th><th>Price breakdown</th><th>Qty</th><th>Final amount</th></tr></thead>"
         f"<tbody>{item_rows}</tbody></table>"
         f"<p>Subtotal: ₹{order.subtotal:.2f}<br>Discount: ₹{order.discount_total:.2f}"
-        f"<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
+        f"<br>GST: ₹{Decimal(str(order.tax_total or 0)):.2f}<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
         f"<p>Payment: {html.escape(order.payment_method)} / {html.escape(order.payment_status)}</p>"
         f"<p>Shipping address: {html.escape(address_text)}</p>"
         + (f"<h3 style='color:#71183f'>Share your product review</h3><p>You can review your purchase now—no need to wait for delivery.</p><ul style='padding-left:20px'>{review_html}</ul>" if review_html else "")
