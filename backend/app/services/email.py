@@ -149,7 +149,7 @@ def send_email(
     if html_body:
         message.add_alternative(_vkt_branded_email_html(subject=subject, content_html=_email_content_fragment(html_body), include_logo=include_logo), subtype="html")
     else:
-        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html="<p style=\\"margin:0;white-space:pre-line\\">" + html.escape(text_body) + "</p>", include_logo=include_logo), subtype="html")
+        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html='<p style="margin:0;white-space:pre-line">' + html.escape(text_body) + "</p>", include_logo=include_logo), subtype="html")
     raw = message.as_bytes(policy=policy.SMTP)
     encrypted = _cipher().encrypt(raw).decode()
 
