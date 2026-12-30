@@ -1907,7 +1907,7 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     const stockMix=document.createElement("div");stockMix.style.cssText="display:grid;grid-template-columns:minmax(150px,190px) minmax(0,1fr);align-items:center;gap:18px";
     const donut=document.createElement("div");donut.style.cssText="width:min(100%,180px);aspect-ratio:1;border-radius:50%;margin:10px auto;background:conic-gradient(#27845b 0 "+(Number(stock.in_stock||0)/safeStock*100)+"%,#d59a35 0 "+((Number(stock.in_stock||0)+Number(stock.limited||0))/safeStock*100)+"%,#b64054 0 100%);display:grid;place-items:center";
     const hole=document.createElement("div");hole.style.cssText="width:58%;height:58%;border-radius:50%;background:white;display:grid;place-items:center;text-align:center;font-weight:700;color:#5d1537";
-    hole.textContent=totalStock.toLocaleString("en-IN")+"\\nProducts";hole.style.whiteSpace="pre-line";donut.append(hole);stockMix.append(donut);
+    hole.textContent=totalStock.toLocaleString("en-IN")+" Products";donut.append(hole);stockMix.append(donut);
     const stockLegend=document.createElement("div");stockLegend.className="list";
     [["In stock",stock.in_stock,"#27845b"],["Limited stock · 1–5 units",stock.limited,"#d59a35"],["Out of stock",stock.out_of_stock,"#b64054"]].forEach(([label,count,color])=>{
       const row=document.createElement("div");row.className="item";const name=document.createElement("strong"),detail=document.createElement("span");
