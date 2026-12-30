@@ -486,6 +486,12 @@ function performStorefrontSignOut(){
  setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);hideModal('account');
  const menu=document.getElementById('vkt-profile-menu');if(menu)menu.hidden=true;
 }
+/* Public header action delegates to the same auth cleanup used by the account flow. */
+window.vktSignOutCustomer=function(){
+ if(isVktKioskSession)return;
+ performStorefrontSignOut();
+ window.location.replace('https://vktsilksandsarees.in/');
+};
 
 async function restoreStorefrontSession(){
  if(!token){updateStorefrontAccountButton(null);return;}
