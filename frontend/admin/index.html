@@ -660,6 +660,16 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
 .dashboard-chart-zoom-close{float:right;margin:0 0 12px 12px}
 @media(max-width:640px){#dashboardAnalytics .item{grid-template-columns:minmax(0,1fr) minmax(90px,auto);gap:7px;padding:10px}#dashboardAnalytics .item strong,#dashboardAnalytics .item span{font-size:12px}.dashboard-chart-zoom{padding:10px}.dashboard-chart-zoom-card{max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:16px}.dashboard-chart-zoom-card .dashboard-chart{height:210px}}
 
+
+/* Keep stock legend labels horizontal inside the compact dashboard card. */
+#dashboardAnalytics .dashboard-stock-legend{min-width:0;width:100%;display:flex;flex-direction:column;gap:8px}
+#dashboardAnalytics .dashboard-stock-legend .item{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(105px,auto)!important;align-items:center;min-width:0;width:100%;gap:8px;padding:10px 11px}
+#dashboardAnalytics .dashboard-stock-legend .item strong{display:block;min-width:0;width:auto;white-space:normal!important;word-break:normal!important;overflow-wrap:break-word!important;writing-mode:horizontal-tb!important;line-height:1.35}
+#dashboardAnalytics .dashboard-stock-legend .item strong span{flex:0 0 9px}
+#dashboardAnalytics .dashboard-stock-legend .item>span{min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere;text-align:right;line-height:1.35}
+#dashboardAnalytics .dashboard-stock-legend .item strong{letter-spacing:normal}
+@media(max-width:420px){#dashboardAnalytics .dashboard-stock-legend .item{grid-template-columns:minmax(0,1fr) minmax(90px,auto)!important;gap:6px;padding:9px}#dashboardAnalytics .dashboard-stock-legend .item strong,#dashboardAnalytics .dashboard-stock-legend .item>span{font-size:11px}}
+
 </style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
