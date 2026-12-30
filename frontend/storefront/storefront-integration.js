@@ -1111,9 +1111,19 @@ function tryOn(product, preferredVariantId=null){
   if(!switchButton){switchButton=document.createElement('button');switchButton.type='button';switchButton.id='vkt-back-live';switchButton.className='vkt-back-live-overlay';switchButton.textContent='◉ Live Camera';switchButton.setAttribute('aria-label','Switch back to live camera');switchButton.onclick=returnToLive;stage.append(switchButton);}
   image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;
   let qrWrap=$id('vkt-generated-qr-wrap');
-  if(!qrWrap){qrWrap=document.createElement('a');qrWrap.id='vkt-generated-qr-wrap';qrWrap.className='vkt-generated-qr-wrap';qrWrap.target='_blank';qrWrap.rel='noopener';qrWrap.setAttribute('aria-label','Scan QR code to download your try-on image');const qr=document.createElement('img');qr.id='vkt-generated-qr';qr.alt='QR code to open and download your try-on image';const label=document.createElement('span');label.textContent='Scan to download';qrWrap.append(qr,label);stage.append(qrWrap);}
-  const shareUrl=String(downloadUrl||'');
-  if(/^https?:\/\//i.test(shareUrl)){qrWrap.href=shareUrl;qrWrap.hidden=false;qrWrap.querySelector('img').src='https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data='+encodeURIComponent(shareUrl);}else{qrWrap.hidden=true;}
+  if(!qrWrap){qrWrap=document.createElement('div');qrWrap.id='vkt-generated-qr-wrap';qrWrap.className='vkt-generated-qr-wrap';qrWrap.style.cssText='position:absolute!important;right:28px!important;bottom:72px!important;left:auto!important;z-index:20!important;display:flex;flex-direction:column;align-items:center;gap:5px;background:#fff;padding:7px;border-radius:12px;box-shadow:0 3px 14px #0003';const qr=document.createElement('img');qr.id='vkt-generated-qr';qr.alt='QR code to download your generated VKT try-on image';qr.style.cssText='width:88px;height:88px;display:block';const label=document.createElement('span');label.textContent='Scan to download';label.style.cssText='font-size:10px;font-weight:700;color:#45122f';qrWrap.append(qr,label);stage.append(qrWrap);}
+  let downloadButton=$id('vkt-generated-download');
+  if(!downloadButton){downloadButton=document.createElement('a');downloadButton.id='vkt-generated-download';downloadButton.className='vkt-generated-download';downloadButton.textContent='⬇ Download Image';downloadButton.style.cssText='position:absolute;right:28px;bottom:14px;z-index:21;padding:9px 14px;border-radius:20px;background:#6500a5;color:#fff;font-weight:700;font-size:12px;text-decoration:none;box-shadow:0 3px 12px #0003';stage.append(downloadButton);}
+  downloadButton.href=url;downloadButton.download='VKT-Virtual-TryOn.jpg';downloadButton.hidden=false;
+  qrWrap.hidden=true;
+  const jobMatch=String(downloadUrl||'').match(/\/jobs\/(\d+)\/result(?:\?|$)/);
+  if(jobMatch){
+    api('/virtual-tryon/jobs/'+jobMatch[1]+'/share-link',{method:'POST'}).then(data=>{
+      if(!stage.isConnected||!$id('vkt-generated-qr'))return;
+      const shareUrl=new URL(data.url,window.location.origin).href;
+      qrWrap.hidden=false;qrWrap.querySelector('img').src='https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data='+encodeURIComponent(shareUrl);
+    }).catch(error=>{console.warn('[VKT] Could not create public QR download link:',error);});
+  }
   hideKioskScanner();hideKioskCountdown();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
   setStatus('Your VKT Virtual Try-On is ready. Select Live Camera to return to the webcam.');
  }

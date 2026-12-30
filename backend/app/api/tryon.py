@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import io
+import time
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -518,3 +521,37 @@ def get_tryon_result(job_id: int, db: Session = Depends(get_db), user: User = De
         path, media_type="image/jpeg", filename=f"vkt-tryon-{job.id}.jpg",
         headers={"Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff"},
     )
+
+@router.post("/jobs/{job_id}/share-link")
+def create_tryon_share_link(job_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Create a short-lived signed link so a phone can download a result without logging in."""
+    job = db.get(TryOnJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Try-On job not found.")
+    _authorise_tryon_job(db, job, user, allow_kiosk_creator=True)
+    if job.status != "completed" or not job.result_image_path or not _private_path(job.result_image_path).is_file():
+        raise HTTPException(status_code=404, detail="Try-On result not found.")
+    expires = int(time.time()) + 24 * 60 * 60
+    payload = f"{job.id}:{expires}".encode()
+    signature = hmac.new(settings.jwt_secret.encode(), payload, hashlib.sha256).hexdigest()
+    return {"url": f"{settings.api_prefix}/virtual-tryon/jobs/{job.id}/shared-result?expires={expires}&signature={signature}",
+            "expires_at": expires}
+
+
+@router.get("/jobs/{job_id}/shared-result")
+def get_shared_tryon_result(job_id: int, expires: int, signature: str, db: Session = Depends(get_db)):
+    """Public read-only result URL protected by a 24-hour HMAC signature."""
+    if expires < int(time.time()) or expires > int(time.time()) + 24 * 60 * 60 + 60:
+        raise HTTPException(status_code=403, detail="This download link has expired. Generate a new QR code.")
+    payload = f"{job_id}:{expires}".encode()
+    expected = hmac.new(settings.jwt_secret.encode(), payload, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        raise HTTPException(status_code=403, detail="Invalid download link.")
+    job = db.get(TryOnJob, job_id)
+    if job is None or job.status != "completed" or not job.result_image_path:
+        raise HTTPException(status_code=404, detail="Try-On result not found.")
+    path = _private_path(job.result_image_path)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Try-On result is no longer available.")
+    return FileResponse(path, media_type="image/jpeg", filename=f"vkt-tryon-{job.id}.jpg",
+        headers={"Cache-Control": "private, max-age=60", "X-Content-Type-Options": "nosniff"})
