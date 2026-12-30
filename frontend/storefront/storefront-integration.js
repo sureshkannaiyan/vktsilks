@@ -995,6 +995,14 @@ function tryOn(product, preferredVariantId=null){
 
  const $id=id=>overlay.querySelector('#'+id);
  const video=$id('vkt-live-video'),preview=$id('vkt-live-preview'),empty=$id('vkt-live-empty'),status=$id('vkt-kiosk-status');
+ // Explicitly size and layer the live video for customer mode as well as kiosk mode.
+ // Without this, non-kiosk layouts can leave the video at the browser's default 300x150 size.
+ const stage=$id('vkt-live-stage');
+ stage.style.position='relative';stage.style.overflow='hidden';
+ Object.assign(video.style,{position:'absolute',inset:'0',width:'100%',height:'100%',maxWidth:'100%',maxHeight:'100%',objectFit:'cover',display:'block',zIndex:'1',background:'#000'});
+ video.autoplay=true;video.muted=true;video.playsInline=true;video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
+ Object.assign(empty.style,{position:'absolute',inset:'0',zIndex:'2'});
+ Object.assign(preview.style,{position:'absolute',inset:'0',width:'100%',height:'100%',maxWidth:'100%',maxHeight:'100%',objectFit:'contain',zIndex:'3'});
  const actions=$id('vkt-live-actions');
  const changeProduct=$id('vkt-toggle-drawer');changeProduct.hidden=true;changeProduct.style.display='none';
  // Product try-on uses the already selected catalogue item; kiosk mode has no catalogue.
@@ -1090,7 +1098,7 @@ function tryOn(product, preferredVariantId=null){
    $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
    setStatus(kioskMode?'Camera ready. Keep the cloth visible and tap Capture & Generate Try-On.':'Camera ready. You can generate your try-on.');
    updateGenerate();
-  }catch(error){if(request===cameraRequest){stopCamera();if(enableButton){enableButton.hidden=false;enableButton.disabled=false;}const messages={NotAllowedError:'Camera permission is blocked. Allow camera access for vktsilksandsarees.in in your browser or phone settings, then tap Enable Camera.',PermissionDeniedError:'Camera permission is blocked. Allow camera access in browser or phone settings, then tap Enable Camera.',NotFoundError:'No camera was found on this device. Check the camera or upload a photo.',NotReadableError:'The camera is busy in another app. Close other apps using the camera and tap Enable Camera.',SecurityError:'Camera access is blocked. Open the secure HTTPS website in Chrome and allow camera access.',AbortError:'Camera startup was interrupted. Tap Enable Camera to retry.'};setStatus(messages[error.name]||'Camera could not start ('+(error.name||'unknown error')+'). Check browser camera permission and tap Enable Camera.',true);console.warn('[VKT] Customer try-on camera failed:',error);}}
+  }catch(error){if(request===cameraRequest){stopCamera();video.hidden=true;empty.hidden=false;if(enableButton){enableButton.hidden=false;enableButton.disabled=false;}const messages={NotAllowedError:'Camera permission is blocked. Allow camera access for vktsilksandsarees.in in your browser or phone settings, then tap Enable Camera.',PermissionDeniedError:'Camera permission is blocked. Allow camera access in browser or phone settings, then tap Enable Camera.',NotFoundError:'No camera was found on this device. Check the camera or upload a photo.',NotReadableError:'The camera is busy in another app. Close other apps using the camera and tap Enable Camera.',SecurityError:'Camera access is blocked. Open the secure HTTPS website in Chrome and allow camera access.',AbortError:'Camera startup was interrupted. Tap Enable Camera to retry.'};setStatus(messages[error.name]||'Camera could not start ('+(error.name||'unknown error')+'). Check browser camera permission and tap Enable Camera.',true);console.warn('[VKT] Customer try-on camera failed:',error);}}
  }
  function showGeneratedResult(url,downloadUrl=url){
   const stage=$id('vkt-live-stage');
@@ -1237,8 +1245,10 @@ function tryOn(product, preferredVariantId=null){
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
   finally{waitLayer.remove();hideKioskScanner();hideKioskCountdown();busy=false;updateGenerate();}
  };
- $id('vkt-enable-camera').onclick=()=>startCamera();
- if(!kioskMode)setStatus('Selected garment: '+(selectedProduct?.name||'Selected product')+'. Allow camera access to begin.');
+ $id('vkt-enable-camera').onclick=()=>{setStatus('Requesting camera permission…');startCamera();};
+ if(!kioskMode)setStatus('Selected garment: '+(selectedProduct?.name||'Selected product')+'. Tap Enable Camera and allow camera access.');
+ // Keep automatic startup for browsers that permit it; the explicit button provides
+ // the required user-gesture path for Android browsers and embedded web views.
  startCamera();photoState();
 }
 function showCart(){
