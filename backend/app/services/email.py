@@ -311,10 +311,21 @@ def send_order_email(
         base = Decimal(str(item.unit_price or 0)) - extra
         bulk = Decimal(str(item.bulk_discount_amount or 0))
         campaign = max(Decimal("0.00"), Decimal(str(item.discount_amount or 0)) - bulk)
-        preference = item.variant_snapshot or "Not specified"
-        preference_parts = [part.strip() for part in re.split(r"[|;,]+", preference) if part.strip()]
-        preference_text = ", ".join(preference_parts) or "Not specified"
-        lines.append(f"{item.product_name_snapshot} | Selected preferences: {preference_text} | Qty {item.quantity} | Base {base:.2f} + Variant extra {extra:.2f} = Original {item.unit_price:.2f} each | Campaign discount {campaign:.2f} + Bulk discount {bulk:.2f} | Line total INR {item.line_total:.2f}")
+        preference = item.variant_snapshot or ""
+        preference_parts = [part.strip() for part in re.split(r"[|;,]+", preference) if part.strip() and part.strip().lower() not in {"not specified", "none", "null"}]
+        preference_text = ", ".join(preference_parts)
+        item_line = item.product_name_snapshot
+        if preference_text:
+            item_line += f" | Selected preferences: {preference_text}"
+        item_line += f" | Qty {item.quantity} | Unit price INR {item.unit_price:.2f}"
+        if extra != 0:
+            item_line += f" | Variant extra INR {extra:.2f}"
+        if campaign != 0:
+            item_line += f" | Campaign discount INR {campaign:.2f}"
+        if bulk != 0:
+            item_line += f" | Bulk discount INR {bulk:.2f}"
+        item_line += f" | Line total INR {item.line_total:.2f}"
+        lines.append(item_line)
     address = order.shipping_address_snapshot or {}
     address_text = ", ".join(
         str(address.get(key, "")) for key in
@@ -324,9 +335,9 @@ def send_order_email(
     text_body = (
         f"Dear {customer.full_name},\\n\\n{label} for order {order.order_number}.\\n\\n"
         + "\\n".join(lines)
+        + f"\\n\\nORDER PRICING\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
+        + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTOTAL: INR {order.grand_total:.2f}"
         + ("\\n\\nRate and share your feedback for the purchased items:\\n" + review_text if review_text else "")
-        + f"\\n\\nSubtotal: INR {order.subtotal:.2f}\\nDiscount: INR {order.discount_total:.2f}"
-        + f"\\nShipping: INR {order.shipping_fee:.2f}\\nTotal: INR {order.grand_total:.2f}"
         + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
         + "\\n\\nThank you for shopping with VKT Silks & Sarees."
     )
@@ -354,9 +365,11 @@ def send_order_email(
         f"<p>Order reference: <strong>{html.escape(order.order_number)}</strong></p>"
         "<table cellpadding='8' cellspacing='0' border='1' style='border-collapse:collapse'>"
         "<thead><tr><th>Product</th><th>Price breakdown</th><th>Qty</th><th>Final amount</th></tr></thead>"
-        f"<tbody>{item_rows}</tbody></table>"
-        f"<p>Subtotal: ₹{order.subtotal:.2f}<br>Discount: ₹{order.discount_total:.2f}"
-        f"<br>Shipping: ₹{order.shipping_fee:.2f}<br><strong>Total: ₹{order.grand_total:.2f}</strong></p>"
+        f"<tbody>{item_rows}</tbody>"
+        f"<tfoot><tr><th colspan='3' style='text-align:right'>Subtotal</th><td>₹{order.subtotal:.2f}</td></tr>"
+        f"<tr><th colspan='3' style='text-align:right'>Discount</th><td>−₹{order.discount_total:.2f}</td></tr>"
+        f"<tr><th colspan='3' style='text-align:right'>Shipping</th><td>₹{order.shipping_fee:.2f}</td></tr>"
+        f"<tr><th colspan='3' style='text-align:right'>Total</th><th>₹{order.grand_total:.2f}</th></tr></tfoot></table>"
         f"<p>Payment: {html.escape(order.payment_method)} / {html.escape(order.payment_status)}</p>"
         f"<p>Shipping address: {html.escape(address_text)}</p>"
         + (f"<h3 style='color:#71183f'>Share your product review</h3><p>You can review your purchase now—no need to wait for delivery.</p><ul style='padding-left:20px'>{review_html}</ul>" if review_html else "")
