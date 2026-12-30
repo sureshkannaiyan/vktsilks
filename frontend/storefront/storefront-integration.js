@@ -987,7 +987,7 @@ function tryOn(product, preferredVariantId=null){
  '<header class="vkt-workspace-head"><div class="vkt-kiosk-brandline"><img src="/assets/images/vkt-brand-logo.webp" alt="VKT Silks &amp; Sarees"><strong>VKT Silks &amp; Sarees</strong><span class="vkt-kiosk-divider"></span><span class="vkt-kiosk-titleline">'+(kioskMode?'♧ Showroom Cloth Try-On':'♧ Virtual Try-On')+'</span></div><button type="button" class="vkt-kiosk-dashboard" aria-label="'+(kioskMode?'Back to products':'Return to dashboard')+'" title="'+(kioskMode?'Back to products':'Return to dashboard')+'">'+(kioskMode?'← Products':'⌂ Dashboard')+'</button><button type="button" class="vkt-kiosk-close" aria-label="Close Virtual Try-On">×</button></header>'+
  '<div class="vkt-workspace-body"><aside id="vkt-product-drawer" class="vkt-product-drawer is-collapsed"><div class="vkt-drawer-heading"><div><strong>Explore collection</strong><small>Choose a product to try</small></div><button type="button" id="vkt-drawer-close" aria-label="Close product drawer">×</button></div><div class="vkt-category-list" id="vkt-category-list"><span class="vkt-drawer-loading">Loading categories…</span></div><div class="vkt-drawer-products" id="vkt-drawer-products"></div><div class="vkt-drawer-pick"><div id="vkt-picked-label" aria-live="polite">Select a product to try on</div><select id="vkt-picked-variant" aria-label="Choose size or colour" hidden></select></div></aside>'+
  '<main class="vkt-live-main"><div class="vkt-live-toolbar" id="vkt-live-toolbar"><button type="button" id="vkt-toggle-drawer">⌂ Change Product</button><div class="vkt-mode-switch"><button type="button" class="is-active" data-mode="catalogue">Virtual Try-On</button><button type="button" data-mode="cloth">My cloth</button></div><span id="vkt-camera-label">Front camera</span></div>'+
- '<div class="vkt-live-stage" id="vkt-live-stage"><video id="vkt-live-video" autoplay muted playsinline></video><img id="vkt-live-preview" alt="Captured photograph" hidden><div class="vkt-live-empty" id="vkt-live-empty"><span>✦</span><strong>'+(kioskMode?'Stand in front of the camera with your cloth':'Your camera preview will appear here')+'</strong><small>'+(kioskMode?'Hold the saree or garment in your hands, or drape it over your shoulder.':'Allow camera access to begin')+'</small></div><div class="vkt-kiosk-cloth-guide" id="vkt-kiosk-cloth-guide" '+(kioskMode?'':'hidden')+' style="position:absolute;left:14px;top:14px;z-index:8;max-width:min(520px,calc(100% - 28px));padding:10px 14px;border:1px solid #ffffff88;border-radius:14px;background:#3d087cdd;color:#fff;font:600 clamp(11px,1.2vw,15px)/1.4 Arial,sans-serif;box-shadow:0 4px 18px #21063855;pointer-events:none;">'+(kioskMode?'Show the full garment clearly: hold it open in front of you or spread/drape it over your shoulder. One photo captures both you and the cloth.':'')+'</div></div>'+
+ '<div class="vkt-live-stage" id="vkt-live-stage"><video id="vkt-live-video" autoplay muted playsinline></video><img id="vkt-live-preview" alt="Captured photograph" hidden><div class="vkt-live-empty" id="vkt-live-empty"><span>✦</span><strong>'+(kioskMode?'Stand in front of the camera with your cloth':'Your camera preview will appear here')+'</strong><small>'+(kioskMode?'Hold the saree or garment in your hands, or drape it over your shoulder.':'Allow camera access to begin')+'</small></div></div>'+
  '<div class="vkt-capture-strip" id="vkt-capture-strip"><div class="vkt-capture-card"><div><strong>1. Your photo</strong><small id="vkt-person-state">Required · full-length photo</small></div><button type="button" id="vkt-capture-person" disabled>◎ Capture</button><label>Upload<input type="file" id="vkt-person-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div><div class="vkt-capture-card vkt-garment-capture" id="vkt-garment-capture"><div><strong>2. Cloth photo</strong><small id="vkt-garment-state">Spread the cloth clearly in frame</small></div><button type="button" id="vkt-capture-garment" disabled>◎ Capture cloth</button><label>Upload<input type="file" id="vkt-garment-upload" accept="image/jpeg,image/png,image/webp" hidden></label></div></div>'+
  '<div class="vkt-live-actions" id="vkt-live-actions"><button type="button" id="vkt-generate" disabled>'+(kioskMode?'◎ Capture & Generate Try-On':'✦ Generate Try-On')+'</button> <button type="button" id="vkt-back-product">← Back to Product</button></div> <p class="vkt-kiosk-status" id="vkt-kiosk-status" role="status" aria-live="polite">Starting your camera…</p><p class="vkt-kiosk-credit">Virtual Try-on by Menmozhi Technologies Pvt Ltd</p><div class="vkt-workspace-foot"><span>Photos are private to your account and VKT Super Admin, and follow the configured retention policy.</span><button type="button" id="vkt-kiosk-history">My Try-On History</button></div></main></div></div>';
  document.body.append(overlay);
@@ -1039,7 +1039,7 @@ function tryOn(product, preferredVariantId=null){
   }
   const source=scanner.querySelector('.vkt-kiosk-source-image');
   if(source&&processingPreviewUrl)source.src=processingPreviewUrl;
-  const label=scanner.querySelector('.vkt-kiosk-processing-label');if(label)label.textContent='Please wait, I am generating image ....';
+  const label=scanner.querySelector('.vkt-kiosk-processing-label');if(label)label.textContent='Please wait! generating your look.....';
   scanner.hidden=false;
  }
  function hideKioskScanner(){const scanner=$id('vkt-kiosk-processing');if(scanner)scanner.remove();}
@@ -1108,8 +1108,8 @@ function tryOn(product, preferredVariantId=null){
   const stage=$id('vkt-live-stage');
   let image=$id('vkt-generated-image'),switchButton=$id('vkt-back-live');
   if(!image){image=document.createElement('img');image.id='vkt-generated-image';image.alt='Generated Virtual Try-On result';image.className='vkt-generated-image-overlay';stage.append(image);}
-  if(!switchButton){switchButton=document.createElement('button');switchButton.type='button';switchButton.id='vkt-back-live';switchButton.className='vkt-back-live-overlay';switchButton.textContent='◉ Live Camera';switchButton.setAttribute('aria-label','Switch back to live camera');switchButton.onclick=returnToLive;stage.append(switchButton);}
-  image.src=url;image.hidden=false;switchButton.hidden=false;video.hidden=true;preview.hidden=true;empty.hidden=true;
+  if(!switchButton){switchButton=document.createElement('button');switchButton.type='button';switchButton.id='vkt-back-live';switchButton.className='vkt-back-live-overlay';switchButton.textContent='◉ Back to Live Cam';switchButton.setAttribute('aria-label','Back to live camera');switchButton.onclick=returnToLive;Object.assign(switchButton.style,{position:'absolute',top:'14px',right:'14px',left:'auto',bottom:'auto',zIndex:'30',display:'inline-flex',visibility:'visible',opacity:'1',alignItems:'center',justifyContent:'center',minHeight:'44px',padding:'10px 18px',border:'0',borderRadius:'999px',background:'#51008d',color:'#fff',fontWeight:'800',fontSize:'clamp(12px,1.5vw,16px)',cursor:'pointer',boxShadow:'0 3px 14px #0004'});stage.append(switchButton);}
+  image.src=url;image.hidden=false;switchButton.hidden=false;switchButton.style.display='inline-flex';switchButton.style.visibility='visible';switchButton.style.opacity='1';video.hidden=true;preview.hidden=true;empty.hidden=true;
   let qrWrap=$id('vkt-generated-qr-wrap');
   if(!qrWrap){qrWrap=document.createElement('div');qrWrap.id='vkt-generated-qr-wrap';qrWrap.className='vkt-generated-qr-wrap';qrWrap.style.cssText='position:absolute!important;right:42px!important;bottom:72px!important;left:auto!important;z-index:20!important;display:flex;flex-direction:column;align-items:center;gap:5px;background:#fff;padding:7px;border-radius:12px;box-shadow:0 3px 14px #0003';const qr=document.createElement('img');qr.id='vkt-generated-qr';qr.alt='QR code to download your generated VKT try-on image';qr.style.cssText='width:88px;height:88px;display:block';const label=document.createElement('span');label.textContent='Scan to download';label.style.cssText='font-size:10px;font-weight:700;color:#45122f';qrWrap.append(qr,label);stage.append(qrWrap);}
   let downloadButton=$id('vkt-generated-download');
@@ -1125,11 +1125,11 @@ function tryOn(product, preferredVariantId=null){
     }).catch(error=>{console.warn('[VKT] Could not create public QR download link:',error);});
   }
   hideKioskScanner();hideKioskCountdown();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
-  setStatus('Your VKT Virtual Try-On is ready. Select Live Camera to return to the webcam.');
+  setStatus(kioskMode?'Your showroom try-on is ready. Select Back to Live Cam to continue.':'Your VKT Virtual Try-On is ready. Select Live Camera to return to the webcam.');
  }
  async function returnToLive(){
   const image=$id('vkt-generated-image'),switchButton=$id('vkt-back-live');
-  if(image)image.hidden=true;if(switchButton)switchButton.hidden=true;const processing=$id('vkt-kiosk-processing');if(processing)processing.remove();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
+  if(image)image.hidden=true;if(switchButton)switchButton.hidden=true;const qr=$id('vkt-generated-qr-wrap'),download=$id('vkt-generated-download');if(qr)qr.hidden=true;if(download)download.hidden=true;const processing=$id('vkt-kiosk-processing');if(processing)processing.remove();if(processingPreviewUrl){URL.revokeObjectURL(processingPreviewUrl);processingPreviewUrl=null;}
   video.hidden=false;preview.hidden=true;empty.hidden=true;
   if(!stream||!stream.getVideoTracks().some(track=>track.readyState==='live')){setStatus('Reconnecting to your camera…');await startCamera();}
   else{try{if(video.srcObject!==stream)video.srcObject=stream;await video.play();setStatus('Live camera is ready.');}catch(error){setStatus('Camera access is needed. Please allow camera access and try again.',true);}}
@@ -1209,7 +1209,7 @@ function tryOn(product, preferredVariantId=null){
   if(!stream||!stream.getVideoTracks().some(track=>track.readyState==='live')){setStatus('Connecting to your camera…');await startCamera();if(!stream||!video.videoWidth){setStatus('Camera is not ready yet. Check camera permission and try again.',true);return;}}
   if(video.readyState<2||!video.videoWidth){setStatus('Camera is warming up. Please try Generate Try-On again in a moment.',true);updateGenerate();return;}
   busy=true;updateGenerate();
-  setStatus('Please wait, I am generating image ....');
+  setStatus(kioskMode?'Please wait! generating your look.....':'Please wait, I am generating image ....');
   // Keep the progress message in the modal status area only; the scanner already
   // displays its own processing label inside the preview.
   try{
@@ -2120,3 +2120,13 @@ html{scroll-padding-top:12px}
 
 /* Camera starts automatically; no manual permission/retry control is shown. */
 (()=>{const style=document.createElement('style');style.textContent='#vkt-enable-camera{display:none!important}';document.head.append(style)})();
+
+/* Kiosk result controls and progress overlay adapt to PC, tablet and phones. */
+(()=>{if(document.getElementById('vkt-kiosk-result-responsive'))return;const style=document.createElement('style');style.id='vkt-kiosk-result-responsive';style.textContent=`
+#vkt-kiosk-mode .vkt-back-live-overlay{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:absolute!important;top:12px!important;right:12px!important;left:auto!important;bottom:auto!important;z-index:40!important;min-height:44px!important;padding:10px 18px!important;white-space:nowrap!important;pointer-events:auto!important}
+#vkt-kiosk-mode .vkt-kiosk-processing{position:absolute!important;inset:0!important;z-index:15!important;display:grid!important;place-items:center!important;overflow:hidden!important}
+#vkt-kiosk-mode .vkt-kiosk-processing-label{left:50%!important;bottom:clamp(14px,4vh,36px)!important;transform:translateX(-50%)!important;width:max-content!important;max-width:calc(100% - 24px)!important;white-space:normal!important;text-align:center!important;font-size:clamp(13px,2vw,19px)!important;padding:12px 18px!important}
+#vkt-kiosk-mode .vkt-kiosk-stars{pointer-events:none!important}
+@media(max-width:700px){#vkt-kiosk-mode .vkt-back-live-overlay{top:8px!important;right:8px!important;min-height:40px!important;padding:8px 12px!important;font-size:12px!important}#vkt-kiosk-mode .vkt-kiosk-processing-label{bottom:12px!important;max-width:calc(100% - 18px)!important;padding:9px 12px!important;font-size:13px!important}#vkt-kiosk-mode .vkt-generated-qr-wrap{right:10px!important;bottom:64px!important;transform:scale(.86);transform-origin:bottom right}#vkt-kiosk-mode .vkt-generated-download{right:10px!important;bottom:10px!important;font-size:11px!important;padding:8px 11px!important}}
+@media(min-width:701px) and (max-width:1100px){#vkt-kiosk-mode .vkt-back-live-overlay{top:10px!important;right:10px!important}}
+`;document.head.append(style)})();
