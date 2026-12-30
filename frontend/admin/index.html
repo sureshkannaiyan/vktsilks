@@ -1929,7 +1929,7 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     const stock=t.stock||{},stockPanel=document.createElement("div");stockPanel.className="list";[["In stock",stock.in_stock],["Limited stock",stock.limited],["Out of stock",stock.out_of_stock],["New arrivals",stock.new_arrivals]].forEach(([a,b])=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=a;v.textContent=b??0;row.append(l,v);stockPanel.append(row);});addPanel("Product availability",stockPanel);
     const totalStock=Number(stock.in_stock||0)+Number(stock.limited||0)+Number(stock.out_of_stock||0);
     const safeStock=Math.max(1,totalStock);
-    const stockMix=document.createElement("div");stockMix.style.cssText="display:grid;grid-template-columns:minmax(150px,190px) minmax(0,1fr);align-items:center;gap:18px";
+    const stockMix=document.createElement("div");stockMix.className="dashboard-stock-mix";
     const donut=document.createElement("div");donut.style.cssText="width:min(100%,180px);aspect-ratio:1;border-radius:50%;margin:10px auto;background:conic-gradient(#27845b 0 "+(Number(stock.in_stock||0)/safeStock*100)+"%,#d59a35 0 "+((Number(stock.in_stock||0)+Number(stock.limited||0))/safeStock*100)+"%,#b64054 0 100%);display:grid;place-items:center";
     const hole=document.createElement("div");hole.style.cssText="width:58%;height:58%;border-radius:50%;background:white;display:grid;place-items:center;text-align:center;font-weight:700;color:#5d1537";
     hole.textContent=totalStock.toLocaleString("en-IN")+" Products";donut.append(hole);stockMix.append(donut);
@@ -2979,7 +2979,19 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
   }
 
   function cmsBuildPreview(){const source=String($("cmsHtml").value||""),frame=$("cmsPreviewFrame");frame.srcdoc=/<!doctype\\s+html|<html[\\s>]/i.test(source)?source:`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-</head><body>${source}</body></html>`;frame.style.width=$("cmsPreviewWidth").value;}
+</head><body>${source}
+<style id="vkt-stock-mix-responsive-label-fix">
+#dashboardAnalytics .dashboard-stock-mix{display:grid;grid-template-columns:minmax(150px,.85fr) minmax(0,1.15fr);align-items:center;gap:clamp(12px,2vw,22px);width:100%;min-width:0}
+#dashboardAnalytics .dashboard-stock-mix>*{min-width:0;max-width:100%}
+#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0}
+#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto)!important;align-items:center;gap:10px;width:100%;min-width:0}
+#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item strong{display:flex;align-items:center;gap:7px;min-width:0;white-space:normal!important;word-break:normal!important;overflow-wrap:anywhere!important;writing-mode:horizontal-tb!important;line-height:1.4}
+#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item strong span{flex:0 0 9px}
+#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item>span{min-width:0;text-align:right;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+@media(max-width:900px){#dashboardAnalytics .dashboard-stock-mix{grid-template-columns:minmax(0,1fr)!important;justify-items:center;gap:12px}#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend{width:100%}#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item{grid-template-columns:minmax(0,1fr) minmax(0,auto)!important}}
+@media(max-width:420px){#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item{gap:6px;padding:9px 10px}#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item strong,#dashboardAnalytics .dashboard-stock-mix .dashboard-stock-legend .item>span{font-size:12px}}
+</style>
+</body></html>`;frame.style.width=$("cmsPreviewWidth").value;}
   $("cmsPreviewWidth").onchange=cmsBuildPreview;
   $("cmsHtmlFile").onchange=async event=>{const file=event.target.files?.[0];if(!file)return;if(!/[.]html?$/i.test(file.name)){message("cmsUploadMessage","Please choose an .html or .htm file.");event.target.value="";return;}if(file.size>30000){message("cmsUploadMessage","HTML file must be 30 KB or smaller.");event.target.value="";return;}try{const source=await file.text();if(!source.trim()||!/<html|<body|<section|<div/i.test(source))throw Error("The selected file does not appear to contain HTML markup.");$("cmsHtml").value=source;$("cmsSectionTitle").value=file.name.replace(/[.]html?$/i,"").slice(0,220);$("cmsSectionKey").value="";cmsBuildPreview();message("cmsUploadMessage",file.name+" loaded. Review the preview before saving or publishing.",true);message("cmsSaveMessage","");}catch(error){message("cmsUploadMessage",error.message);}};
   function cmsSchedulePayload(key){const p={permanent_section_key:key,seasonal_section_key:key,schedule_type:$("cmsScheduleType").value,timezone:"Asia/Kolkata"};if(p.schedule_type==="date_range"){const from=$("cmsSeasonalStart").value,to=$("cmsSeasonalEnd").value;if(!from||!to)throw Error("Set both From and To date/time before publishing.");if(new Date(to)<=new Date(from))throw Error("The To date/time must be later than the From date/time.");p.starts_at=new Date(from).toISOString();p.ends_at=new Date(to).toISOString();}else{p.weekdays=[...document.querySelectorAll(".cms-weekday:checked")].map(x=>Number(x.value));p.daily_start_time=$("cmsDailyStart").value;p.daily_end_time=$("cmsDailyEnd").value;if(!p.weekdays.length||!p.daily_start_time||!p.daily_end_time)throw Error("Choose at least one day and both daily times.");if(p.daily_end_time<=p.daily_start_time)throw Error("The daily end time must be later than the start time.");}return p;}
