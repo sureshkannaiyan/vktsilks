@@ -644,6 +644,22 @@ body.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)!important}
  #products .variant-remove{font-size:11px!important;padding:8px!important}
 }
 
+
+/* Dashboard readability and click-to-enlarge */
+#dashboardAnalytics>.panel{cursor:zoom-in;transition:box-shadow .18s,border-color .18s}
+#dashboardAnalytics>.panel:hover{border-color:#d8b77e;box-shadow:0 10px 28px #5a193018}
+#dashboardAnalytics>.panel h3{font-size:16px;line-height:1.35;margin:0 0 14px;color:#50152d}
+#dashboardAnalytics .item{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto);align-items:center;gap:10px;padding:12px 14px;background:#fffaf2;border-color:#eadcc7}
+#dashboardAnalytics .item strong{font-size:13px;line-height:1.4;color:#55243a;overflow-wrap:anywhere}
+#dashboardAnalytics .item span{font-size:13px;line-height:1.4;font-weight:750;color:#3a1727;text-align:right;overflow-wrap:anywhere}
+#dashboardAnalytics .muted{font-size:12px;line-height:1.55}
+.dashboard-chart-zoom{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:22px;background:rgba(35,10,24,.66);backdrop-filter:blur(4px);cursor:zoom-out}
+.dashboard-chart-zoom-card{width:min(150%,1100px);max-width:calc(100vw - 44px);max-height:calc(100dvh - 44px);overflow:auto;padding:24px;background:#fffdf9;border:1px solid #ead9b6;border-radius:18px;box-shadow:0 24px 80px #1c071455;cursor:default}
+.dashboard-chart-zoom-card h3{font-size:20px!important;margin-bottom:18px!important}
+.dashboard-chart-zoom-card .dashboard-chart{height:255px}
+.dashboard-chart-zoom-close{float:right;margin:0 0 12px 12px}
+@media(max-width:640px){#dashboardAnalytics .item{grid-template-columns:minmax(0,1fr) minmax(90px,auto);gap:7px;padding:10px}#dashboardAnalytics .item strong,#dashboardAnalytics .item span{font-size:12px}.dashboard-chart-zoom{padding:10px}.dashboard-chart-zoom-card{max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:16px}.dashboard-chart-zoom-card .dashboard-chart{height:210px}}
+
 </style>
 <style id="vkt-dashboard-chart-containment">
 /* Keep analytics cards and visualisations inside their own grid cells. */
@@ -1887,7 +1903,7 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     ];$("dashboardSummary").innerHTML="";
     cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const heading=document.createElement("div");heading.className="muted";heading.textContent=label;const strong=document.createElement("h2");strong.style.margin="8px 0 0";strong.textContent=value;card.append(heading,strong);$("dashboardSummary").append(card);});
     const t=data.trends||{},root=$("dashboardAnalytics");root.innerHTML="";
-    const addPanel=(title,content)=>{Array.from(root.children).forEach(existing=>{const heading=existing.querySelector("h3");if(heading&&heading.textContent===title)existing.remove();});const p=document.createElement("div");p.className="panel";const h=document.createElement("h3");h.textContent=title;p.append(h,content);root.append(p);};
+    const addPanel=(title,content)=>{Array.from(root.children).forEach(existing=>{const heading=existing.querySelector("h3");if(heading&&heading.textContent===title)existing.remove();});const p=document.createElement("div");p.className="panel";const h=document.createElement("h3");h.textContent=title;p.append(h,content);if(["Sales volume","Revenue line · daily trend","Stock mix · live inventory","7-day sales outlook · indicative estimate"].some(label=>title.startsWith(label))){p.setAttribute("role","button");p.tabIndex=0;p.setAttribute("aria-label",title+" — click to enlarge");const enlarge=()=>{const overlay=document.createElement("div");overlay.className="dashboard-chart-zoom";overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");const card=document.createElement("div");card.className="dashboard-chart-zoom-card";const clone=p.cloneNode(true);clone.style.cursor="default";clone.style.boxShadow="none";clone.style.border="0";clone.style.padding="0";const close=document.createElement("button");close.type="button";close.className="dashboard-chart-zoom-close";close.textContent="Close ✕";close.onclick=()=>overlay.remove();clone.querySelector("h3")?.after(close);card.append(clone);overlay.append(card);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};const onKey=event=>{if(event.key==="Escape"){overlay.remove();document.removeEventListener("keydown",onKey);}};document.addEventListener("keydown",onKey);document.body.append(overlay);};p.addEventListener("click",enlarge);p.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();enlarge();}});p.title="Click to enlarge";}root.append(p);};
     const sales=t.daily_sales||[];
     const volumeWrap=document.createElement("div");
     const volumeSummary=document.createElement("p");volumeSummary.className="muted";
@@ -1908,7 +1924,7 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     const donut=document.createElement("div");donut.style.cssText="width:min(100%,180px);aspect-ratio:1;border-radius:50%;margin:10px auto;background:conic-gradient(#27845b 0 "+(Number(stock.in_stock||0)/safeStock*100)+"%,#d59a35 0 "+((Number(stock.in_stock||0)+Number(stock.limited||0))/safeStock*100)+"%,#b64054 0 100%);display:grid;place-items:center";
     const hole=document.createElement("div");hole.style.cssText="width:58%;height:58%;border-radius:50%;background:white;display:grid;place-items:center;text-align:center;font-weight:700;color:#5d1537";
     hole.textContent=totalStock.toLocaleString("en-IN")+" Products";donut.append(hole);stockMix.append(donut);
-    const stockLegend=document.createElement("div");stockLegend.className="list";
+    const stockLegend=document.createElement("div");stockLegend.className="list dashboard-stock-legend";
     [["In stock",stock.in_stock,"#27845b"],["Limited stock · 1–5 units",stock.limited,"#d59a35"],["Out of stock",stock.out_of_stock,"#b64054"]].forEach(([label,count,color])=>{
       const row=document.createElement("div");row.className="item";const name=document.createElement("strong"),detail=document.createElement("span");
       const qty=Number(count||0),pct=totalStock?qty/totalStock*100:0;
