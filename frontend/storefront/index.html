@@ -2271,25 +2271,22 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
 (()=> {
  const button=document.getElementById("vkt-header-signout");
  if(!button)return;
- const landingUrl="https://vktsilksandsarees.in/";
  const sync=()=>{
-   const authenticated=button.closest(".tools")?.querySelector(".customer-avatar-tool:not([hidden])") || document.querySelector(".customer-avatar-tool:not([hidden])");
-   const signedIn=!!authenticated && authenticated.getAttribute("aria-hidden")!=="true";
-   button.hidden=!signedIn;
+   const avatar=button.closest(".tools")?.querySelector(".customer-avatar-tool");
+   button.hidden=!(avatar && !avatar.hidden && avatar.getAttribute("aria-hidden")!=="true");
  };
  const observer=new MutationObserver(sync);
- observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden","aria-hidden","data-authenticated"]});
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden","aria-hidden"]});
  sync();
  button.addEventListener("click",()=>{
+   if(button.disabled)return;
    button.disabled=true;
-   const existingLogout=document.querySelector("#vkt-account-logout");
-   if(existingLogout){existingLogout.click();}
-   else {
-     /* Clear common storefront auth/session keys if the account logout control is unavailable. */
-     try{for(const storage of [localStorage,sessionStorage]){for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key&&/(auth|token|session|customer|user)/i.test(key))storage.removeItem(key);}}}catch(_){}
-     document.cookie.split(";").forEach(part=>{const name=part.split("=")[0].trim();if(/(auth|token|session|customer|user)/i.test(name))document.cookie=name+"=; Max-Age=0; path=/; SameSite=Lax";});
+   if(typeof window.vktSignOutCustomer==="function"){
+     window.vktSignOutCustomer();
+   }else{
+     button.disabled=false;
+     console.error("VKT sign-out handler is unavailable; refusing unsafe partial logout.");
    }
-   setTimeout(()=>{window.location.replace(landingUrl);},250);
  });
 })();
 </script>
