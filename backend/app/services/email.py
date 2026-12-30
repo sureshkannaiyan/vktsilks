@@ -90,7 +90,7 @@ def _email_content_fragment(value: str) -> str:
     return match.group(1) if match else (value or "")
 
 
-def _vkt_branded_email_html(*, subject: str, content_html: str) -> str:
+def _vkt_branded_email_html(*, subject: str, content_html: str, include_logo: bool = True) -> str:
     """Wrap every transactional/customer HTML email in the responsive VKT brand shell."""
     safe_subject = html.escape(subject)
     logo_url = "https://vktsilksandsarees.in/assets/images/vkt-brand-logo.webp"
@@ -104,9 +104,9 @@ def _vkt_branded_email_html(*, subject: str, content_html: str) -> str:
         "<table role='presentation' width='600' cellspacing='0' cellpadding='0' border='0' "
         "style='width:100%;max-width:600px;background:#fffdf8;border:1px solid #eadbc4;border-radius:16px;overflow:hidden;'>"
         "<tr><td align='center' style='padding:22px 24px;background:#fffdf8;'>"
-        f"<img src='{logo_url}' width='190' alt='VKT Silks &amp; Sarees' "
-        "style='display:block;width:190px;max-width:70%;height:auto;border:0;background-color:transparent;margin:0 auto 10px;'>"
-        "<div style='font-family:Georgia,serif;font-size:22px;font-weight:bold;color:#4a1732;'>VKT Silks &amp; Sarees</div>"
+        + (f"<img src='{logo_url}' width='190' alt='VKT Silks &amp; Sarees' "
+           "style='display:block;width:190px;max-width:70%;height:auto;border:0;background-color:transparent;margin:0 auto 10px;'>" if include_logo else "")
+        + "<div style='font-family:Georgia,serif;font-size:22px;font-weight:bold;color:#4a1732;'>VKT Silks &amp; Sarees</div>"
         "<div style='font-size:12px;letter-spacing:1px;color:#8b1748;margin-top:5px;'>TRADITION IN EVERY THREAD</div>"
         "</td></tr>"
         "<tr><td style='padding:30px 28px;font-size:15px;line-height:1.7;color:#3e3440;'>"
@@ -145,10 +145,11 @@ def send_email(
     message["Message-ID"] = existing.message_id if existing else f"<vkt-{secrets.token_hex(16)}@vktsilksandsarees.in>"
     message["Date"] = formatdate(localtime=False)
     message.set_content(text_body)
+    include_logo = category not in {"order", "invoice"}
     if html_body:
-        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html=_email_content_fragment(html_body)), subtype="html")
+        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html=_email_content_fragment(html_body), include_logo=include_logo), subtype="html")
     else:
-        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html="<p style=\"margin:0;white-space:pre-line\">" + html.escape(text_body) + "</p>"), subtype="html")
+        message.add_alternative(_vkt_branded_email_html(subject=subject, content_html="<p style=\\"margin:0;white-space:pre-line\\">" + html.escape(text_body) + "</p>", include_logo=include_logo), subtype="html")
     raw = message.as_bytes(policy=policy.SMTP)
     encrypted = _cipher().encrypt(raw).decode()
 
@@ -329,15 +330,23 @@ def send_order_email(
         + f"\\nPayment: {order.payment_method} / {order.payment_status}\\nShip to: {address_text}"
         + "\\n\\nThank you for shopping with VKT Silks & Sarees."
     )
-    item_rows = "".join(
-        f"<tr><td>{html.escape(item.product_name_snapshot)}</td>"
-        f"<td><strong>Selected preferences:</strong> {html.escape(item.variant_snapshot or 'Not specified')}<br>Base: ₹{(Decimal(str(item.unit_price or 0))-Decimal(str(item.variant_extra_price or 0))):.2f}"
-        f"<br>Variant extra: ₹{Decimal(str(item.variant_extra_price or 0)):.2f}<br>Original: ₹{item.unit_price:.2f}"
-        f"<br>Campaign discount: ₹{max(Decimal('0.00'), Decimal(str(item.discount_amount or 0))-Decimal(str(item.bulk_discount_amount or 0))):.2f}"
-        f"<br>Bulk discount: ₹{item.bulk_discount_amount:.2f}</td>"
-        f"<td>{item.quantity}</td><td>₹{item.line_total:.2f}</td></tr>"
-        for item in items
-    )
+    item_rows_list = []
+    for item in items:
+        extra = Decimal(str(item.variant_extra_price or 0))
+        bulk = Decimal(str(item.bulk_discount_amount or 0))
+        campaign = max(Decimal("0.00"), Decimal(str(item.discount_amount or 0)) - bulk)
+        details = [f"<strong>Selected preferences:</strong> {html.escape(item.variant_snapshot or 'Not specified')}"]
+        if extra != 0:
+            details.append(f"Variant extra: ₹{extra:.2f}")
+        details.append(f"Campaign discount: ₹{campaign:.2f}")
+        if bulk != 0:
+            details.append(f"Bulk discount: ₹{bulk:.2f}")
+        item_rows_list.append(
+            f"<tr><td>{html.escape(item.product_name_snapshot)}</td>"
+            f"<td>{'<br>'.join(details)}</td>"
+            f"<td>{item.quantity}</td><td>₹{item.line_total:.2f}</td></tr>"
+        )
+    item_rows = "".join(item_rows_list)
     html_body = (
         "<html><body style='font-family:Arial,sans-serif;color:#19314a'>"
         f"<h2>VKT Silks &amp; Sarees · {label}</h2>"
