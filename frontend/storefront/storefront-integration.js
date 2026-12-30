@@ -1104,6 +1104,7 @@ function tryOn(product, preferredVariantId=null){
    video.autoplay=true;video.muted=true;video.playsInline=true;
    video.setAttribute('autoplay','');video.setAttribute('muted','');video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
    video.srcObject=stream;video.hidden=false;video.style.display='block';video.style.visibility='visible';video.style.opacity='1';preview.hidden=true;empty.hidden=true;
+   try{await video.play();}catch(playError){console.warn('[VKT] Initial mobile video.play() deferred:',playError);}
    // Some Android browsers resolve getUserMedia before the first decoded frame.
    // Wait for metadata, then explicitly start inline playback.
    if(video.readyState<1||!video.videoWidth){
