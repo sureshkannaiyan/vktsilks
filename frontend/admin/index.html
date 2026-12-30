@@ -764,6 +764,36 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
 .registered-user-detail-cell{padding:16px 20px!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.55}
 .registered-user-detail-cell h3{margin:0 0 8px;color:#81113d}.registered-user-detail-cell h4{margin:12px 0 5px;color:#81113d}.registered-user-detail-cell p{margin:4px 0}
 @media(max-width:700px){.registered-users-table{min-width:1000px}.registered-users-table thead th{font-size:12px;padding:10px 8px}.registered-users-table td{font-size:12px;padding:9px 8px}.registered-users-table td.registered-user-contact{white-space:nowrap}.registered-user-detail-cell{padding:13px!important}}
+
+/* Delivery & Shipping responsive layout and pagination */
+#shipping{width:100%;max-width:100%;min-width:0}
+#shipping>.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px}
+#shipping .panel{min-width:0;width:100%;box-sizing:border-box}
+#shipping .row{min-width:0;flex-wrap:wrap;align-items:center;gap:10px}
+#shipping .row>label{min-width:0;flex:1 1 150px}
+#shipping input,#shipping select,#shipping textarea{max-width:100%;box-sizing:border-box}
+#shipping .list{min-width:0;width:100%}
+#shipping .item{min-width:0;gap:12px;align-items:center;flex-wrap:wrap}
+#shipping .item>div{min-width:0;overflow-wrap:anywhere}
+#shipping .delivery-report-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+#shipping .delivery-report-summary>.panel{margin:0}
+#shipping .delivery-report-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+#shipping .delivery-report-block{min-width:0;width:100%;margin-top:16px}
+#shipping .delivery-report-block h3{margin:0 0 10px}
+#shipping .shipping-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px}
+#shipping .shipping-pager .muted{margin-right:auto}
+#shipping #deliveryRecentReport .item{align-items:flex-start}
+@media(max-width:900px){
+  #shipping>.grid{grid-template-columns:minmax(0,1fr)}
+  #shipping .delivery-report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  #shipping .delivery-report-summary,#shipping .delivery-report-breakdown{grid-template-columns:minmax(0,1fr)}
+  #shipping .row>label{flex-basis:100%}
+  #shipping .shipping-pager{justify-content:space-between}
+  #shipping .shipping-pager .muted{width:100%;margin-right:0}
+  #shipping .item{align-items:flex-start}
+}
 </style>
 </head>
 <body>
@@ -1077,14 +1107,14 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
               <label>Location (optional)</label><input id="shipmentEventLocation" maxlength="180" placeholder="Trichy sorting centre">
               <button id="updateShipmentStatus" type="button">Update status</button>
             </div>
-            <h3>Tracking history</h3><div id="shipmentTimeline" class="list"><p class="muted">No shipment selected.</p></div>
+            <h3>Tracking history</h3><div id="shipmentTimeline" class="list"></div><div id="shipmentTimelinePagination" class="shipping-pager"></div>
           </div>
         </div>
         <div class="panel" style="margin-top:14px">
           <div class="row" style="justify-content:space-between;align-items:center"><div><h2>Delivery performance report</h2><p class="muted">Shipment status, courier workload and average dispatch-to-delivery time.</p></div><div class="row"><label>From <input id="deliveryReportStart" type="date"></label><label>To <input id="deliveryReportEnd" type="date"></label><button id="refreshDeliveryReport" class="secondary" type="button">Refresh report</button><button id="exportDeliveryReport" class="secondary" type="button">Export CSV</button></div></div>
-          <div id="deliveryReportSummary" class="grid"></div>
-          <div class="grid" style="margin-top:12px"><div><h3>By shipment status</h3><div id="deliveryStatusReport" class="list"></div></div><div><h3>By courier</h3><div id="deliveryCourierReport" class="list"></div></div></div>
-          <div><h3>Recent shipments</h3><div id="deliveryRecentReport" class="list"></div></div>
+          <div id="deliveryReportSummary" class="grid delivery-report-summary"></div>
+          <div class="grid delivery-report-breakdown"><div class="delivery-report-block"><h3>By shipment status</h3><div id="deliveryStatusReport" class="list"></div><div id="deliveryStatusPagination" class="shipping-pager"></div></div><div class="delivery-report-block"><h3>By courier</h3><div id="deliveryCourierReport" class="list"></div><div id="deliveryCourierPagination" class="shipping-pager"></div></div></div>
+          <div class="delivery-report-block"><h3>Recent shipments</h3><div id="deliveryRecentReport" class="list"></div><div id="deliveryRecentPagination" class="shipping-pager"></div></div>
           <p id="deliveryReportMessage" class="muted" aria-live="polite"></p>
         </div>
       </section>
@@ -2350,6 +2380,24 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     out_for_delivery:["delivered","failed_delivery","in_transit","returned"],
     failed_delivery:["in_transit","out_for_delivery","returned"],delivered:["returned"],returned:[]
   };
+  const shippingListPageSize=10;
+  const shippingListPages={status:1,courier:1,recent:1,timeline:1};
+  function renderShippingPagedList(listId,pagerId,items,createRow,stateKey){
+    const root=$(listId),pager=$(pagerId);if(!root||!pager)return;
+    const rows=Array.isArray(items)?items:[],pages=Math.max(1,Math.ceil(rows.length/shippingListPageSize));
+    const page=Math.min(Math.max(1,shippingListPages[stateKey]||1),pages);shippingListPages[stateKey]=page;
+    root.innerHTML="";
+    rows.slice((page-1)*shippingListPageSize,page*shippingListPageSize).forEach(item=>root.append(createRow(item)));
+    if(!rows.length){root.textContent="No records found.";pager.innerHTML="";return;}
+    pager.innerHTML="";pager.className="shipping-pager";
+    const info=document.createElement("span");info.className="muted";info.setAttribute("aria-live","polite");
+    info.textContent="Showing "+((page-1)*shippingListPageSize+1)+"–"+Math.min(page*shippingListPageSize,rows.length)+" of "+rows.length+" · Page "+page+" of "+pages;
+    const prev=document.createElement("button");prev.type="button";prev.className="secondary icon-btn";prev.textContent="‹";prev.title="Previous page";prev.setAttribute("aria-label","Previous page");prev.disabled=page<=1;
+    prev.onclick=()=>{shippingListPages[stateKey]=Math.max(1,page-1);renderShippingPagedList(listId,pagerId,rows,createRow,stateKey);};
+    const next=document.createElement("button");next.type="button";next.className="secondary icon-btn";next.textContent="›";next.title="Next page";next.setAttribute("aria-label","Next page");next.disabled=page>=pages;
+    next.onclick=()=>{shippingListPages[stateKey]=Math.min(pages,page+1);renderShippingPagedList(listId,pagerId,rows,createRow,stateKey);};
+    pager.append(info,prev,next);
+  }
   function renderShippingQueue(){
     const root=$("shippingOrderList");root.innerHTML="";
     const pageSize=Math.max(1,Number($("shippingPageSize").value)||10);
@@ -2398,14 +2446,15 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     $("shipmentStatus").innerHTML="";
     next.forEach(status=>{const o=document.createElement("option");o.value=status;o.textContent=status.replaceAll("_"," ");$("shipmentStatus").append(o);});
     $("updateShipmentStatus").disabled=!next.length;
-    (shipment.events||[]).forEach(event=>{
+    const events=shipment.events||[];
+    renderShippingPagedList("shipmentTimeline","shipmentTimelinePagination",events,(event)=>{
       const item=document.createElement("div");item.className="item";
       const info=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("div");
-      title.textContent=event.status.replaceAll("_"," ").toUpperCase();
-      sub.className="muted";sub.textContent=[new Date(event.event_time).toLocaleString(),event.location,event.description].filter(Boolean).join(" · ");
-      info.append(title,sub);item.append(info);timeline.append(item);
-    });
-    if(!(shipment.events||[]).length)timeline.textContent="No tracking events yet.";
+      title.textContent=String(event.status||"").replaceAll("_"," ").toUpperCase();
+      sub.className="muted";sub.textContent=[event.event_time?new Date(event.event_time).toLocaleString():"",event.location,event.description].filter(Boolean).join(" · ");
+      info.append(title,sub);item.append(info);return item;
+    },"timeline");
+    if(!events.length)timeline.textContent="No tracking events yet.";
   }
   async function loadDeliveryReport(){
     const params=new URLSearchParams();if($("deliveryReportStart").value)params.set("start_date",$("deliveryReportStart").value);if($("deliveryReportEnd").value)params.set("end_date",$("deliveryReportEnd").value);
@@ -2413,11 +2462,21 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     window.currentDeliveryReport=data;
     const summary=data.summary||{},root=$("deliveryReportSummary");root.innerHTML="";
     [["Shipments",summary.total_shipments||0],["Delivered",summary.delivered||0],["In progress",summary.pending||0],["Exceptions",summary.delivery_exceptions||0],["Delivery rate",Number(summary.delivery_rate_pct||0).toFixed(1)+"%"],["Avg. delivery time",summary.average_delivery_hours==null?"—":Number(summary.average_delivery_hours).toFixed(1)+" hrs"]].forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const title=document.createElement("strong"),metric=document.createElement("div");title.textContent=label;metric.style.fontSize="22px";metric.style.fontWeight="800";metric.textContent=value;card.append(title,metric);root.append(card);});
-    const render=(id,items,key)=>{const el=$(id);el.innerHTML="";(items||[]).forEach(item=>{const row=document.createElement("div");row.className="item";const a=document.createElement("strong"),b=document.createElement("span");a.textContent=String(item[key]||"").replaceAll("_"," ").toUpperCase();b.textContent=String(item.shipments||0)+" shipments";row.append(a,b);el.append(row);});if(!el.children.length)el.textContent="No shipment data.";};
-    render("deliveryStatusReport",data.by_status,"status");render("deliveryCourierReport",data.by_courier,"courier");
-    const recent=$("deliveryRecentReport");recent.innerHTML="";
-    (data.recent_shipments||[]).slice(0,30).forEach(x=>{const row=document.createElement("div");row.className="item";const a=document.createElement("strong"),b=document.createElement("span");a.textContent=x.order_number+" · "+(x.courier_name||"Unassigned");b.textContent=[x.status.replaceAll("_"," "),x.awb_number,x.delivered_at?"Delivered "+new Date(x.delivered_at).toLocaleDateString():""].filter(Boolean).join(" · ");row.append(a,b);recent.append(row);});
-    if(!recent.children.length)recent.textContent="No shipments found for this period.";
+    const renderBreakdown=(id,pagerId,items,key,stateKey)=>renderShippingPagedList(id,pagerId,items||[],item=>{
+      const row=document.createElement("div");row.className="item";
+      const a=document.createElement("strong"),b=document.createElement("span");
+      a.textContent=String(item[key]||"").replaceAll("_"," ").toUpperCase();
+      b.textContent=String(item.shipments||0)+" shipments";row.append(a,b);return row;
+    },stateKey);
+    renderBreakdown("deliveryStatusReport","deliveryStatusPagination",data.by_status,"status","status");
+    renderBreakdown("deliveryCourierReport","deliveryCourierPagination",data.by_courier,"courier","courier");
+    renderShippingPagedList("deliveryRecentReport","deliveryRecentPagination",data.recent_shipments||[],x=>{
+      const row=document.createElement("div");row.className="item";
+      const a=document.createElement("strong"),b=document.createElement("span");
+      a.textContent=x.order_number+" · "+(x.courier_name||"Unassigned");
+      b.textContent=[String(x.status||"").replaceAll("_"," "),x.awb_number,x.delivered_at?"Delivered "+new Date(x.delivered_at).toLocaleDateString():""].filter(Boolean).join(" · ");
+      row.append(a,b);return row;
+    },"recent");
     $("deliveryReportMessage").textContent="Report refreshed.";
   }
   $("refreshDeliveryReport").onclick=()=>loadDeliveryReport().catch(e=>message("deliveryReportMessage",e.message));
