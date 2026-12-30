@@ -26,29 +26,41 @@ try {
   if (!response || response.status() >= 400) {
     throw new Error(`Storefront returned HTTP ${response?.status() ?? "no response"}`);
   }
-  // Match the actual brand image, allowing for either the current .logo
-  // class or an equivalent accessible brand image wrapper.
-  const logoLocator = page.locator('img.logo, .brandmark img, header img[alt*="VKT" i], img[alt*="VKT Silks" i]').first();
+  // VKT uses a WebP asset inside the brandmark anchor. Validate that exact
+  // asset rather than treating ".logo" as a filename or accepting unrelated images.
+  const logoAssetURL = new URL("/assets/images/vkt-brand-logo.webp", baseURL).toString();
+  const logoAssetResponse = await page.request.get(logoAssetURL, { timeout: 20000 });
+  const logoContentType = logoAssetResponse.headers()["content-type"] || "";
+  if (!logoAssetResponse.ok() || !logoContentType.toLowerCase().includes("image/webp")) {
+    throw new Error(`VKT WebP logo asset failed: HTTP ${logoAssetResponse.status()}, content-type "${logoContentType}", URL ${logoAssetURL}`);
+  }
+
+  const logoLocator = page.locator('a.brandmark > img.logo[src="/assets/images/vkt-brand-logo.webp"]').first();
   try {
     await logoLocator.waitFor({ state: "visible", timeout: 20000 });
-  } catch {
+    await logoLocator.evaluate(async image => {
+      if (!image.complete) await new Promise((resolve, reject) => {
+        image.addEventListener("load", resolve, { once: true });
+        image.addEventListener("error", () => reject(new Error("WebP logo image failed to load")), { once: true });
+      });
+      if (image.naturalWidth <= 0) throw new Error("WebP logo has zero naturalWidth");
+    });
+  } catch (error) {
     const diagnostics = await page.evaluate(() => ({
       title: document.title,
       url: location.href,
       readyState: document.readyState,
       bodyText: (document.body?.innerText || "").slice(0, 1800),
-      bodyHTML: (document.body?.innerHTML || "").slice(0, 3500),
-      images: [...document.images].slice(0, 15).map(img => ({
-        src: img.currentSrc || img.src,
-        alt: img.alt,
-        className: img.className,
-        complete: img.complete,
-        naturalWidth: img.naturalWidth
+      images: [...document.images].slice(0, 20).map(img => ({
+        src: img.currentSrc || img.src, alt: img.alt, className: img.className,
+        complete: img.complete, naturalWidth: img.naturalWidth
       }))
-    })).catch(error => ({ diagnosticError: error.message }));
-    console.error("STOREFRONT_SHELL_MISSING:", JSON.stringify(diagnostics));
-    await page.screenshot({ path: "artifacts/storefront-shell-failure.png", fullPage: false }).catch(() => {});
-    throw new Error("Storefront brand image was not visible after navigation. See STOREFRONT_SHELL_MISSING diagnostics; likely stale deployment, Cloudflare interstitial, or changed markup.");
+    })).catch(diagnosticError => ({ diagnosticError: diagnosticError.message }));
+    console.error("VKT_WEBP_LOGO_FAILURE:", JSON.stringify({
+      logoAssetURL, logoStatus: logoAssetResponse.status(), logoContentType, diagnostics
+    }));
+    await page.screenshot({ path: "artifacts/storefront-webp-logo-failure.png", fullPage: false }).catch(() => {});
+    throw new Error(`VKT WebP logo is missing or failed to render: ${error.message}`);
   }
 
   // DOMContentLoaded is useful diagnostic information, but it must not turn
@@ -90,13 +102,11 @@ try {
   // The storefront may use .logo as a link/container around the actual image.
   // Check the rendered image inside it rather than reading image-only
   // properties from the wrapper element.
-  const logoOk = await logoLocator.evaluate(element => {
-    const image = element.matches("img") ? element : element.querySelector("img");
-    if (image) return image.complete && image.naturalWidth > 0;
-    const backgroundImage = getComputedStyle(element).backgroundImage;
-    return backgroundImage !== "none" && backgroundImage.includes("url(");
-  });
-  if (!logoOk) failures.push("Brand logo did not load.");
+  const logoOk = await logoLocator.evaluate(image =>
+    image.complete && image.naturalWidth > 0 &&
+    new URL(image.currentSrc || image.src).pathname === "/assets/images/vkt-brand-logo.webp"
+  );
+  if (!logoOk) failures.push("VKT WebP brand logo did not load from /assets/images/vkt-brand-logo.webp.");
 
   const kioskStyleLoaded = await page.evaluate(() =>
     [...document.querySelectorAll("style")].some(style => style.textContent.includes("#vkt-kiosk-mode"))
