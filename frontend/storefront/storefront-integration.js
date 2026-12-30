@@ -466,7 +466,17 @@ function updateStorefrontAccountButton(user){
  const headerWishlist=document.querySelector('.headmain .wishlist-tool');
  const signInButton=document.querySelector('.headmain .signin-tool');
  const avatarButton=document.querySelector('.headmain .customer-avatar-tool');
- for(const [element,visible] of [[headerCart,signedIn],[headerWishlist,signedIn],[avatarButton,signedIn],[signInButton,!signedIn]]){
+ const tools=document.querySelector('.headmain .tools');
+ let signOutButton=document.querySelector('.headmain .signout-tool');
+ if(!signOutButton&&tools){
+  signOutButton=document.createElement('button');
+  signOutButton.type='button';signOutButton.className='tool signout-tool';
+  signOutButton.setAttribute('aria-label','Sign out of your account');
+  signOutButton.innerHTML='<i aria-hidden="true">↪</i><span>Sign Out</span>';
+  const menuToggle=tools.querySelector('.menu-toggle');
+  tools.insertBefore(signOutButton,menuToggle||null);
+ }
+ for(const [element,visible] of [[headerCart,signedIn],[headerWishlist,signedIn],[avatarButton,signedIn],[signInButton,!signedIn],[signOutButton,signedIn]]){
   if(!element)continue;
   element.hidden=!visible;element.setAttribute('aria-hidden',visible?'false':'true');element.tabIndex=visible?0:-1;
  }
@@ -905,8 +915,14 @@ if(!window.__vktGuestAuthClickGuard){
   if(!target)return;
   const signIn=target.closest('.head .signin-tool,.nav-signin-tool,.tools .signin-tool');
   const avatar=target.closest('.head .customer-avatar-tool');
+  const signOut=target.closest('.head .signout-tool');
   const protectedAction=target.closest('.vkt-add,.vkt-buy-now,.vkt-wish');
-  if(!signIn&&!avatar&&!protectedAction)return;
+  if(!signIn&&!avatar&&!signOut&&!protectedAction)return;
+  if(signOut){
+   event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+   if(syncStorefrontToken())performStorefrontSignOut();
+   return;
+  }
   if(protectedAction){
    event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
    const action=protectedAction.classList.contains('vkt-buy-now')?'buy':protectedAction.classList.contains('vkt-wish')?'wishlist':'cart';
