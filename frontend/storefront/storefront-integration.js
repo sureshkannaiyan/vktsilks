@@ -1078,19 +1078,25 @@ function tryOn(product, preferredVariantId=null){
    try{nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:1600}}});}
    catch(firstError){if(firstError.name==='OverconstrainedError'||firstError.name==='ConstraintNotSatisfiedError')nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:true});else throw firstError;}
    if(request!==cameraRequest){nextStream.getTracks().forEach(t=>t.stop());return;}
-   stream=nextStream;video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;await video.play();
+   stream=nextStream;
+   // Explicit mobile inline-video flags are required by iOS Safari and several
+   // Android WebViews; muted autoplay avoids a second media-playback gate.
+   video.autoplay=true;video.muted=true;video.playsInline=true;
+   video.setAttribute('autoplay','');video.setAttribute('muted','');video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
+   video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;
+   try{await video.play();}catch(playError){console.warn('[VKT] Initial inline video play was deferred:',playError);}
    if(request!==cameraRequest)return;
    if(video.readyState<2||!video.videoWidth){
     await new Promise((resolve,reject)=>{
      let settled=false;
      const cleanup=()=>{video.removeEventListener('loadeddata',check);video.removeEventListener('canplay',check);clearTimeout(timer);};
      const check=()=>{if(video.readyState>=2&&video.videoWidth>0){if(settled)return;settled=true;cleanup();resolve();}};
-     const timer=setTimeout(()=>{if(settled)return;settled=true;cleanup();reject(new Error('Camera connected but no video frames arrived. Close other camera apps, then tap Enable Camera to retry.'));},7000);
+     const timer=setTimeout(()=>{if(settled)return;settled=true;cleanup();reject(new Error('Camera permission was granted, but this mobile browser did not start the video preview. Check site camera permission and reopen Virtual Try-On.'));},10000);
      video.addEventListener('loadeddata',check);video.addEventListener('canplay',check);check();
     });
    }
    if(request!==cameraRequest)return;
-   if(!video.videoWidth||video.readyState<2)throw new Error('Camera is not producing video frames. Tap Enable Camera to retry.');
+   if(!video.videoWidth||video.readyState<2)throw new Error('Camera is connected but no live frames are arriving. Check browser camera permission and reopen Virtual Try-On.');
    stream.getVideoTracks().forEach(track=>{track.onended=()=>{if(request!==cameraRequest)return;stopCamera();video.hidden=true;empty.hidden=false;setStatus('Camera disconnected. Reconnecting automatically…',true);updateGenerate();setTimeout(()=>{if(!overlay.isConnected||stream)return;startCamera();},1200);};});
    $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;
    $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
@@ -1190,12 +1196,12 @@ function tryOn(product, preferredVariantId=null){
  $id('vkt-kiosk-history').onclick=async()=>{try{const user=await api('/auth/me');close();await showCustomerDashboard(user);document.querySelector('#account [data-tab="tryon"]')?.click();}catch(error){setStatus(error.message||'Unable to open Try-On History.',true);}};
  $id('vkt-generate').onclick=async()=>{
   if(busy)return;
-  if(!stream||!stream.getVideoTracks().some(track=>track.readyState==='live')){setStatus('Camera is not connected. Allow camera access and try again.',true);await startCamera();return;}
-  if(video.readyState<2||!video.videoWidth){setStatus('Camera is warming up. Please click Generate Try-On again in a moment.',true);updateGenerate();return;}
+  if(!stream||!stream.getVideoTracks().some(track=>track.readyState==='live')){setStatus('Connecting to your camera…');await startCamera();if(!stream||!video.videoWidth){setStatus('Camera is not ready yet. Check camera permission and try again.',true);return;}}
+  if(video.readyState<2||!video.videoWidth){setStatus('Camera is warming up. Please try Generate Try-On again in a moment.',true);updateGenerate();return;}
   busy=true;updateGenerate();
   setStatus('Please wait, I am generating image ....');
-  const waitLayer=document.createElement('div');waitLayer.className='vkt-tryon-wait-message';waitLayer.setAttribute('role','status');waitLayer.setAttribute('aria-live','assertive');waitLayer.textContent='Please wait, I am generating image ....';
-  $id('vkt-live-stage').append(waitLayer);
+  // Keep the progress message in the modal status area only; the scanner already
+  // displays its own processing label inside the preview.
   try{
    for(let seconds=3;seconds>0;seconds--){showKioskCountdown(seconds);setStatus('Please wait, I am generating image ....');await new Promise(resolve=>setTimeout(resolve,1000));}
    hideKioskCountdown();
@@ -1231,7 +1237,9 @@ function tryOn(product, preferredVariantId=null){
    if(state!=='completed'){setStatus('Your Try-On is still processing. Find it in My Account → Try-On History.');return;}
    const finalResultUrl=completedJob.result_url||completedJob.image_url||result.result_url;
    if(!finalResultUrl||/vkt-brand-logo|brand-logo|placeholder/i.test(finalResultUrl))throw new Error('The job completed but its result URL is missing. Open Try-On History or contact VKT support.');
-   const resolvedResultUrl=new URL(finalResultUrl,API.endsWith('/')?API:API+'/').href;
+   // API paths are root-relative (/api/v1/...). Resolve against the storefront
+  // origin, not the relative API prefix, otherwise URL() throws on browsers.
+  const resolvedResultUrl=new URL(finalResultUrl,window.location.origin).href;
    const imageResponse=await fetch(resolvedResultUrl,{headers:{Authorization:'Bearer '+token}});
    if(!imageResponse.ok)throw new Error('The generated image could not be loaded.');
    const blob=await imageResponse.blob();
@@ -1241,7 +1249,7 @@ function tryOn(product, preferredVariantId=null){
    const providerLabel=completedJob.provider==='GPT'?(completedJob.model||'GPT Image 2.6'):completedJob.provider==='Pruna AI'?'Pruna AI':'AI provider';
    setStatus('Your VKT Virtual Try-On is ready and saved to your history. Generated using '+providerLabel+'.');
   }catch(error){setStatus(error.message||'Virtual Try-On failed. Please try again.',true);}
-  finally{waitLayer.remove();hideKioskScanner();hideKioskCountdown();busy=false;updateGenerate();}
+  finally{hideKioskScanner();hideKioskCountdown();busy=false;updateGenerate();}
  };
  if(!kioskMode)setStatus('Selected garment: '+(selectedProduct?.name||'Selected product')+'. Connecting camera…');
  // Start immediately on opening. Previously granted browser/device permission is reused.
