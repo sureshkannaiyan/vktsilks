@@ -1827,6 +1827,50 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     const q=new URLSearchParams();if(start)q.set("start_date",start);if(end)q.set("end_date",end);
     return q.toString()?"?"+q.toString():"";
   }
+  function dashboardSvgChart(rows,options={}){
+    const width=720,height=270,left=76,right=22,top=28,bottom=58;
+    const plotW=width-left-right,plotH=height-top-bottom;
+    const valueKey=options.valueKey||"revenue",values=rows.map(row=>Number(row[valueKey]||0));
+    const maxValue=Math.max(1,...values),step=maxValue/4;
+    const moneyAxis=options.format==="money";
+    const fmt=value=>moneyAxis?("₹"+Number(value||0).toLocaleString("en-IN",{maximumFractionDigits:0})):Number(value||0).toLocaleString("en-IN");
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 "+width+" "+height);svg.setAttribute("role","img");
+    svg.setAttribute("aria-label",(options.yLabel||"Value")+" by "+(options.xLabel||"date"));
+    svg.style.cssText="width:100%;height:auto;display:block;overflow:visible";
+    const add=(tag,attrs,textValue)=>{const el=document.createElementNS("http://www.w3.org/2000/svg",tag);Object.entries(attrs||{}).forEach(([k,v])=>el.setAttribute(k,String(v)));if(textValue!==undefined)el.textContent=textValue;svg.append(el);return el;};
+    for(let tick=0;tick<=4;tick++){
+      const value=step*tick,y=top+plotH-(tick/4)*plotH;
+      add("line",{x1:left,y1:y,x2:width-right,y2:y,stroke:"#eadfce","stroke-dasharray":"3 4"});
+      add("text",{x:left-10,y:y+4,"text-anchor":"end",fill:"#69465a","font-size":"11"},fmt(value));
+    }
+    add("line",{x1:left,y1:top,x2:left,y2:top+plotH,stroke:"#967b87"});
+    add("line",{x1:left,y1:top+plotH,x2:width-right,y2:top+plotH,stroke:"#967b87"});
+    add("text",{x:17,y:top+plotH/2,transform:"rotate(-90 17 "+(top+plotH/2)+")","text-anchor":"middle",fill:"#5d1537","font-size":"12","font-weight":"700"},options.yLabel||"Value");
+    add("text",{x:left+plotW/2,y:height-7,"text-anchor":"middle",fill:"#5d1537","font-size":"12","font-weight":"700"},options.xLabel||"Date");
+    const xAt=index=>rows.length<=1?left+plotW/2:left+(index/(rows.length-1))*plotW;
+    const yAt=value=>top+plotH-(Math.max(0,value)/maxValue)*plotH;
+    if(options.type==="line"){
+      const coords=values.map((v,i)=>xAt(i)+","+yAt(v)).join(" ");
+      add("polyline",{points:coords,fill:"none",stroke:"#970d4d","stroke-width":"3","stroke-linecap":"round","stroke-linejoin":"round"});
+    }
+    const labelEvery=rows.length>16?Math.ceil(rows.length/8):1;
+    rows.forEach((row,index)=>{
+      const x=xAt(index),value=values[index],y=yAt(value);
+      if(options.type==="bar"){
+        const barW=Math.min(30,Math.max(8,plotW/Math.max(1,rows.length)*.58));
+        add("rect",{x:x-barW/2,y,width:barW,height:Math.max(1,top+plotH-y),rx:3,fill:"#a51b57"});
+      }else add("circle",{cx:x,cy:y,r:4,fill:"#fff","stroke":"#970d4d","stroke-width":"2"});
+      const labelText=options.valueFormat==="money"?fmt(value):fmt(value);
+      add("text",{x,y:Math.max(14,y-9),"text-anchor":"middle",fill:"#5d1537","font-size":rows.length>14?"9":"10","font-weight":"700"},labelText);
+      if(index%labelEvery===0||index===rows.length-1){
+        const raw=String(row.date||row.label||"");
+        const dateLabel=raw.length>=10?raw.slice(5):raw;
+        add("text",{x,y:top+plotH+18,"text-anchor":"middle",fill:"#69465a","font-size":"10"},dateLabel);
+      }
+    });
+    return svg;
+  }
   async function loadDashboard(){
     const query=dashboardPeriodQuery();
     const data=await request("/admin/dashboard/summary"+query);
@@ -1844,17 +1888,36 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     cards.forEach(([label,value])=>{const card=document.createElement("div");card.className="panel";const heading=document.createElement("div");heading.className="muted";heading.textContent=label;const strong=document.createElement("h2");strong.style.margin="8px 0 0";strong.textContent=value;card.append(heading,strong);$("dashboardSummary").append(card);});
     const t=data.trends||{},root=$("dashboardAnalytics");root.innerHTML="";
     const addPanel=(title,content)=>{Array.from(root.children).forEach(existing=>{const heading=existing.querySelector("h3");if(heading&&heading.textContent===title)existing.remove();});const p=document.createElement("div");p.className="panel";const h=document.createElement("h3");h.textContent=title;p.append(h,content);root.append(p);};
-    const sales=t.daily_sales||[],chart=document.createElement("div");chart.className="dashboard-chart";const max=Math.max(1,...sales.map(x=>Number(x.revenue)));
-    sales.forEach((x,i)=>{const bar=document.createElement("div");bar.className="dashboard-bar";bar.style.height=Math.max(3,Number(x.revenue)/max*135)+"px";bar.title=x.date+" · "+money(x.revenue)+" · "+x.orders+" orders";if(i%5===0){const lab=document.createElement("span");lab.textContent=x.date.slice(5);bar.append(lab);}chart.append(bar);});addPanel("Sales volume · "+(data.period?.start_date||"all time")+" to "+(data.period?.end_date||"today"),chart);
-    const lineWrap=document.createElement("div");lineWrap.style.height="170px";lineWrap.style.width="100%";
-    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 600 170");svg.setAttribute("width","100%");svg.setAttribute("height","170");
-    const vals=sales.map(x=>Number(x.revenue)),vmax=Math.max(1,...vals),points=vals.map((v,i)=>(vals.length<2?300:i*580/(vals.length-1)+10)+","+(150-v/vmax*125)).join(" ");
-    const poly=document.createElementNS("http://www.w3.org/2000/svg","polyline");poly.setAttribute("points",points);poly.setAttribute("fill","none");poly.setAttribute("stroke","#970d4d");poly.setAttribute("stroke-width","3");poly.setAttribute("stroke-linecap","round");poly.setAttribute("stroke-linejoin","round");svg.append(poly);lineWrap.append(svg);addPanel("Revenue line · daily trend",lineWrap);
+    const sales=t.daily_sales||[];
+    const volumeWrap=document.createElement("div");
+    const volumeSummary=document.createElement("p");volumeSummary.className="muted";
+    volumeSummary.textContent="Daily order count for the selected period · "+sales.reduce((sum,row)=>sum+Number(row.orders||0),0).toLocaleString("en-IN")+" orders total.";
+    volumeWrap.append(volumeSummary,dashboardSvgChart(sales,{type:"bar",valueKey:"orders",yLabel:"Orders",xLabel:"Order date"}));
+    addPanel("Sales volume · "+(data.period?.start_date||"all time")+" to "+(data.period?.end_date||"today"),volumeWrap);
+    const lineWrap=document.createElement("div");
+    const revenueTotal=sales.reduce((sum,row)=>sum+Number(row.revenue||0),0);
+    const revenueSummary=document.createElement("p");revenueSummary.className="muted";
+    revenueSummary.textContent="Daily gross order value · "+money(revenueTotal)+" across "+sales.length+" calendar day(s).";
+    lineWrap.append(revenueSummary,dashboardSvgChart(sales,{type:"line",valueKey:"revenue",format:"money",yLabel:"Revenue (₹)",xLabel:"Order date"}));
+    addPanel("Revenue line · daily trend",lineWrap);
     const stats=document.createElement("div");stats.className="list";[["Discounts / offers given",money(t.discounts_given)],["Customer engagements",Number(t.customer_engagements||0).toLocaleString("en-IN")],["Gross profit","Loading…"],["Net operating profit","Loading…"]].forEach(([a,b])=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=a;v.textContent=b;row.append(l,v);stats.append(row);});addPanel("Offers & engagement · 30 days",stats);
     const stock=t.stock||{},stockPanel=document.createElement("div");stockPanel.className="list";[["In stock",stock.in_stock],["Limited stock",stock.limited],["Out of stock",stock.out_of_stock],["New arrivals",stock.new_arrivals]].forEach(([a,b])=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=a;v.textContent=b??0;row.append(l,v);stockPanel.append(row);});addPanel("Product availability",stockPanel);
-    const totalStock=Math.max(1,Number(stock.in_stock||0)+Number(stock.limited||0)+Number(stock.out_of_stock||0));
-    const donut=document.createElement("div");donut.style.cssText="width:170px;height:170px;border-radius:50%;margin:12px auto;background:conic-gradient(#27845b 0 "+(Number(stock.in_stock||0)/totalStock*100)+"%,#d59a35 0 "+((Number(stock.in_stock||0)+Number(stock.limited||0))/totalStock*100)+"%,#b64054 0 100%);display:grid;place-items:center";
-    const hole=document.createElement("div");hole.style.cssText="width:105px;height:105px;border-radius:50%;background:white;display:grid;place-items:center;font-weight:700;color:#5d1537";hole.textContent=String(Number(stock.in_stock||0)+Number(stock.limited||0)+Number(stock.out_of_stock||0));donut.append(hole);addPanel("Stock mix",donut);
+    const totalStock=Number(stock.in_stock||0)+Number(stock.limited||0)+Number(stock.out_of_stock||0);
+    const safeStock=Math.max(1,totalStock);
+    const stockMix=document.createElement("div");stockMix.style.cssText="display:grid;grid-template-columns:minmax(150px,190px) minmax(0,1fr);align-items:center;gap:18px";
+    const donut=document.createElement("div");donut.style.cssText="width:min(100%,180px);aspect-ratio:1;border-radius:50%;margin:10px auto;background:conic-gradient(#27845b 0 "+(Number(stock.in_stock||0)/safeStock*100)+"%,#d59a35 0 "+((Number(stock.in_stock||0)+Number(stock.limited||0))/safeStock*100)+"%,#b64054 0 100%);display:grid;place-items:center";
+    const hole=document.createElement("div");hole.style.cssText="width:58%;height:58%;border-radius:50%;background:white;display:grid;place-items:center;text-align:center;font-weight:700;color:#5d1537";
+    hole.textContent=totalStock.toLocaleString("en-IN")+"\\nProducts";hole.style.whiteSpace="pre-line";donut.append(hole);stockMix.append(donut);
+    const stockLegend=document.createElement("div");stockLegend.className="list";
+    [["In stock",stock.in_stock,"#27845b"],["Limited stock · 1–5 units",stock.limited,"#d59a35"],["Out of stock",stock.out_of_stock,"#b64054"]].forEach(([label,count,color])=>{
+      const row=document.createElement("div");row.className="item";const name=document.createElement("strong"),detail=document.createElement("span");
+      const qty=Number(count||0),pct=totalStock?qty/totalStock*100:0;
+      name.textContent=label;detail.textContent=qty.toLocaleString("en-IN")+" products · "+pct.toFixed(1)+"%";
+      const dot=document.createElement("span");dot.style.cssText="display:inline-block;width:9px;height:9px;border-radius:50%;background:"+color+";margin-right:7px";
+      name.prepend(dot);row.append(name,detail);stockLegend.append(row);
+    });
+    const stockFoot=document.createElement("p");stockFoot.className="muted";stockFoot.textContent=Number(stock.new_arrivals||0).toLocaleString("en-IN")+" new arrival(s) · "+totalStock.toLocaleString("en-IN")+" products with stock status.";
+    stockMix.append(stockLegend);const stockWrap=document.createElement("div");stockWrap.append(stockMix,stockFoot);addPanel("Stock mix · live inventory",stockWrap);
     const best=t.top_products||[],bestList=document.createElement("div");bestList.className="list";best.forEach(x=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=x.product;v.textContent=x.units+" sold · "+money(x.revenue);row.append(l,v);bestList.append(row);});if(!best.length)bestList.textContent="No product sales in this period.";addPanel("Top products · selected period",bestList);
     const categories=t.category_inventory||[],cat=document.createElement("div");cat.className="list";categories.forEach(x=>{const row=document.createElement("div");row.className="item";const l=document.createElement("strong"),v=document.createElement("span");l.textContent=x.category;v.textContent=x.products+" products · "+x.units_available+" units";row.append(l,v);cat.append(row);});if(!categories.length)cat.textContent="No product inventory yet.";addPanel("Category inventory",cat);
     try{
@@ -1870,16 +1933,14 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
         name.textContent=label;amount.textContent=value;row.append(name,amount);forecastSummary.append(row);
       });
       forecastWrap.append(forecastSummary);
-      const forecastChart=document.createElement("div");forecastChart.className="dashboard-chart";
       const forecastRows=forecast.forecast?.daily||[];
-      const forecastMax=Math.max(1,...forecastRows.map(x=>Number(x.revenue||0)));
-      forecastRows.forEach(point=>{
-        const bar=document.createElement("div");bar.className="dashboard-bar";
-        bar.style.height=Math.max(3,Number(point.revenue||0)/forecastMax*120)+"px";
-        bar.title=point.date+" · "+money(point.revenue)+" · "+point.orders+" projected orders";
-        const label=document.createElement("span");label.textContent=point.date.slice(5);bar.append(label);forecastChart.append(bar);
-      });
-      forecastWrap.append(forecastChart);
+      const forecastChart=document.createElement("div");
+      const forecastAxisNote=document.createElement("p");forecastAxisNote.className="muted";
+      forecastAxisNote.textContent="Y-axis: estimated order value (₹) · X-axis: forecast date · Labels show each day's indicative value.";
+      forecastChart.append(forecastAxisNote,dashboardSvgChart(forecastRows,{type:"bar",valueKey:"revenue",format:"money",yLabel:"Estimated revenue (₹)",xLabel:"Forecast date"}));
+      const forecastOrderNote=document.createElement("p");forecastOrderNote.className="muted";
+      forecastOrderNote.textContent="Projected orders across 7 days: "+forecastRows.reduce((sum,row)=>sum+Number(row.orders||0),0).toLocaleString("en-IN");
+      forecastChart.append(forecastOrderNote);forecastWrap.append(forecastChart);
       const forecastNote=document.createElement("p");forecastNote.className="muted";
       forecastNote.textContent=forecast.note||"Indicative estimate based on recent order history.";
       forecastWrap.append(forecastNote);
