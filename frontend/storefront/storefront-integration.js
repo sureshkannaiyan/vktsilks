@@ -1074,39 +1074,78 @@ function tryOn(product, preferredVariantId=null){
   photoState();
  }
  async function startCamera(){
-  stopCamera();const request=++cameraRequest;
-  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){setStatus('Camera is unavailable in this browser context. Use the secure VKT website in Chrome, or have the kiosk app enable camera access.',true);return;}
-  setStatus('Connecting to camera automatically…');
+  stopCamera();
+  const request=++cameraRequest;
+  const emptyTitle=empty.querySelector('strong'),emptyHint=empty.querySelector('small');
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){
+   const message='Camera is unavailable. Open VKT over HTTPS in a supported browser.';
+   setStatus(message,true);if(emptyTitle)emptyTitle.textContent='Camera unavailable';if(emptyHint)emptyHint.textContent=message;video.hidden=true;empty.hidden=false;return;
+  }
+  setStatus('Connecting to camera…');
+  if(emptyTitle)emptyTitle.textContent='Connecting to your camera…';
+  if(emptyHint)emptyHint.textContent='Please allow camera access if your browser asks.';
+  video.hidden=false;video.style.display='block';video.style.visibility='visible';video.style.opacity='1';empty.hidden=false;
+  let nextStream=null,lastError=null;
+  // Start with mobile-friendly constraints. Some Android phones/WebViews reject
+  // portrait 1280x1600 constraints even though their camera is available.
+  const attempts=[
+   {audio:false,video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:720}}},
+   {audio:false,video:{facingMode:{ideal:'user'}}},
+   {audio:false,video:true}
+  ];
   try{
-   let nextStream;
-   try{nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:1600}}});}
-   catch(firstError){if(firstError.name==='OverconstrainedError'||firstError.name==='ConstraintNotSatisfiedError')nextStream=await navigator.mediaDevices.getUserMedia({audio:false,video:true});else throw firstError;}
-   if(request!==cameraRequest){nextStream.getTracks().forEach(t=>t.stop());return;}
+   for(const constraints of attempts){
+    try{nextStream=await navigator.mediaDevices.getUserMedia(constraints);break;}
+    catch(error){lastError=error;if(error.name==='NotAllowedError'||error.name==='PermissionDeniedError'||error.name==='SecurityError'||error.name==='NotFoundError'||error.name==='NotReadableError')throw error;}
+   }
+   if(!nextStream)throw lastError||new Error('The browser did not provide a camera stream.');
+   if(request!==cameraRequest){nextStream.getTracks().forEach(track=>track.stop());return;}
    stream=nextStream;
-   // Explicit mobile inline-video flags are required by iOS Safari and several
-   // Android WebViews; muted autoplay avoids a second media-playback gate.
    video.autoplay=true;video.muted=true;video.playsInline=true;
    video.setAttribute('autoplay','');video.setAttribute('muted','');video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
-   video.srcObject=stream;video.hidden=false;preview.hidden=true;empty.hidden=true;
-   try{await video.play();}catch(playError){console.warn('[VKT] Initial inline video play was deferred:',playError);}
-   if(request!==cameraRequest)return;
-   if(video.readyState<2||!video.videoWidth){
+   video.srcObject=stream;video.hidden=false;video.style.display='block';video.style.visibility='visible';video.style.opacity='1';preview.hidden=true;empty.hidden=true;
+   // Some Android browsers resolve getUserMedia before the first decoded frame.
+   // Wait for metadata, then explicitly start inline playback.
+   if(video.readyState<1||!video.videoWidth){
     await new Promise((resolve,reject)=>{
      let settled=false;
-     const cleanup=()=>{video.removeEventListener('loadeddata',check);video.removeEventListener('canplay',check);clearTimeout(timer);};
-     const check=()=>{if(video.readyState>=2&&video.videoWidth>0){if(settled)return;settled=true;cleanup();resolve();}};
-     const timer=setTimeout(()=>{if(settled)return;settled=true;cleanup();reject(new Error('Camera permission was granted, but this mobile browser did not start the video preview. Check site camera permission and reopen Virtual Try-On.'));},10000);
-     video.addEventListener('loadeddata',check);video.addEventListener('canplay',check);check();
+     const finish=(error)=>{if(settled)return;settled=true;video.removeEventListener('loadedmetadata',check);video.removeEventListener('loadeddata',check);video.removeEventListener('canplay',check);clearTimeout(timer);error?reject(error):resolve();};
+     const check=()=>{if(video.videoWidth>0&&video.readyState>=2)finish();};
+     const timer=setTimeout(()=>finish(new Error('Camera permission was granted, but the browser did not deliver a video frame. Check the site camera permission and close other apps using the camera.')),12000);
+     video.addEventListener('loadedmetadata',check);video.addEventListener('loadeddata',check);video.addEventListener('canplay',check);check();
     });
    }
    if(request!==cameraRequest)return;
-   if(!video.videoWidth||video.readyState<2)throw new Error('Camera is connected but no live frames are arriving. Check browser camera permission and reopen Virtual Try-On.');
-   stream.getVideoTracks().forEach(track=>{track.onended=()=>{if(request!==cameraRequest)return;stopCamera();video.hidden=true;empty.hidden=false;setStatus('Camera disconnected. Reconnecting automatically…',true);updateGenerate();setTimeout(()=>{if(!overlay.isConnected||stream)return;startCamera();},1200);};});
+   try{await video.play();}catch(playError){
+    // Retry after metadata is available; useful on mobile Chrome/WebView.
+    await new Promise(resolve=>setTimeout(resolve,250));
+    try{await video.play();}catch(_){throw new Error('The camera opened, but this browser could not start the live preview. Tap the browser camera permission icon, allow camera access, then reopen the kiosk.');}
+   }
+   if(!video.videoWidth||video.readyState<2)throw new Error('Camera opened but no live frames are arriving. Check browser camera permission and close other camera apps.');
+   stream.getVideoTracks().forEach(track=>{track.onended=()=>{if(request!==cameraRequest)return;stopCamera();video.hidden=true;empty.hidden=false;setStatus('Camera disconnected. Reopen the kiosk to reconnect.',true);if(emptyTitle)emptyTitle.textContent='Camera disconnected';if(emptyHint)emptyHint.textContent=status.textContent;updateGenerate();};});
    $id('vkt-capture-person').disabled=false;$id('vkt-capture-garment').disabled=false;
-   $id('vkt-camera-label').textContent=facing==='user'?'Front camera':'Rear camera';
-   setStatus(kioskMode?'Camera ready. Keep the cloth visible and tap Capture & Generate Try-On.':'Camera ready. You can generate your try-on.');
+   $id('vkt-camera-label').textContent='Front camera';
+   if(kioskMode){video.style.transform='scaleX(-1)';video.style.transformOrigin='center';}
+   setStatus(kioskMode?'Camera ready. Hold the garment in view and tap Capture & Generate Try-On.':'Camera ready. You can generate your try-on.');
+   if(emptyTitle)emptyTitle.textContent='Camera ready';if(emptyHint)emptyHint.textContent='Hold the garment in view and capture when ready.';
    updateGenerate();
-  }catch(error){if(request===cameraRequest){stopCamera();video.hidden=true;empty.hidden=false;const messages={NotAllowedError:'Camera permission is blocked by the browser or device. VKT cannot override this setting; enable camera access for this site in browser or kiosk app settings.',PermissionDeniedError:'Camera permission is blocked by the device settings. Enable camera access for VKT in browser or kiosk app settings.',NotFoundError:'No camera was detected on this device.',NotReadableError:'The camera is busy in another app. Close the other app; VKT will retry when reopened.',SecurityError:'Camera access is blocked in this browser context. Open the secure HTTPS VKT website or configure camera permission in the kiosk app.',AbortError:'Camera startup was interrupted. VKT will retry when the session is reopened.'};setStatus(messages[error.name]||'Camera could not start ('+(error.name||'unknown error')+'). Check the device camera settings.',true);console.warn('[VKT] Camera startup failed:',error);}}
+  }catch(error){
+   if(nextStream&&nextStream!==stream)nextStream.getTracks().forEach(track=>track.stop());
+   if(request===cameraRequest){
+    stopCamera();video.hidden=true;video.style.display='none';empty.hidden=false;
+    const messages={
+     NotAllowedError:'Camera permission is blocked. In your browser site settings, allow Camera for vktsilksandsarees.in, then reopen Open Kiosk.',
+     PermissionDeniedError:'Camera permission is blocked by browser or device settings. Allow Camera for VKT and reopen the kiosk.',
+     NotFoundError:'No camera was detected on this device.',
+     NotReadableError:'The camera is busy or unavailable. Close other apps using the camera and reopen the kiosk.',
+     SecurityError:'Camera access is blocked. Use the HTTPS VKT website and allow camera permission.',
+     AbortError:'Camera startup was interrupted. Reopen the kiosk and try again.'
+    };
+    const message=messages[error.name]||error.message||('Camera could not start ('+(error.name||'unknown error')+').');
+    setStatus(message,true);if(emptyTitle)emptyTitle.textContent='Camera not connected';if(emptyHint)emptyHint.textContent=message;
+    console.warn('[VKT] Camera startup failed:',error);
+   }
+  }
  }
  function showGeneratedResult(url,downloadUrl=url){
   const stage=$id('vkt-live-stage');
