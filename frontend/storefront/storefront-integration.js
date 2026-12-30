@@ -1224,7 +1224,7 @@ function tryOn(product, preferredVariantId=null){
    window.setTimeout(()=>$('#vkt-filter-category')?.focus({preventScroll:true}),350);
   }catch(error){button.disabled=false;setStatus(error.message||'Unable to return to the product listing. Please try again.',true);}
  };
- overlay.querySelector('.vkt-kiosk-dashboard').onclick=event=>returnToDashboard(event.currentTarget);
+ const dashboardButton=overlay.querySelector('.vkt-kiosk-dashboard');if(dashboardButton)dashboardButton.onclick=event=>returnToDashboard(event.currentTarget);
  if(kioskMode){
   const home=document.createElement('button');home.type='button';home.className='vkt-kiosk-live-home';home.title='Back to products';home.setAttribute('aria-label','Back to products');
   home.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
