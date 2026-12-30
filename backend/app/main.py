@@ -15,7 +15,7 @@ app = FastAPI(title=settings.app_name, version="0.2.0")
 # Make that UTC meaning explicit in every JSON API response so browsers can
 # correctly render activity times in the viewer's local timezone (IST in India).
 _NAIVE_ISO_DATETIME = re.compile(
-    r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?$"
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$"
 )
 
 
