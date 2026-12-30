@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 import json
 import re
-from datetime import datetime
 from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .api import back_in_stock, catalog, tryon, campaigns, storefront, auth, admin, commerce, payments, chatbot, activity, segments, auth_otp, emails, reviews
