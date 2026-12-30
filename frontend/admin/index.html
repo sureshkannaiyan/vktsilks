@@ -2581,18 +2581,48 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
   }
   $("customerPrevious").onclick=()=>{customerOffset=Math.max(0,customerOffset-crmPageSize);loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));};
   $("customerNext").onclick=()=>{if(customerHasMore){customerOffset+=crmPageSize;loadCustomers(customerQuery,true).catch(e=>message("customerMessage",e.message));}};
+  const customer360PageSize=10;
+  let customer360Page=0;
+  let customer360Entries=[];
+  let customer360CustomerId=null;
+  function renderCustomer360Timeline(){
+    const root=$("customer360"),timeline=root.querySelector(".customer360-timeline");
+    if(!timeline)return;
+    timeline.innerHTML="";
+    const total=customer360Entries.length;
+    const pageCount=Math.max(1,Math.ceil(total/customer360PageSize));
+    customer360Page=Math.min(customer360Page,pageCount-1);
+    const visible=customer360Entries.slice(customer360Page*customer360PageSize,(customer360Page+1)*customer360PageSize);
+    visible.forEach(x=>{const item=document.createElement("div");item.className="item";const t=document.createElement("div"),b=document.createElement("strong"),d=document.createElement("div");b.textContent=x.label;d.className="muted";d.textContent=new Date(x.date).toLocaleString()+" · "+x.detail;t.append(b,d);item.append(t);timeline.append(item)});
+    if(!total)timeline.textContent="No activity recorded yet.";
+    const pager=root.querySelector(".customer360-pagination");
+    if(pager){
+      pager.querySelector(".customer360-page-info").textContent=total
+        ? "Showing "+(customer360Page*customer360PageSize+1)+"–"+Math.min((customer360Page+1)*customer360PageSize,total)+" of "+total
+        : "0 activities";
+      pager.querySelector(".customer360-prev").disabled=customer360Page===0;
+      pager.querySelector(".customer360-next").disabled=(customer360Page+1)*customer360PageSize>=total;
+    }
+  }
   async function loadCustomer360(id){
-    try{const p=await request("/admin/crm/customers/"+id),c=p.customer,s=p.summary||{},root=$("customer360");root.innerHTML="";
+    try{
+      const p=await request("/admin/crm/customers/"+id),c=p.customer,s=p.summary||{},root=$("customer360");root.innerHTML="";
+      customer360CustomerId=id;customer360Page=0;
       const heading=document.createElement("h3");heading.textContent=c.full_name;
       const summary=document.createElement("p");summary.textContent="Orders: "+(s.total_orders||0)+" · Lifetime value: ₹"+Number(s.lifetime_value||0).toLocaleString("en-IN",{minimumFractionDigits:2})+" · "+(s.repeat_customer?"Repeat customer":"Single / no purchase");
       const contact=document.createElement("p");contact.textContent=[c.phone,c.email,c.source,"Lifecycle: "+c.lifecycle_status].filter(Boolean).join(" · ");
       const consent=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.checked=!!c.communication_consent;check.onchange=async()=>{try{await request("/admin/crm/customers/"+id+"/consent",{method:"PATCH",body:JSON.stringify({communication_consent:check.checked})});message("customerMessage","Communication consent updated.",true);}catch(e){check.checked=!check.checked;message("customerMessage",e.message);}};consent.append(check,document.createTextNode(" Customer has consented to marketing communication"));
       const type=document.createElement("select");["note","call","visit","enquiry","email","whatsapp","try_on"].forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v.replace("_"," ");type.append(o)});
       const note=document.createElement("input");note.placeholder="Interaction details";const add=document.createElement("button");add.className="secondary";add.textContent="Add to timeline";add.onclick=async()=>{try{await request("/admin/crm/customers/"+id+"/activities",{method:"POST",body:JSON.stringify({activity_type:type.value,details:{note:note.value}})});await loadCustomer360(id);}catch(e){message("customerMessage",e.message)}};
-      const timeline=document.createElement("div");timeline.className="list";
-      const entries=[...(p.activities||[]).map(x=>({date:x.occurred_at,label:x.activity_type,detail:JSON.stringify(x.details||{})})),...(p.orders||[]).map(x=>({date:x.created_at,label:"Order "+x.order_number,detail:x.status+" · ₹"+x.grand_total})),...(p.follow_ups||[]).map(x=>({date:x.due_at,label:"Follow-up",detail:x.status+" · "+x.notes})),...(p.leads||[]).map(x=>({date:x.created_at,label:"Lead: "+x.title,detail:x.stage+" · "+x.channel}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
-      entries.forEach(x=>{const item=document.createElement("div");item.className="item";const t=document.createElement("div"),b=document.createElement("strong"),d=document.createElement("div");b.textContent=x.label;d.className="muted";d.textContent=new Date(x.date).toLocaleString()+" · "+x.detail;t.append(b,d);item.append(t);timeline.append(item)});if(!entries.length)timeline.textContent="No activity recorded yet.";
-      root.append(heading,summary,contact,consent,type,note,add,document.createElement("hr"),timeline);
+      customer360Entries=[...(p.activities||[]).map(x=>({date:x.occurred_at,label:x.activity_type,detail:JSON.stringify(x.details||{})})),...(p.orders||[]).map(x=>({date:x.created_at,label:"Order "+x.order_number,detail:x.status+" · ₹"+x.grand_total})),...(p.follow_ups||[]).map(x=>({date:x.due_at,label:"Follow-up",detail:x.status+" · "+x.notes})),...(p.leads||[]).map(x=>({date:x.created_at,label:"Lead: "+x.title,detail:x.stage+" · "+x.channel}))].sort((a,b)=>new Date(b.date)-new Date(a.date));
+      const timeline=document.createElement("div");timeline.className="list customer360-timeline";
+      const pager=document.createElement("div");pager.className="row customer360-pagination";pager.style.justifyContent="space-between";pager.style.alignItems="center";pager.style.marginTop="12px";
+      const prev=document.createElement("button");prev.type="button";prev.className="secondary customer360-prev";prev.textContent="‹ Previous";prev.setAttribute("aria-label","Previous 10 customer activities");prev.onclick=()=>{if(customer360Page>0){customer360Page--;renderCustomer360Timeline();}};
+      const pageInfo=document.createElement("span");pageInfo.className="muted customer360-page-info";pageInfo.setAttribute("aria-live","polite");
+      const next=document.createElement("button");next.type="button";next.className="secondary customer360-next";next.textContent="Next ›";next.setAttribute("aria-label","Next 10 customer activities");next.onclick=()=>{if((customer360Page+1)*customer360PageSize<customer360Entries.length){customer360Page++;renderCustomer360Timeline();}};
+      pager.append(prev,pageInfo,next);
+      root.append(heading,summary,contact,consent,type,note,add,document.createElement("hr"),timeline,pager);
+      renderCustomer360Timeline();
     }catch(e){message("customerMessage",e.message)}
   }
   $("searchCustomers").onclick=()=>loadCustomers($("customerSearch").value).catch(e=>message("customerMessage",e.message));
