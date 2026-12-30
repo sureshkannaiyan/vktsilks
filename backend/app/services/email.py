@@ -346,10 +346,16 @@ def send_order_email(
         extra = Decimal(str(item.variant_extra_price or 0))
         bulk = Decimal(str(item.bulk_discount_amount or 0))
         campaign = max(Decimal("0.00"), Decimal(str(item.discount_amount or 0)) - bulk)
-        details = [f"<strong>Selected preferences:</strong> {html.escape(item.variant_snapshot or 'Not specified')}"]
+        details = []
+        preference = item.variant_snapshot or ""
+        preference_parts = [part.strip() for part in re.split(r"[|;,]+", preference) if part.strip() and part.strip().lower() not in {"not specified", "none", "null"}]
+        preference_text = ", ".join(preference_parts)
+        if preference_text:
+            details.append(f"<strong>Selected preferences:</strong> {html.escape(preference_text)}")
         if extra != 0:
             details.append(f"Variant extra: ₹{extra:.2f}")
-        details.append(f"Campaign discount: ₹{campaign:.2f}")
+        if campaign != 0:
+            details.append(f"Campaign discount: ₹{campaign:.2f}")
         if bulk != 0:
             details.append(f"Bulk discount: ₹{bulk:.2f}")
         item_rows_list.append(
