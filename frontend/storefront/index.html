@@ -1508,6 +1508,16 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 #vkt-profile-menu{display:none!important}
 @media(max-width:700px){.head .tools .wishlist-tool{width:38px;height:40px;min-width:38px}.head .tools .wishlist-tool>i{font-size:27px}}
 </style>
+
+<style id="vkt-header-signout-control">
+.head .tools .header-signout-tool{display:inline-flex;align-items:center;justify-content:center;flex-direction:row;gap:8px;min-width:96px;height:42px;padding:0 15px;border:1px solid #9d124c;border-radius:24px;background:#fff;color:#9d124c;font-weight:700;cursor:pointer}
+.head .tools .header-signout-tool:hover{background:#9d124c;color:#fff}
+.head .tools .header-signout-tool i{font-style:normal;font-size:20px;line-height:1}
+.head .tools .header-signout-tool span{font-size:12px}
+.head .tools .header-signout-tool[hidden]{display:none!important}
+@media(max-width:700px){.head .tools .header-signout-tool{min-width:38px;width:38px;height:40px;padding:0;border-radius:50%;background:#fffaf2}.head .tools .header-signout-tool span{display:none}.head .tools .header-signout-tool i{font-size:22px}}
+</style>
+
 </head>
 <body>
 <div class="top"><span>📍 VKT Silks &amp; Sarees, Woraiyur, Trichy – 620 003, Tamil Nadu</span><span>✦ 100% Quality Assurance</span><span>☎ Customer Support  +91 95155 18080</span></div>
@@ -1524,6 +1534,7 @@ body.vkt-customer-catalogue-mode #shop #vkt-apply-filters{display:none!important
 <button aria-label="Open your wishlist" title="Wishlist" class="tool wishlist-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">♡</i><b id="wishlist-count" aria-label="Wishlist item count">0</b></button>
 <button aria-label="Sign in to your account" class="tool signin-tool" type="button"><span>Sign In</span></button>
 <button aria-label="Open your customer account" aria-haspopup="true" aria-expanded="false" class="tool customer-avatar-tool" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">👤</i><span>My Account</span></button>
+<button class="tool header-signout-tool" id="vkt-header-signout" type="button" aria-label="Sign out" title="Sign out" hidden><i aria-hidden="true">⏻</i><span>Sign out</span></button>
 
 <button aria-label="Shopping cart" class="tool cart-tool" onclick="showModal('cart')" type="button" hidden aria-hidden="true" tabindex="-1"><i aria-hidden="true">🛒</i><span>Cart <b id="count">0</b></span></button>
 <button aria-controls="primaryNav" aria-expanded="false" aria-label="Open navigation menu" class="menu-toggle" onclick="toggleVKTMenu()" type="button"><span></span><span></span><span></span></button>
@@ -2255,6 +2266,34 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')minimizeTryonAnnounc
   }, true);
 })();
 </script>
+
+<script id="vkt-header-signout-behavior">
+(()=> {
+ const button=document.getElementById("vkt-header-signout");
+ if(!button)return;
+ const landingUrl="https://vktsilksandsarees.in/";
+ const sync=()=>{
+   const authenticated=button.closest(".tools")?.querySelector(".customer-avatar-tool:not([hidden])") || document.querySelector(".customer-avatar-tool:not([hidden])");
+   const signedIn=!!authenticated && authenticated.getAttribute("aria-hidden")!=="true";
+   button.hidden=!signedIn;
+ };
+ const observer=new MutationObserver(sync);
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden","aria-hidden","data-authenticated"]});
+ sync();
+ button.addEventListener("click",()=>{
+   button.disabled=true;
+   const existingLogout=document.querySelector("#vkt-account-logout");
+   if(existingLogout){existingLogout.click();}
+   else {
+     /* Clear common storefront auth/session keys if the account logout control is unavailable. */
+     try{for(const storage of [localStorage,sessionStorage]){for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key&&/(auth|token|session|customer|user)/i.test(key))storage.removeItem(key);}}}catch(_){}
+     document.cookie.split(";").forEach(part=>{const name=part.split("=")[0].trim();if(/(auth|token|session|customer|user)/i.test(name))document.cookie=name+"=; Max-Age=0; path=/; SameSite=Lax";});
+   }
+   setTimeout(()=>{window.location.replace(landingUrl);},250);
+ });
+})();
+</script>
+
 </body></html>
 <style id="vkt-checkout-responsive-refinement">
 /* Keep collapsed address inputs out of native validation and keyboard focus. */
