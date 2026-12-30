@@ -22,6 +22,11 @@ function stopResendTimer(){
 }
 
 function syncStorefrontToken(){
+ // The kiosk receives a privileged admin/staff token through the opener
+ // postMessage handshake. Never replace it with the customer storefront
+ // token (which may be empty or belong to a different account) on focus,
+ // pageshow, or storage events.
+ if(isVktKioskSession)return token;
  try{
   const stored=localStorage.getItem('vkt_access_token')||'';
   if(stored!==token)token=stored;
