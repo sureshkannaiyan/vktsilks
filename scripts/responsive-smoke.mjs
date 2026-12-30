@@ -26,7 +26,30 @@ try {
   if (!response || response.status() >= 400) {
     throw new Error(`Storefront returned HTTP ${response?.status() ?? "no response"}`);
   }
-  await page.locator(".logo").first().waitFor({ state: "visible", timeout: 45000 });
+  // Match the actual brand image, allowing for either the current .logo
+  // class or an equivalent accessible brand image wrapper.
+  const logoLocator = page.locator('img.logo, .brandmark img, header img[alt*="VKT" i], img[alt*="VKT Silks" i]').first();
+  try {
+    await logoLocator.waitFor({ state: "visible", timeout: 20000 });
+  } catch {
+    const diagnostics = await page.evaluate(() => ({
+      title: document.title,
+      url: location.href,
+      readyState: document.readyState,
+      bodyText: (document.body?.innerText || "").slice(0, 1800),
+      bodyHTML: (document.body?.innerHTML || "").slice(0, 3500),
+      images: [...document.images].slice(0, 15).map(img => ({
+        src: img.currentSrc || img.src,
+        alt: img.alt,
+        className: img.className,
+        complete: img.complete,
+        naturalWidth: img.naturalWidth
+      }))
+    })).catch(error => ({ diagnosticError: error.message }));
+    console.error("STOREFRONT_SHELL_MISSING:", JSON.stringify(diagnostics));
+    await page.screenshot({ path: "artifacts/storefront-shell-failure.png", fullPage: false }).catch(() => {});
+    throw new Error("Storefront brand image was not visible after navigation. See STOREFRONT_SHELL_MISSING diagnostics; likely stale deployment, Cloudflare interstitial, or changed markup.");
+  }
 
   // DOMContentLoaded is useful diagnostic information, but it must not turn
   // a slow non-critical script into a false-negative responsive test.
@@ -42,7 +65,7 @@ try {
     body: (document.body?.innerText || "").slice(0, 1200),
     productCards: document.querySelectorAll(".products .product").length,
     productGrids: document.querySelectorAll(".products").length,
-    logos: document.querySelectorAll(".logo").length,
+    logos: document.querySelectorAll('img.logo, .brandmark img, header img[alt*="VKT" i], img[alt*="VKT Silks" i]').length,
   }));
   console.log("INITIAL_PAGE_DIAGNOSTICS:", JSON.stringify(initial));
   let catalogueCount = null;
@@ -67,7 +90,7 @@ try {
   // The storefront may use .logo as a link/container around the actual image.
   // Check the rendered image inside it rather than reading image-only
   // properties from the wrapper element.
-  const logoOk = await page.locator(".logo").first().evaluate(element => {
+  const logoOk = await logoLocator.evaluate(element => {
     const image = element.matches("img") ? element : element.querySelector("img");
     if (image) return image.complete && image.naturalWidth > 0;
     const backgroundImage = getComputedStyle(element).backgroundImage;
