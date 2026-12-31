@@ -667,7 +667,23 @@ function login(){
    else if(control.dataset.authAction==='forgot'){clearAuthResendTimer();resendUntil=0;mode='forgot';values.password='';values.otp='';values.new_password='';render();}
   }));
  };
- render();showModal('account');
+ render();
+ // Re-open the account overlay from a clean visible state every time Sign In is
+ // requested. A previous close can leave stale hidden/inline state on the overlay
+ // in some browser navigation and modal-dismiss paths.
+ const accountOverlay=document.getElementById('account');
+ if(accountOverlay){
+  accountOverlay.hidden=false;
+  accountOverlay.removeAttribute('aria-hidden');
+  accountOverlay.style.removeProperty('display');
+  accountOverlay.style.removeProperty('visibility');
+  accountOverlay.classList.remove('closing','is-hidden');
+  accountOverlay.classList.add('show');
+  accountOverlay.style.pointerEvents='auto';
+ }
+ if(typeof window.showModal==='function')window.showModal('account');
+ const emailInput=box.querySelector('#vkt-auth input[name="email"]');
+ if(emailInput)requestAnimationFrame(()=>{if(accountOverlay?.classList.contains('show'))emailInput.focus({preventScroll:true});});
 }
 async function showCustomerOrder(orderId,box){
  const panel=box.querySelector('[data-panel="orders"]');if(!panel)return;
