@@ -273,7 +273,7 @@ def _review_links_for_order(db: Session, items: list[OrderItem]) -> tuple[str, s
         product = db.get(Product, item.product_id)
         if product is None:
             continue
-        url = f"https://vktsilksandsarees.in/product/{product.slug}"
+        url = f"https://vktsilksandsarees.in/?review_product={product.id}"
         name = html.escape(item.product_name_snapshot or product.name)
         text_links.append(f"Rate and share feedback for {item.product_name_snapshot or product.name}: {url}")
         html_links.append(
