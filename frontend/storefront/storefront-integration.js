@@ -12,7 +12,7 @@ if(!document.getElementById('vkt-storefront-header-interaction-fix')){
 
 const isVktKioskSession=new URLSearchParams(location.search).get('vktKiosk')==='1';
 let token=isVktKioskSession?(()=>{try{return sessionStorage.getItem('vkt_admin_handoff_token')||'';}catch(_){return '';}})():(localStorage.getItem('vkt_access_token')||''), products=[], categories=[];
-let pendingGuestProductAction=null;
+let pendingGuestProductAction=null,reviewDeepLinkHandled=false;
 let resendTimer=null,resendUntil=0;
 function stopResendTimer(){
  if(resendTimer!==null){
@@ -406,6 +406,7 @@ async function load(reset=true,direction=1){
   }).filter(Boolean);
   grid.innerHTML=renderedCards.length?renderedCards.join(''):(products.length?'<p role="status">Some products could not be displayed. Please refresh or contact VKT support.</p>':'<p>No products match these filters. Try changing your search or price range.</p>');
   bindProductCards(grid);
+  if(reset)handleReviewDeepLink();
   const label='Set '+(cataloguePage+1)+' · '+products.length+' product'+(products.length===1?'':'s');
   if(count)count.textContent=label+(catalogueHasMore?' · Scroll down for the next set':' · End of collection');
   document.querySelectorAll('[data-product-set-status]').forEach(el=>el.textContent=label);
@@ -959,7 +960,30 @@ if(!window.__vktGuestAuthClickGuard){
 }
 
 function requestGuestProductAction(product,action,options={}){if(syncStorefrontToken())return false;pendingGuestProductAction={productId:Number(product.id),action,variantId:options.variantId||null,quantity:Math.max(1,Number(options.quantity||1)),pricingMode:options.pricingMode||'retail'};const viewer=document.getElementById('vkt-product-viewer');if(viewer)viewer.style.display='none';login();return true;}
-async function completeGuestProductAction(){const intent=pendingGuestProductAction;pendingGuestProductAction=null;if(!intent)return;const product=products.find(item=>Number(item.id)===intent.productId);if(!product){note('The selected product is no longer available. Please select it again.');return;}if(intent.action==='cart'){await add(product,intent.variantId,null,intent.quantity,intent.pricingMode);return;}if(intent.action==='buy'){if(await add(product,intent.variantId,null,intent.quantity,intent.pricingMode))showCart();return;}if(intent.action==='wishlist'){await wish(product,null);return;}if(intent.action==='tryon')tryOn(product,intent.variantId);}
+function openProductReview(product){
+ if(!product)return;
+ hideModal('account');
+ showProductDetails(product);
+ const viewer=document.getElementById('vkt-product-viewer');
+ const focusReview=(attempt=0)=>{
+  const form=viewer?.querySelector('#vkt-review-form');
+  const section=viewer?.querySelector('#vkt-product-reviews');
+  if(form&&section){section.scrollIntoView({behavior:'smooth',block:'start'});form.querySelector('[name="rating"]')?.focus({preventScroll:true});return;}
+  if(attempt<24)setTimeout(()=>focusReview(attempt+1),250);
+ };
+ focusReview();
+}
+async function completeGuestProductAction(){const intent=pendingGuestProductAction;pendingGuestProductAction=null;if(!intent)return;const product=products.find(item=>Number(item.id)===intent.productId);if(!product){note('The selected product is no longer available. Please select it again.');return;}if(intent.action==='cart'){await add(product,intent.variantId,null,intent.quantity,intent.pricingMode);return;}if(intent.action==='buy'){if(await add(product,intent.variantId,null,intent.quantity,intent.pricingMode))showCart();return;}if(intent.action==='wishlist'){await wish(product,null);return;}if(intent.action==='tryon')tryOn(product,intent.variantId);if(intent.action==='review')openProductReview(product);}
+function handleReviewDeepLink(){
+ if(reviewDeepLinkHandled)return;
+ const id=new URLSearchParams(location.search).get('review_product');
+ if(!id)return;
+ const product=products.find(item=>String(item.id)===String(id));
+ if(!product)return;
+ reviewDeepLinkHandled=true;
+ if(!syncStorefrontToken()){pendingGuestProductAction={productId:Number(product.id),action:'review'};login();return;}
+ openProductReview(product);
+}
 async function handleProtectedProductAction(button,action){
  const viewer=button.closest('#vkt-product-viewer');
  const card=button.closest('.product[data-id]');
