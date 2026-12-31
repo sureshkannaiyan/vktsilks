@@ -370,7 +370,6 @@ def send_order_email(
     item_rows = "".join(item_rows_list)
     html_body = (
         "<html><body style='font-family:Arial,sans-serif;color:#19314a'>"
-        f"<h2>VKT Silks &amp; Sarees · {label}</h2>"
         f"<p>Dear {html.escape(customer.full_name)},</p>"
         f"<p>Order reference: <strong>{html.escape(order.order_number)}</strong></p>"
         "<table cellpadding='8' cellspacing='0' border='1' style='border-collapse:collapse'>"
