@@ -267,6 +267,8 @@ async function showProductDetails(p){
  if(!p)return;
  // Hydrate the modal with the full public product record; catalogue data may be cached or incomplete.
  try{if(p.slug){const detail=await api('/products/'+encodeURIComponent(p.slug));if(detail&&Number(detail.id)===Number(p.id))p={...p,...detail};}}catch(error){console.warn('[VKT] Could not refresh product detail media:',error);}
+ // Keep the hydrated colour media available to checkout after the detail dialog closes.
+ if(Array.isArray(products)){const productIndex=products.findIndex(item=>String(item.id)===String(p.id));if(productIndex>=0)products[productIndex]={...products[productIndex],...p};}
  // Activity tracking must never block the customer-facing product details.
  try{sendVktActivity('product_view',{product_id:Number(p.id)});}catch(error){console.warn('VKT product-view activity tracking failed',error);}
  let modal=document.getElementById('vkt-product-viewer');
@@ -351,7 +353,7 @@ async function showProductDetails(p){
 
  detailMode?.addEventListener('change',()=>{const wholesaleMode=detailMode.value==='wholesale',nextPrice=wholesaleMode?Number(p.wholesale_price||p.price||0):Number(p.retail_price||p.sale_price||p.price||0),minimum=wholesaleMode?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(detailPrice)detailPrice.textContent=money(nextPrice);if(detailQty){detailQty.min=String(minimum);if(Number(detailQty.value)<minimum)detailQty.value=String(minimum);}});
  modal.querySelector('.vkt-add')?.addEventListener('click',e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'cart',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Add '+p.name+' to your cart?'))return;add(p,variantId,e.currentTarget,qty,mode);});
- modal.querySelector('.vkt-buy-now')?.addEventListener('click',async e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'buy',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Buy '+p.name+' now and proceed to your cart?'))return;if(await add(p,variantId,e.currentTarget,qty,mode)){modal.style.display='none';showCart();}});
+ modal.querySelector('.vkt-buy-now')?.addEventListener('click',async e=>{const sel=$('#vkt-detail-variant'),mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=sel?.value?Number(sel.value):null;if(requestGuestProductAction(p,'buy',{variantId,quantity:qty,pricingMode:mode}))return;if(!confirmStoreAction('Buy '+p.name+' now and proceed to your cart?'))return;if(await add(p,variantId,e.currentTarget,qty,mode)){modal.style.display='none';modal.setAttribute('aria-hidden','true');await showCheckout();}});
  modal.querySelector('.vkt-wish')?.addEventListener('click',e=>{if(requestGuestProductAction(p,'wishlist'))return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);});
  modal.querySelector('.vkt-tryon')?.addEventListener('click',()=>{if(!validateRequiredVariants())return;const selector=modal.querySelector('#vkt-detail-variant'),variantId=selector?.value?Number(selector.value):null;if(variants.length&&!variantId){const picker=modal.querySelector('.vkt-colour-size-picker')||selector;picker?.classList.add('vkt-variant-selection-required');note('Please select the required size and colour options before starting Virtual Try-On.');selector?.focus();picker?.scrollIntoView({behavior:'smooth',block:'center'});return;}if(requestGuestProductAction(p,'tryon',{variantId}))return;if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;modal.style.display='none';modal.setAttribute('aria-hidden','true');tryOn(p,variantId);});
  const waitlistForm=modal.querySelector('.vkt-back-stock-form');
@@ -1480,6 +1482,18 @@ async function showCheckout(){
    '<div class="vkt-coupon-box"><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div></div>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
+  function checkoutSelectedVariantMedia(item){
+   const product=(products||[]).find(p=>String(p.id)===String(item.product_id??item.product?.id??item.productId??''));
+   const selected=String(item.variant||item.variant_name||item.variant_label||'').trim();
+   let colour='';
+   if(product&&selected){
+    const names=[...(product.colour_options||[]).map(x=>String(x.colour||'')),...(product.colour_media||[]).map(x=>String(x.colour||''))].filter(Boolean).sort((a,b)=>b.length-a.length);
+    colour=names.find(name=>selected.toLocaleLowerCase().includes(name.toLocaleLowerCase()))||'';
+   }
+   const media=colour&&product?(product.colour_media||[]).filter(x=>String(x.colour||'').trim().toLocaleLowerCase()===colour.trim().toLocaleLowerCase()).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)):[];
+   const chosenImage=media.find(x=>String(x.media_type||'image').toLowerCase()==='image'&&x.media_path)?.media_path;
+   return {selected,colour,image:chosenImage?cartImageUrl(chosenImage):(item.image?cartImageUrl(item.image):'')};
+  }
   const checkoutItems=$('#vkt-checkout-items');
   const renderCheckoutItems=cart=>{
    const rows=cart.items||[];
@@ -1492,9 +1506,10 @@ async function showCheckout(){
     const preDiscount=original+variant;
     const finalUnit=Number(item.final_unit_price??(preDiscount-campaign-bulk));
     const gstRate=Number(item.gst_percentage||0),gst=Number(item.gst_amount||0);
-    return '<article class="vkt-checkout-item">'+(item.image?'<img src="'+esc(cartImageUrl(item.image))+'" alt="'+esc(item.name)+'">':'<div class="vkt-checkout-item-image">VKT</div>')+
+    const variantMedia=checkoutSelectedVariantMedia(item);
+    return '<article class="vkt-checkout-item">'+(variantMedia.image?'<img src="'+esc(variantMedia.image)+'" alt="'+esc(item.name+(variantMedia.colour?' · '+variantMedia.colour:''))+'">':'<div class="vkt-checkout-item-image">VKT</div>')+
      '<div class="vkt-checkout-item-copy"><div class="vkt-checkout-item-heading"><strong>'+esc(item.name)+'</strong><small>'+esc(item.pricing_mode||'retail').toUpperCase()+'</small></div>'+
-     (item.variant?'<div class="vkt-checkout-selected-preferences"><strong>Selected preferences:</strong> '+esc(item.variant)+'</div>':'<div class="vkt-checkout-selected-preferences"><strong>Selected preferences:</strong> Not specified</div>')+
+     (item.variant?'<div class="vkt-checkout-selected-preferences"><strong>Selected preferences:</strong> '+esc(item.variant)+'</div>':'')+
      '<div class="vkt-checkout-pricing"><div class="vkt-checkout-price-row"><span>Original price</span><strong>'+money(original)+'</strong></div>'+
      (variant>0?'<div class="vkt-checkout-price-row"><span>Variant extra</span><strong>+'+money(variant)+'</strong></div>':'')+
      (campaign>0?'<div class="vkt-checkout-price-row is-discount"><span>Campaign discount</span><strong>−'+money(campaign)+'</strong></div>':'')+
