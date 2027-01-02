@@ -5282,6 +5282,8 @@ def _admin_product_payload(p: Product):
         "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
         "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
         "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
+        "colour_media": [{"colour": m.colour, "media_type": m.media_type, "media_path": m.media_path, "sort_order": m.sort_order, "is_primary": m.is_primary} for m in getattr(p, "colour_media", [])],
+        "colour_options": [{"colour": o.colour, "stock_quantity": o.stock_quantity, "is_available": o.is_available, "additional_price": o.additional_price} for o in getattr(p, "colour_options", [])],
     }
 
 
