@@ -2231,7 +2231,7 @@ def update_product(
         (variant.sku or "", variant.variant_type, variant.variant_value): (variant.id, int(variant.stock_quantity or 0))
         for variant in product.variants
     }
-    for key, value in payload.model_dump(exclude={"images", "variants", "colour_media"}).items():
+    for key, value in payload.model_dump(exclude={"images", "variants", "colour_media", "colour_options"}).items():
         setattr(product, key, value)
     try:
         _replace_product_children(db, product, payload)
