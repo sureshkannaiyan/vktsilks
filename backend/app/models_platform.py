@@ -181,6 +181,7 @@ class CartItem(Base):
     cart_id: Mapped[int] = mapped_column(ForeignKey("carts.id", ondelete="CASCADE"), index=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
     variant_id: Mapped[int | None] = mapped_column(ForeignKey("product_variants.id", ondelete="RESTRICT"), nullable=True)
+    selected_colour: Mapped[str] = mapped_column(String(100), default="", server_default="")
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     pricing_mode: Mapped[str] = mapped_column(String(20), default="retail")
 
