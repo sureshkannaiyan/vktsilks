@@ -1394,9 +1394,23 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     }
     return data;
   }
-  async function activateAdminWorkspace(accessToken, authenticatedUser) {
+  
+// Authenticated admin/staff/super-admin idle timeout: 5 minutes + 15-second on-screen countdown.
+function installVktAdminIdleGuard(){
+ if(window.__vktAdminIdleGuardInstalled)return;window.__vktAdminIdleGuardInstalled=true;
+ const idleMs=300000;let last=Date.now(),warning=null,interval=null;
+ const dismiss=()=>{warning?.remove();warning=null;if(interval){clearInterval(interval);interval=null;}};
+ const signOut=()=>{dismiss();token='';user=null;try{sessionStorage.removeItem('vkt_admin_handoff_token');}catch(_){}window.location.replace('https://vktsilksandsarees.in/');};
+ const show=()=>{warning=document.createElement('div');warning.style.cssText='position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#24131dcc;padding:20px';warning.innerHTML='<div style="width:min(420px,100%);padding:26px;border-radius:18px;background:#fff;color:#402033;text-align:center"><h2>Session timeout</h2><p>You have been inactive. You will be signed out in</p><strong id="vkt-admin-idle-seconds" style="display:block;font-size:42px;color:#9b174d">15</strong><p>seconds.</p><button type="button" id="vkt-admin-idle-stay" style="padding:12px 22px;border:0;border-radius:24px;background:#8e174b;color:#fff;font-weight:700">Stay signed in</button></div>';document.body.append(warning);warning.querySelector('button').onclick=()=>{last=Date.now();dismiss();};let n=15;interval=setInterval(()=>{n--;const el=warning?.querySelector('#vkt-admin-idle-seconds');if(el)el.textContent=String(Math.max(0,n));if(n<=0)signOut();},1000);};
+ setInterval(()=>{if(!token||!user){dismiss();return;}if(!warning&&Date.now()-last>=idleMs)show();},500);
+ ['pointerdown','keydown','mousemove','touchstart','scroll'].forEach(type=>document.addEventListener(type,()=>{if(!warning)last=Date.now();},{passive:true}));
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!warning)last=Date.now();});
+}
+
+async function activateAdminWorkspace(accessToken, authenticatedUser) {
     token=accessToken;
     user=authenticatedUser;
+    installVktAdminIdleGuard();
     // Keep the authenticated admin session for this browser tab so a normal
     // page reload restores the workspace instead of returning to the storefront.
     try{sessionStorage.setItem("vkt_admin_handoff_token",accessToken);}catch(_){}
@@ -2201,7 +2215,7 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
     const videoLabel=document.createElement("label");videoLabel.className="secondary";videoLabel.textContent="Upload videos";videoLabel.append(videoPicker);
     const mediaList=document.createElement("div");mediaList.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
     const renderMedia=()=>{mediaList.innerHTML="";let items=[];try{items=JSON.parse(mediaState.value||"[]")}catch{}items.forEach((item,index)=>{const card=document.createElement("div");card.style.cssText="width:112px;max-width:30%;padding:5px;border:1px solid #eadcc7;border-radius:8px;background:white";let preview;if(item.media_type==="video"){preview=document.createElement("video");preview.src=item.media_path;preview.controls=true;preview.muted=true;}else{preview=document.createElement("img");preview.src=item.media_path;}preview.style.cssText="width:100%;height:82px;object-fit:contain";const controls=document.createElement("div");controls.style.cssText="display:flex;gap:3px;margin-top:4px";const move=(label,delta)=>{const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent=label;button.style.cssText="flex:1;padding:4px 2px;font-size:10px";button.disabled=index+delta<0||index+delta>=items.length;button.onclick=()=>{const target=index+delta;[items[index],items[target]]=[items[target],items[index]];items.forEach((entry,i)=>entry.sort_order=i);mediaState.value=JSON.stringify(items);renderMedia()};return button};const primary=document.createElement("button");primary.type="button";primary.className="secondary";primary.textContent=item.is_primary?"Primary":"Set primary";primary.style.cssText="width:100%;margin-top:4px;padding:4px;font-size:10px";primary.onclick=()=>{items.forEach(entry=>entry.is_primary=false);if(item.media_type==="image")item.is_primary=true;mediaState.value=JSON.stringify(items);renderMedia()};const removeMedia=document.createElement("button");removeMedia.type="button";removeMedia.className="danger";removeMedia.textContent="Remove";removeMedia.style.cssText="width:100%;margin-top:4px;padding:4px;font-size:10px";removeMedia.onclick=()=>{items.splice(index,1);items.forEach((entry,i)=>entry.sort_order=i);mediaState.value=JSON.stringify(items);renderMedia()};controls.append(move("↑", -1),move("↓",1));card.append(preview,controls,primary,removeMedia);mediaList.append(card)});};
-    const uploadFiles=async(input,type)=>{const files=Array.from(input.files||[]);if(!files.length)return;try{let items=JSON.parse(mediaState.value||"[]");for(const file of files){const fd=new FormData();fd.append("file",file);const endpoint=type==="video"?"/admin/media/products/video":"/admin/media/products";const response=await fetch(api()+endpoint,{method:"POST",headers:{Authorization:"Bearer "+token},body:fd});const result=await response.json().catch(()=>({detail:"Unexpected upload response"}));if(!response.ok)throw new Error(result.detail||"Upload failed");items.push({colour:colourInput.value.trim(),media_type:type,media_path:result.path,sort_order:items.length,is_primary:items.length===0&&type==="image"});}mediaState.value=JSON.stringify(items);mediaState.dataset.colourMedia=colourInput.value.trim();renderMedia();message("productUploadMessage","Colour "+(type==="image"?"images":"videos")+" uploaded.",true);}catch(error){message("productUploadMessage",error.message)}finally{input.value=""}};
+    const uploadFiles=async(input,type)=>{const files=Array.from(input.files||[]);if(!files.length)return;try{message("productUploadMessage",type==="image"?"Uploading images…":"Uploading videos…",true);let items=JSON.parse(mediaState.value||"[]");for(const file of files){const fd=new FormData();fd.append("file",file);const endpoint=type==="video"?"/admin/media/products/video":"/admin/media/products";const response=await fetch(api()+endpoint,{method:"POST",headers:{Authorization:"Bearer "+token},body:fd});const result=await response.json().catch(()=>({detail:"Unexpected upload response"}));if(!response.ok)throw new Error(result.detail||"Upload failed");items.push({colour:colourInput.value.trim(),media_type:type,media_path:result.path,sort_order:items.length,is_primary:items.length===0&&type==="image"});}mediaState.value=JSON.stringify(items);mediaState.dataset.colourMedia=colourInput.value.trim();renderMedia();message("productUploadMessage",(type==="image"?"Images":"Videos")+" uploaded successfully.",true);}catch(error){message("productUploadMessage",error.message)}finally{input.value=""}};
     imagePicker.onchange=()=>uploadFiles(imagePicker,"image");videoPicker.onchange=()=>uploadFiles(videoPicker,"video");
     mediaActions.append(imageLabel,videoLabel);mediaPanel.append(mediaActions,mediaList);wrap.append(mediaPanel);renderMedia();
     colourInput.addEventListener("input",()=>{mediaState.dataset.colourMedia=colourInput.value.trim();try{const items=JSON.parse(mediaState.value||"[]");items.forEach(item=>item.colour=colourInput.value.trim());mediaState.value=JSON.stringify(items)}catch{}});
@@ -2235,10 +2249,14 @@ body.sidebar-collapsed #adminSidebar>.sidebar-logout span{display:none!important
   }
   $("productImages").addEventListener("input",renderProductImages);
   $("uploadProductImageBtn").onclick=async()=>{
-    const files=Array.from($("productImageFile").files||[]);if(!files.length){message("productUploadMessage","Select one or more images.");return;}
+    const uploadButton=$("uploadProductImageBtn");
+    const files=Array.from($("productImageFile").files||[]);
+    if(!files.length){message("productUploadMessage","Select one or more images.");return;}
+    uploadButton.disabled=true;uploadButton.textContent="Uploading images…";message("productUploadMessage","Uploading images…",true);
     try{const paths=productImagePaths();for(const file of files){const form=new FormData();form.append("file",file);const response=await fetch(api()+"/admin/media/products",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const result=await response.json().catch(()=>({detail:"Unexpected server response"}));if(!response.ok)throw new Error(result.detail||"Upload failed");paths.push(result.path);}
       $("productImages").value=paths.join("\n");$("productImageFile").value="";renderProductImages();message("productUploadMessage",files.length+" image(s) uploaded. Save product to apply changes.",true);
     }catch(e){message("productUploadMessage",e.message);}
+    finally{uploadButton.disabled=false;uploadButton.textContent="Upload selected images";}
   };
   function productErrorDetails(error){
     const detail=error?.detail??error?.message??error??"Unknown error";

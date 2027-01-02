@@ -21,6 +21,22 @@ function stopResendTimer(){
  }
 }
 
+
+// VKT authenticated-session idle guard: 5 minutes idle + visible 15-second warning.
+function installVktIdleGuard(){
+ if(window.__vktIdleGuardInstalled||isVktKioskSession)return;
+ window.__vktIdleGuardInstalled=true;
+ const idleMs=5*60*1000,warningMs=15000;
+ let last=Date.now(),warning=null,timer=null,remainingTimer=null;
+ const closeWarning=()=>{if(warning){warning.remove();warning=null;}if(remainingTimer){clearInterval(remainingTimer);remainingTimer=null;}};
+ const logout=()=>{closeWarning();token='';try{localStorage.removeItem('vkt_access_token');}catch(_){}setCustomerCatalogueMode(false);updateStorefrontAccountButton(null);window.location.replace('https://vktsilksandsarees.in/');};
+ const showWarning=()=>{if(!token||warning)return;warning=document.createElement('div');warning.id='vkt-idle-warning';warning.setAttribute('role','alertdialog');warning.setAttribute('aria-live','assertive');warning.style.cssText='position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:#24131dcc;';warning.innerHTML='<div style="width:min(420px,100%);padding:26px;border-radius:18px;background:#fff;color:#402033;text-align:center;box-shadow:0 20px 70px #0005"><h2 style="margin:0 0 10px">Session timeout</h2><p>You have been inactive. You will be signed out in</p><strong id="vkt-idle-seconds" style="display:block;font-size:42px;color:#9b174d">15</strong><p>seconds.</p><button type="button" id="vkt-idle-stay" style="padding:12px 22px;border:0;border-radius:24px;background:#8e174b;color:#fff;font-weight:700;cursor:pointer">Stay signed in</button></div>';document.body.append(warning);warning.querySelector('#vkt-idle-stay').onclick=()=>{last=Date.now();closeWarning();};let left=15;remainingTimer=setInterval(()=>{left--;const node=warning?.querySelector('#vkt-idle-seconds');if(node)node.textContent=String(Math.max(0,left));if(left<=0)logout();},1000);};
+ const tick=()=>{if(!token){closeWarning();return;}if(!warning&&Date.now()-last>=idleMs)showWarning();};
+ ['pointerdown','keydown','mousemove','touchstart','scroll'].forEach(name=>document.addEventListener(name,()=>{if(!warning)last=Date.now();},{passive:true}));
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!warning)last=Date.now();});
+ timer=setInterval(tick,500);
+}
+
 function syncStorefrontToken(){
  // The kiosk receives a privileged admin/staff token through the opener
  // postMessage handshake. Never replace it with the customer storefront
@@ -287,6 +303,7 @@ function showProductDetails(p){
  colourPicker?.addEventListener('input',()=>renderColourGallery(colourPicker.value));
  if(colourPicker?.value)renderColourGallery(colourPicker.value);else if((p.colour_options||[]).length===1)renderColourGallery(p.colour_options[0].colour);else if((p.colour_media||[]).length&&new Set(p.colour_media.map(item=>String(item.colour||'').trim().toLowerCase()).filter(Boolean)).size===1)renderColourGallery(p.colour_media[0].colour);
  modal.querySelector('.vkt-detail-close').onclick=()=>modal.style.display='none';
+  galleryNode?.addEventListener('click',event=>{const img=event.target.closest('img');if(!img)return;event.preventDefault();let zoom=document.getElementById('vkt-image-zoom');if(!zoom){zoom=document.createElement('div');zoom.id='vkt-image-zoom';zoom.style.cssText='position:fixed;inset:0;z-index:2147482000;background:#160e12ed;display:grid;place-items:center;padding:24px;cursor:zoom-out';zoom.innerHTML='<button type="button" aria-label="Close image zoom" style="position:absolute;top:18px;right:22px;border:0;background:#fff;color:#4a1830;border-radius:50%;width:42px;height:42px;font-size:28px">×</button><img alt="Enlarged product image" style="max-width: min(96vw,1100px);max-height:90vh;object-fit:contain;border-radius:10px">';document.body.append(zoom);zoom.addEventListener('click',()=>zoom.remove());}zoom.querySelector('img').src=img.currentSrc||img.src;});
  modal.onclick=e=>{if(e.target===modal)modal.style.display='none';};
  const detailMode=modal.querySelector('#vkt-detail-pricing-mode'),detailQty=modal.querySelector('#vkt-detail-quantity'),detailPrice=modal.querySelector('#vkt-detail-current-price');
  const validateRequiredVariants=()=>{
@@ -715,6 +732,10 @@ async function showCustomerOrder(orderId,box){
  }catch(e){panel.innerHTML='<h3>Order details</h3><p class="vkt-account-empty">'+esc(e.message||'Unable to load order details.')+'</p><button type="button" class="vkt-back-orders">Back to orders</button>';panel.querySelector('.vkt-back-orders').onclick=()=>showCustomerDashboard(userFromAccountBox(box));}
 }
 function userFromAccountBox(box){return {full_name:box.querySelector('.vkt-account-head h2')?.textContent||'VKT Customer',email:box.querySelector('.vkt-account-head p')?.textContent||''};}
+
+// White customer account workspace across every dashboard panel.
+if(!document.getElementById('vkt-customer-dashboard-white')){const st=document.createElement('style');st.id='vkt-customer-dashboard-white';st.textContent='#account .modal:has(.vkt-account-nav),#account .vkt-account-section,#account .vkt-account-section>div,#account .vkt-account-card,#account .vkt-order-date-filter,#account .vkt-support-help,#account .vkt-support-layout form{background:#fff!important;color:#392735}#account .vkt-account-section{border-color:#eee!important}#account .vkt-account-card{border:1px solid #eee!important}';document.head.append(st);}
+
 async function showCustomerDashboard(user){
  const overlay=$('#account'),box=$('#account .modal');if(!box)return;
  overlay?.classList.add('vkt-page-overlay');
@@ -878,7 +899,7 @@ async function openAccount(){
  if(!token){login();return;}
  try{
   const user=await api('/auth/me');
-  if(user.role==='customer'){await showCustomerDashboard(user);return;}
+  if(user.role==='customer'){installVktIdleGuard();await showCustomerDashboard(user);return;}
   const box=$('#account .modal');if(!box)return;
   showModal('account');
   box.innerHTML='<button class="x" onclick="hideModal(\'account\')">×</button><h2>Staff / Admin account</h2><p>This account belongs to the VKT team. Use the dedicated portal for administration.</p><a class="btn" href="/admin/">Open Staff &amp; Admin Portal</a><button type="button" class="btn" id="vkt-storefront-signout">Sign out</button>';
@@ -1548,7 +1569,7 @@ async function showCheckout(){
     await launchRazorpay({...order,shipping_address:deliveryAddress},box,pay);
     const n=$('#count');if(n)n.textContent='0';
     $('#vkt-cancel-pay').onclick=()=>hideModal('cart');
-   }catch(err){const message=err.message||'Unable to place order.';if(typeof setCheckoutStatus==='function')setCheckoutStatus(message,true);note(message);if(button){button.disabled=false;button.textContent='Try Again';}}
+   }catch(err){const message=err.message||'Unable to place order.';if(typeof setCheckoutStatus==='function')setCheckoutStatus('',true);note(message);if(button){button.disabled=false;button.textContent='Try Again';}}
   };
   let checkoutSubmitting=false;
   const submitButton=$('#vkt-place-order');
@@ -1562,9 +1583,10 @@ async function showCheckout(){
   checkoutStatus.setAttribute('role','status');
   checkoutStatus.setAttribute('aria-live','polite');
   checkoutStatus.className='vkt-checkout-status';
+   checkoutStatus.style.cssText='display:none;position:fixed;inset:0;z-index:2147482500;margin:0;place-content:center;text-align:center;background:#fffdf8f2;color:#74143d;font-size:22px;font-weight:700;';
   submitButton?.insertAdjacentElement('afterend',checkoutStatus);
   const setCheckoutStatus=(message,isError=false)=>{
-   if(checkoutStatus){checkoutStatus.textContent=message;checkoutStatus.dataset.state=isError?'error':'info';}
+   if(checkoutStatus){checkoutStatus.textContent=message;checkoutStatus.dataset.state=isError?'error':'info';checkoutStatus.style.display=message&&!isError?'grid':'none';}
   };
   // Bridge touch/click activation explicitly to form submission on mobile browsers.
   submitButton?.addEventListener('click',event=>{
@@ -1578,7 +1600,7 @@ async function showCheckout(){
    if(checkoutSubmitting)return;
    checkoutSubmitting=true;
    const submitButton=$('#vkt-place-order');
-   setCheckoutStatus('Validating your delivery details…');
+   setCheckoutStatus('Processing…');
    if(submitButton){submitButton.disabled=true;submitButton.textContent='Processing…';}
    // Validate only active, visible controls. Hidden address panels must never block checkout.
    const invalid=[...form.querySelectorAll('input,select,textarea')].find(field=>{
@@ -1587,9 +1609,9 @@ async function showCheckout(){
     if(activeAddressField&&(newWrap.hidden||!activeAddressField.contains(field)))return false;
     return field.willValidate&&!field.checkValidity()&&field.getClientRects().length>0;
    });
-   if(invalid){checkoutSubmitting=false;setCheckoutStatus('Please complete the highlighted delivery details.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}invalid.reportValidity();invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});return;}
+   if(invalid){checkoutSubmitting=false;setCheckoutStatus('',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}invalid.reportValidity();invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});return;}
    const paymentChoice=form.querySelector('input[name="payment_method"]:checked');
-   if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('Please choose Online Payment or Cash on Delivery.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}return;}
+   if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
    let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
@@ -1611,8 +1633,8 @@ async function showCheckout(){
     }
     setCheckoutStatus(method==='cod'?'Placing your Cash on Delivery order…':'Creating your order and opening secure payment…');
     await placeOrder(payload,method,deliveryAddress);
-   }catch(err){const message=err.message||'Unable to continue checkout.';setCheckoutStatus(message,true);note(message);const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
-   finally{checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent=checkoutButtonLabel();}}
+   }catch(err){const message=err.message||'Unable to continue checkout.';setCheckoutStatus('',true);note(message);const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
+   finally{setCheckoutStatus('',true);checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent=checkoutButtonLabel();}}
   });
  }catch(e){note(e.message);}
 }
