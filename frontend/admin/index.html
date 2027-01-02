@@ -2249,10 +2249,14 @@ async function activateAdminWorkspace(accessToken, authenticatedUser) {
   }
   $("productImages").addEventListener("input",renderProductImages);
   $("uploadProductImageBtn").onclick=async()=>{
-    const files=Array.from($("productImageFile").files||[]);if(!files.length){message("productUploadMessage","Select one or more images.");return;}
+    const uploadButton=$("uploadProductImageBtn");
+    const files=Array.from($("productImageFile").files||[]);
+    if(!files.length){message("productUploadMessage","Select one or more images.");return;}
+    uploadButton.disabled=true;uploadButton.textContent="Uploading images…";message("productUploadMessage","Uploading images…",true);
     try{const paths=productImagePaths();for(const file of files){const form=new FormData();form.append("file",file);const response=await fetch(api()+"/admin/media/products",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});const result=await response.json().catch(()=>({detail:"Unexpected server response"}));if(!response.ok)throw new Error(result.detail||"Upload failed");paths.push(result.path);}
       $("productImages").value=paths.join("\n");$("productImageFile").value="";renderProductImages();message("productUploadMessage",files.length+" image(s) uploaded. Save product to apply changes.",true);
     }catch(e){message("productUploadMessage",e.message);}
+    finally{uploadButton.disabled=false;uploadButton.textContent="Upload selected images";}
   };
   function productErrorDetails(error){
     const detail=error?.detail??error?.message??error??"Unknown error";
