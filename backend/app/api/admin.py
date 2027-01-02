@@ -5438,7 +5438,7 @@ def create_product(
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     _validate_product_payload(payload)
-    values = payload.model_dump(exclude={"images", "variants"})
+    values = payload.model_dump(exclude={"images", "variants", "colour_media", "colour_options"})
     product = Product(**values)
     db.add(product)
     try:
