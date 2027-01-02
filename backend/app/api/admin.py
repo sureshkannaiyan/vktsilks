@@ -2312,6 +2312,36 @@ def upload_product_media(
     }
 
 
+@router.post("/media/products/video", status_code=201)
+def upload_product_video(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    allowed = {"video/mp4": ".mp4", "video/webm": ".webm"}
+    content_type = (file.content_type or "").split(";")[0].lower()
+    extension = allowed.get(content_type)
+    if extension is None:
+        raise HTTPException(status_code=415, detail="Only MP4 and WebM product videos are supported.")
+    max_bytes = 100 * 1024 * 1024
+    raw = file.file.read(max_bytes + 1)
+    file.file.close()
+    if not raw or len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail="Product video must be smaller than 100 MB.")
+    if extension == ".mp4" and (len(raw) < 12 or raw[4:8] != b"ftyp"):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid MP4 video.")
+    if extension == ".webm" and not raw.startswith(b"\x1a\x45\xdf\xa3"):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid WebM video.")
+    filename = f"product-{uuid.uuid4().hex}{extension}"
+    folder = Path(settings.public_media_root).resolve() / "products"
+    folder.mkdir(parents=True, exist_ok=True)
+    destination = folder / filename
+    destination.write_bytes(raw)
+    _audit(db, actor, "product_media.uploaded", "media", filename, {"format": content_type, "size_bytes": len(raw)})
+    db.commit()
+    return {"path": f"/media/products/{filename}", "filename": filename, "content_type": content_type, "size_bytes": len(raw)}
+
+
 from ..models_platform import Order, OrderItem, Payment, PaymentRefund
 
 
