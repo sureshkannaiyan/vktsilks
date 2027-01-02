@@ -263,8 +263,10 @@ function bindProductCards(root){
   });
  });
 }
-function showProductDetails(p){
+async function showProductDetails(p){
  if(!p)return;
+ // Hydrate the modal with the full public product record; catalogue data may be cached or incomplete.
+ try{if(p.slug){const detail=await api('/products/'+encodeURIComponent(p.slug));if(detail&&Number(detail.id)===Number(p.id))p={...p,...detail};}}catch(error){console.warn('[VKT] Could not refresh product detail media:',error);}
  // Activity tracking must never block the customer-facing product details.
  try{sendVktActivity('product_view',{product_id:Number(p.id)});}catch(error){console.warn('VKT product-view activity tracking failed',error);}
  let modal=document.getElementById('vkt-product-viewer');
@@ -282,7 +284,18 @@ function showProductDetails(p){
  modal.innerHTML='<div class="vkt-detail-panel"><button type="button" class="vkt-detail-close" aria-label="Close">×</button><div class="vkt-detail-gallery">'+gallery+'</div><div class="vkt-detail-copy"><span class="vkt-product-category">'+esc(p.category||'VKT Collection')+'</span><h2>'+esc(p.name)+'</h2><div class="vkt-detail-price" id="vkt-detail-current-price">'+money(price)+'</div><div class="vkt-detail-pricing"><label>Pricing<select id="vkt-detail-pricing-mode"><option value="retail">Retail</option>'+(Number(p.wholesale_price||0)>0?'<option value="wholesale">Bulk order</option>':'')+'</select></label><label>Quantity<input id="vkt-detail-quantity" type="number" min="'+Number(p.retail_min_order_qty||1)+'" value="'+Number(p.retail_min_order_qty||1)+'" max="'+Number(p.stock_quantity||0)+'"></label></div><p>'+esc(p.description||'Discover the quality and craftsmanship of this VKT collection.')+'</p>'+options+'<p>Availability: '+(unavailable?'Currently out of stock':'In stock')+'</p><div class="vkt-detail-actions"><button type="button" class="vkt-add" '+(unavailable?'disabled':'')+'>Add to Cart</button><button type="button" class="vkt-buy-now" '+(unavailable?'disabled':'')+'>Buy Now</button><button type="button" class="vkt-wish">♡ Wishlist</button></div>'+(p.virtual_tryon_enabled===false?'':'<button type="button" class="vkt-tryon">✦ Virtual Try-On</button>')+waitlistHTML+'</div></div>';
  modal.hidden=false;modal.style.setProperty('display','flex','important');modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label',p.name+' product details');bindVariantSelection(modal);
  const colourPicker=modal.querySelector('.vkt-variant-colour'),galleryNode=modal.querySelector('.vkt-detail-gallery');
- const renderColourGallery=colour=>{if(!galleryNode)return;const key=String(colour||'').trim().toLocaleLowerCase();const media=(p.colour_media||[]).filter(item=>String(item.colour||'').trim().toLocaleLowerCase()===key).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));if(!key){galleryNode.innerHTML=imgs.length?imgs.map(src=>'<img loading="lazy" src="'+esc(src)+'" alt="'+esc(p.name)+'">').join(''):'<p>Product images will be updated soon.</p>';return;}if(!media.length){galleryNode.innerHTML='<p class="vkt-colour-media-empty">No images or videos uploaded for '+esc(colour)+'.</p>';return;}galleryNode.innerHTML=media.map(item=>{const path=String(item.media_path||'').trim();if(!path)return '';return item.media_type==='video'?'<video controls playsinline preload="metadata" src="'+esc(path)+'" aria-label="'+esc(p.name)+' '+esc(colour)+' product video"></video>':'<img loading="lazy" src="'+esc(path)+'" alt="'+esc(p.name)+' · '+esc(colour)+'" onerror="this.dataset.mediaError=\'true\';this.alt=\'Image unavailable\'">';}).join('')||'<p>Colour media is unavailable.</p>';};
+ const renderColourGallery=colour=>{
+  if(!galleryNode)return;
+  const key=String(colour||'').trim().toLocaleLowerCase();
+  const media=(p.colour_media||[]).filter(item=>String(item.colour||'').trim().toLocaleLowerCase()===key).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
+  if(!key){galleryNode.innerHTML=imgs.length?imgs.map(src=>'<img loading="lazy" src="'+esc(src)+'" alt="'+esc(p.name)+'">').join(''):'<p>Product images will be updated soon.</p>';return;}
+  if(!media.length){galleryNode.innerHTML='<p class="vkt-colour-media-empty">No images or videos uploaded for '+esc(colour)+'.</p>';return;}
+  galleryNode.innerHTML=media.map(item=>{
+   let path=String(item.media_path||'').trim();if(!path)return '';
+   if(!path.startsWith('/')&&path.indexOf('http://')!==0&&path.indexOf('https://')!==0)path='/media/'+path.replace(/^\\/+/, '');
+   return item.media_type==='video'?'<video controls playsinline preload="metadata" src="'+esc(path)+'" aria-label="'+esc(p.name)+' '+esc(colour)+' product video"></video>':'<img loading="lazy" src="'+esc(path)+'" alt="'+esc(p.name)+' · '+esc(colour)+'" onerror="this.dataset.mediaError=\'true\';this.alt=\'Image unavailable\'">';
+  }).join('')||'<p class="vkt-colour-media-empty">Colour media is unavailable.</p>';
+ };
  colourPicker?.addEventListener('change',()=>{renderColourGallery(colourPicker.value);const option=(p.colour_options||[]).find(item=>String(item.colour||'').trim().toLowerCase()===String(colourPicker.value||'').trim().toLowerCase());if(option&&option.is_available===false)note('This colour is currently unavailable.');else if(option&&Number(option.stock_quantity)<=0)note('This colour is out of stock.');});
  colourPicker?.addEventListener('input',()=>renderColourGallery(colourPicker.value));
  if(colourPicker?.value)renderColourGallery(colourPicker.value);else if((p.colour_options||[]).length===1)renderColourGallery(p.colour_options[0].colour);else if((p.colour_media||[]).length&&new Set(p.colour_media.map(item=>String(item.colour||'').trim().toLowerCase()).filter(Boolean)).size===1)renderColourGallery(p.colour_media[0].colour);
