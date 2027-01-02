@@ -20,7 +20,7 @@ from rq import Queue
 from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
 from ..config import settings
-from ..models import Product, ProductVariant, ProductCategory, TryOnJob
+from ..models import Product, ProductVariant, ProductColourMedia, ProductCategory, TryOnJob
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, CustomerAddress, WishlistItem, InventoryMovement, Order, OrderItem, Payment, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
@@ -1886,6 +1886,14 @@ class ProductImageIn(BaseModel):
     is_primary: bool = False
 
 
+class ProductColourMediaIn(BaseModel):
+    colour: str = Field(min_length=1, max_length=100)
+    media_type: Literal["image", "video"]
+    media_path: str = Field(min_length=8, max_length=500)
+    sort_order: int = Field(default=0, ge=0)
+    is_primary: bool = False
+
+
 class ProductVariantIn(BaseModel):
     variant_type: str = Field(min_length=2, max_length=40)
     variant_value: str = Field(min_length=1, max_length=100)
@@ -1945,7 +1953,7 @@ def _validate_product_payload(payload: ProductManageIn):
         raise HTTPException(status_code=422, detail="Only one product image can be marked as primary.")
     if any(not image.image_path.startswith("/media/") for image in payload.images):
         raise HTTPException(status_code=422, detail="Product images must use a managed /media/ path.")
-    variant_keys = [
+    if any(not item.media_path.startswith("/media/products/") for item in payload.colour_media):\n        raise HTTPException(status_code=422, detail="Variant media must use a managed /media/products/ path.")\n    if any(item.media_type not in {"image", "video"} for item in payload.colour_media):\n        raise HTTPException(status_code=422, detail="Unsupported product media type.")\n    variant_keys = [
         ("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value)
         for item in payload.variants
     ]
@@ -1994,7 +2002,7 @@ def _admin_product_payload(p: Product):
         "stock_quantity": p.stock_quantity, "is_active": p.is_active, "is_new_arrival": p.is_new_arrival,
         "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
         "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
-        "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
+        "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],\n        "colour_media": [{"colour": m.colour, "media_type": m.media_type, "media_path": m.media_path, "sort_order": m.sort_order, "is_primary": m.is_primary} for m in getattr(p, "colour_media", [])],
     }
 
 
@@ -2151,7 +2159,7 @@ def create_product(
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     _validate_product_payload(payload)
-    values = payload.model_dump(exclude={"images", "variants"})
+    values = payload.model_dump(exclude={"images", "variants", "colour_media"})
     product = Product(**values)
     db.add(product)
     try:
@@ -2183,7 +2191,7 @@ def update_product(
         (variant.sku or "", variant.variant_type, variant.variant_value): (variant.id, int(variant.stock_quantity or 0))
         for variant in product.variants
     }
-    for key, value in payload.model_dump(exclude={"images", "variants"}).items():
+    for key, value in payload.model_dump(exclude={"images", "variants", "colour_media"}).items():
         setattr(product, key, value)
     try:
         _replace_product_children(db, product, payload)
