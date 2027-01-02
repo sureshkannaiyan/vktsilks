@@ -1586,7 +1586,7 @@ async function showCheckout(){
    checkoutStatus.style.cssText='display:none;position:fixed;inset:0;z-index:2147482500;margin:0;place-content:center;text-align:center;background:#fffdf8f2;color:#74143d;font-size:22px;font-weight:700;';
   submitButton?.insertAdjacentElement('afterend',checkoutStatus);
   const setCheckoutStatus=(message,isError=false)=>{
-   if(checkoutStatus){checkoutStatus.textContent=message;checkoutStatus.dataset.state=isError?'error':'info';}
+   if(checkoutStatus){checkoutStatus.textContent=message;checkoutStatus.dataset.state=isError?'error':'info';checkoutStatus.style.display=message&&!isError?'grid':'none';}
   };
   // Bridge touch/click activation explicitly to form submission on mobile browsers.
   submitButton?.addEventListener('click',event=>{
@@ -1609,9 +1609,9 @@ async function showCheckout(){
     if(activeAddressField&&(newWrap.hidden||!activeAddressField.contains(field)))return false;
     return field.willValidate&&!field.checkValidity()&&field.getClientRects().length>0;
    });
-   if(invalid){checkoutSubmitting=false;setCheckoutStatus('Please complete the highlighted delivery details.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}invalid.reportValidity();invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});return;}
+   if(invalid){checkoutSubmitting=false;setCheckoutStatus('',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}invalid.reportValidity();invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});return;}
    const paymentChoice=form.querySelector('input[name="payment_method"]:checked');
-   if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('Please choose Online Payment or Cash on Delivery.',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}return;}
+   if(!paymentChoice){checkoutSubmitting=false;setCheckoutStatus('',true);if(submitButton){submitButton.disabled=false;submitButton.textContent=checkoutButtonLabel();}return;}
    const fd=new FormData(form),method=fd.get('payment_method'),notes=fd.get('customer_notes')||'';
    let payload={customer_notes:notes,...(appliedCoupon?{coupon_code:appliedCoupon.code}:{})},deliveryAddress=null;
    try{
@@ -1633,8 +1633,8 @@ async function showCheckout(){
     }
     setCheckoutStatus(method==='cod'?'Placing your Cash on Delivery order…':'Creating your order and opening secure payment…');
     await placeOrder(payload,method,deliveryAddress);
-   }catch(err){const message=err.message||'Unable to continue checkout.';setCheckoutStatus(message,true);note(message);const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
-   finally{checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent=checkoutButtonLabel();}}
+   }catch(err){const message=err.message||'Unable to continue checkout.';setCheckoutStatus('',true);note(message);const button=$('#vkt-place-order');if(button){button.disabled=false;button.textContent='Try Again';}}
+   finally{setCheckoutStatus('',true);checkoutSubmitting=false;const button=$('#vkt-place-order');if(button&&button.textContent==='Processing…'){button.disabled=false;button.textContent=checkoutButtonLabel();}}
   });
  }catch(e){note(e.message);}
 }
