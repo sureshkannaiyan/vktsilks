@@ -1488,6 +1488,18 @@ async function showCheckout(){
    '<div class="vkt-coupon-box"><div class="vkt-coupon-row"><input id="vkt-coupon-code" type="text" maxlength="40" aria-label="Coupon code" placeholder="Coupon code" autocomplete="off"><button type="button" id="vkt-apply-coupon">Apply</button></div><p id="vkt-coupon-message" role="status" aria-live="polite"></p></div></div>'+
    '<fieldset class="vkt-payment-choice"><legend>Choose payment method</legend><label><input type="radio" name="payment_method" value="razorpay" checked> Pay Online · UPI, Cards, Netbanking & Wallets</label><label><input type="radio" name="payment_method" value="cod"> Cash on Delivery</label></fieldset>'+
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
+  function checkoutSelectedVariantMedia(item){
+   const product=(products||[]).find(p=>String(p.id)===String(item.product_id??item.product?.id??item.productId??''));
+   const selected=String(item.variant||item.variant_name||item.variant_label||'').trim();
+   let colour='';
+   if(product&&selected){
+    const names=[...(product.colour_options||[]).map(x=>String(x.colour||'')),...(product.colour_media||[]).map(x=>String(x.colour||''))].filter(Boolean).sort((a,b)=>b.length-a.length);
+    colour=names.find(name=>selected.toLocaleLowerCase().includes(name.toLocaleLowerCase()))||'';
+   }
+   const media=colour&&product?(product.colour_media||[]).filter(x=>String(x.colour||'').trim().toLocaleLowerCase()===colour.trim().toLocaleLowerCase()).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)):[];
+   const chosenImage=media.find(x=>String(x.media_type||'image').toLowerCase()==='image'&&x.media_path)?.media_path;
+   return {selected,colour,image:chosenImage?cartImageUrl(chosenImage):(item.image?cartImageUrl(item.image):'')};
+  }
   const checkoutItems=$('#vkt-checkout-items');
   const renderCheckoutItems=cart=>{
    const rows=cart.items||[];
