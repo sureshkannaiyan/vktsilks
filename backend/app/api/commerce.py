@@ -102,6 +102,7 @@ class CartItemIn(BaseModel):
     product_id: int
     variant_id: int | None = None
     selected_colour: str = Field(default="", max_length=100)
+    selected_variant_label: str = Field(default="", max_length=180)
     quantity: int = Field(default=1, ge=1, le=100000)
     pricing_mode: Literal["retail", "wholesale"] = "retail"
 
@@ -321,6 +322,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "variant_id": variant.id if variant else None,
             "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
             "selected_colour": row.selected_colour or "",
+            "selected_variant_label": row.selected_variant_label or (f"{variant.variant_type}: {variant.variant_value}" if variant else ""),
             "selected_colour_extra_price": colour_extra,
             "selected_colour_image": colour_image,
             "quantity": row.quantity, "pricing_mode": row.pricing_mode, "unit_price": base_unit,
@@ -346,6 +348,7 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
     if payload.variant_id and (variant is None or variant.product_id != product.id):
         raise HTTPException(status_code=422, detail="Selected variant does not belong to this product.")
     selected_colour = payload.selected_colour.strip()
+    selected_variant_label = (f"{variant.variant_type}: {variant.variant_value}" if variant else payload.selected_variant_label.strip())
     colour_option = db.scalar(select(ProductColourOption).where(
         ProductColourOption.product_id == product.id,
         func.lower(ProductColourOption.colour) == selected_colour.lower(),
@@ -369,13 +372,15 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
     stmt = stmt.where(CartItem.variant_id == variant.id) if variant else stmt.where(CartItem.variant_id.is_(None))
     item = db.scalar(stmt)
     if item:
+        if selected_variant_label:
+            item.selected_variant_label = selected_variant_label
         if item.pricing_mode != payload.pricing_mode:
             raise HTTPException(status_code=409, detail="Remove this cart line and add it again to change between retail and wholesale pricing.")
         if available < item.quantity + payload.quantity:
             raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
         item.quantity += payload.quantity
     else:
-        item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, selected_colour=selected_colour, quantity=payload.quantity, pricing_mode=payload.pricing_mode)
+        item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, selected_colour=selected_colour, selected_variant_label=selected_variant_label, quantity=payload.quantity, pricing_mode=payload.pricing_mode)
         db.add(item)
     db.add(CustomerActivity(customer_id=customer.id, activity_type="cart_added", reference_type="product", reference_id=product.id, details={"product_name": product.name, "quantity": payload.quantity}))
     db.commit()
