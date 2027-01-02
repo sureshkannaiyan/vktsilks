@@ -2000,6 +2000,7 @@ def _replace_product_children(db: Session, product: Product, payload: ProductMan
     # Images have no order/cart references, so replace their metadata as a set.
     product.images.clear()
     product.colour_media.clear()
+    product.colour_options.clear()
     db.flush()
 
     existing = list(product.variants)
@@ -2028,6 +2029,8 @@ def _replace_product_children(db: Session, product: Product, payload: ProductMan
         product.images.append(ProductImage(**image.model_dump()))
     for media in payload.colour_media:
         product.colour_media.append(ProductColourMedia(**media.model_dump()))
+    for option in payload.colour_options:
+        product.colour_options.append(ProductColourOption(**option.model_dump()))
 def _admin_product_payload(p: Product):
     return {
         "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
@@ -2222,7 +2225,7 @@ def update_product(
 ):
     _validate_product_payload(payload)
     product = db.scalar(select(Product).options(
-        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media)
+        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media), selectinload(Product.colour_options)
     ).where(Product.id == product_id))
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -2231,7 +2234,7 @@ def update_product(
         (variant.sku or "", variant.variant_type, variant.variant_value): (variant.id, int(variant.stock_quantity or 0))
         for variant in product.variants
     }
-    for key, value in payload.model_dump(exclude={"images", "variants", "colour_media"}).items():
+    for key, value in payload.model_dump(exclude={"images", "variants", "colour_media", "colour_options"}).items():
         setattr(product, key, value)
     try:
         _replace_product_children(db, product, payload)
