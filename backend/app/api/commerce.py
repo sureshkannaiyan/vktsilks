@@ -534,7 +534,17 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         coupon.used_count += 1
     for data in order_items:
         row, product, variant = data["row"], data["product"], data["variant"]
-        variant_snapshot = f"{variant.variant_type}: {variant.variant_value}" if variant else ""
+        selected_options = []
+        if row.selected_colour:
+            selected_options.append(f"Colour: {row.selected_colour.strip()}")
+        if variant:
+            variant_label = f"{variant.variant_type}: {variant.variant_value}"
+            if not (
+                str(variant.variant_type or "").strip().lower() in {"colour", "color"}
+                and str(variant.variant_value or "").strip().lower() == str(row.selected_colour or "").strip().lower()
+            ):
+                selected_options.append(variant_label)
+        variant_snapshot = " | ".join(selected_options)
         db.add(OrderItem(
             order_id=order.id, product_id=product.id,
             variant_id=variant.id if variant else None,
@@ -648,7 +658,17 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         coupon.used_count += 1
     for data in order_items:
         row, product, variant = data["row"], data["product"], data["variant"]
-        variant_snapshot = f"{variant.variant_type}: {variant.variant_value}" if variant else ""
+        selected_options = []
+        if row.selected_colour:
+            selected_options.append(f"Colour: {row.selected_colour.strip()}")
+        if variant:
+            variant_label = f"{variant.variant_type}: {variant.variant_value}"
+            if not (
+                str(variant.variant_type or "").strip().lower() in {"colour", "color"}
+                and str(variant.variant_value or "").strip().lower() == str(row.selected_colour or "").strip().lower()
+            ):
+                selected_options.append(variant_label)
+        variant_snapshot = " | ".join(selected_options)
         db.add(OrderItem(
             order_id=order.id, product_id=product.id,
             variant_id=variant.id if variant else None,
