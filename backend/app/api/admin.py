@@ -20,7 +20,7 @@ from rq import Queue
 from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
 from ..config import settings
-from ..models import Product, ProductVariant, ProductColourMedia, ProductCategory, TryOnJob
+from ..models import Product, ProductVariant, ProductColourMedia, ProductColourOption, ProductCategory, TryOnJob
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, CustomerAddress, WishlistItem, InventoryMovement, Order, OrderItem, Payment, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
