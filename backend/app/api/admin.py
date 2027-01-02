@@ -20,7 +20,7 @@ from rq import Queue
 from rq.registry import FailedJobRegistry, ScheduledJobRegistry, StartedJobRegistry
 from ..db import get_db
 from ..config import settings
-from ..models import Product, ProductVariant, ProductCategory, TryOnJob
+from ..models import Product, ProductVariant, ProductColourMedia, ProductCategory, TryOnJob
 from ..models_platform import (
     AuditEvent, Campaign, CampaignCategory, CampaignProduct, ChatInteraction, Coupon, Customer, CustomerActivity,
     CRMLead, CRMFollowUp, SiteSetting, HomepageSection, User, CustomerAddress, WishlistItem, InventoryMovement, Order, OrderItem, Payment, OperatingExpense, OutboundSMS, Shipment, ShipmentEvent,
@@ -1886,6 +1886,14 @@ class ProductImageIn(BaseModel):
     is_primary: bool = False
 
 
+class ProductColourMediaIn(BaseModel):
+    colour: str = Field(min_length=1, max_length=100)
+    media_type: Literal["image", "video"]
+    media_path: str = Field(min_length=8, max_length=500)
+    sort_order: int = Field(default=0, ge=0)
+    is_primary: bool = False
+
+
 class ProductVariantIn(BaseModel):
     variant_type: str = Field(min_length=2, max_length=40)
     variant_value: str = Field(min_length=1, max_length=100)
@@ -1945,6 +1953,21 @@ def _validate_product_payload(payload: ProductManageIn):
         raise HTTPException(status_code=422, detail="Only one product image can be marked as primary.")
     if any(not image.image_path.startswith("/media/") for image in payload.images):
         raise HTTPException(status_code=422, detail="Product images must use a managed /media/ path.")
+    if any(not item.media_path.startswith("/media/products/") for item in payload.colour_media):
+        raise HTTPException(status_code=422, detail="Variant media must use a managed /media/products/ path.")
+    if any(item.media_type not in {"image", "video"} for item in payload.colour_media):
+        raise HTTPException(status_code=422, detail="Unsupported product media type.")
+    colour_names = {item.variant_type.strip().casefold() for item in payload.variants if item.variant_type.strip()}
+    for media in payload.colour_media:
+        if media.colour.strip().casefold() not in colour_names:
+            raise HTTPException(status_code=422, detail=f"Media colour '{media.colour}' must match a configured product colour.")
+    primary_by_colour = {}
+    for media in payload.colour_media:
+        if media.is_primary and media.media_type == "image":
+            key = media.colour.strip().casefold()
+            primary_by_colour[key] = primary_by_colour.get(key, 0) + 1
+    if any(count > 1 for count in primary_by_colour.values()):
+        raise HTTPException(status_code=422, detail="Only one primary image is allowed per colour.")
     variant_keys = [
         ("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value)
         for item in payload.variants
@@ -1995,6 +2018,7 @@ def _admin_product_payload(p: Product):
         "stock_status": ("out_of_stock" if p.stock_quantity <= 0 else "limited_stock" if p.stock_quantity <= 5 else "available"),
         "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
         "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
+        "colour_media": [{"colour": m.colour, "media_type": m.media_type, "media_path": m.media_path, "sort_order": m.sort_order, "is_primary": m.is_primary} for m in getattr(p, "colour_media", [])],
     }
 
 
@@ -2151,7 +2175,7 @@ def create_product(
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     _validate_product_payload(payload)
-    values = payload.model_dump(exclude={"images", "variants"})
+    values = payload.model_dump(exclude={"images", "variants", "colour_media"})
     product = Product(**values)
     db.add(product)
     try:
@@ -2183,7 +2207,7 @@ def update_product(
         (variant.sku or "", variant.variant_type, variant.variant_value): (variant.id, int(variant.stock_quantity or 0))
         for variant in product.variants
     }
-    for key, value in payload.model_dump(exclude={"images", "variants"}).items():
+    for key, value in payload.model_dump(exclude={"images", "variants", "colour_media"}).items():
         setattr(product, key, value)
     try:
         _replace_product_children(db, product, payload)
@@ -2302,6 +2326,36 @@ def upload_product_media(
         "content_type": "image/webp", "width": image.width,
         "height": image.height, "size_bytes": destination.stat().st_size,
     }
+
+
+@router.post("/media/products/video", status_code=201)
+def upload_product_video(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("super_admin", "admin", "staff")),
+):
+    allowed = {"video/mp4": ".mp4", "video/webm": ".webm"}
+    content_type = (file.content_type or "").split(";")[0].lower()
+    extension = allowed.get(content_type)
+    if extension is None:
+        raise HTTPException(status_code=415, detail="Only MP4 and WebM product videos are supported.")
+    max_bytes = 100 * 1024 * 1024
+    raw = file.file.read(max_bytes + 1)
+    file.file.close()
+    if not raw or len(raw) > max_bytes:
+        raise HTTPException(status_code=413, detail="Product video must be smaller than 100 MB.")
+    if extension == ".mp4" and (len(raw) < 12 or raw[4:8] != b"ftyp"):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid MP4 video.")
+    if extension == ".webm" and not raw.startswith(b"\x1a\x45\xdf\xa3"):
+        raise HTTPException(status_code=415, detail="The uploaded file is not a valid WebM video.")
+    filename = f"product-{uuid.uuid4().hex}{extension}"
+    folder = Path(settings.public_media_root).resolve() / "products"
+    folder.mkdir(parents=True, exist_ok=True)
+    destination = folder / filename
+    destination.write_bytes(raw)
+    _audit(db, actor, "product_media.uploaded", "media", filename, {"format": content_type, "size_bytes": len(raw)})
+    db.commit()
+    return {"path": f"/media/products/{filename}", "filename": filename, "content_type": content_type, "size_bytes": len(raw)}
 
 
 from ..models_platform import Order, OrderItem, Payment, PaymentRefund

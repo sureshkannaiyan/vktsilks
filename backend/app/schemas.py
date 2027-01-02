@@ -8,6 +8,14 @@ class ProductImageOut(BaseModel):
     alt_text: str
     is_primary: bool
 
+class ProductColourMediaOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    colour: str
+    media_type: str
+    media_path: str
+    sort_order: int
+    is_primary: bool
+
 class ProductVariantOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -41,6 +49,7 @@ class ProductOut(BaseModel):
     stock_status: str = "out_of_stock"
     images: list[ProductImageOut] = []
     variants: list[ProductVariantOut] = []
+    colour_media: list[ProductColourMediaOut] = []
     campaign_base_price: Decimal | None = None
     campaign_price: Decimal | None = None
     discount_amount: Decimal = Decimal("0.00")
