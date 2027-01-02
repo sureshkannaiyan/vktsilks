@@ -1064,6 +1064,13 @@ if(isVktKioskSession){
 }
 async function add(p,variantId,button,quantity=1,pricingMode='retail'){
  if(!ensureLogin())return false;
+ const hasSelectableOptions=(p?.variants||[]).some(v=>Number(v.stock_quantity)>0)||
+  (p?.colour_options||[]).some(option=>option.is_available!==false&&Number(option.stock_quantity)>0);
+ if(hasSelectableOptions&&!variantId){
+  showProductDetails(p);
+  note('Please choose an available colour and size before adding this product to your cart.');
+  return false;
+ }
  setBusy(button,true,'Adding…');
  try{
   // Keep the same customer token for the write and read-back. A successful
