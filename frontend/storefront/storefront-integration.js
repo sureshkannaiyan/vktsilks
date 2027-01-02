@@ -294,7 +294,7 @@ async function showProductDetails(p){
   if(!media.length){galleryNode.innerHTML='<p class="vkt-colour-media-empty">No images or videos uploaded for '+esc(colour)+'.</p>';return;}
   galleryNode.innerHTML=media.map(item=>{
    let path=String(item.media_path||'').trim();if(!path)return '';
-   if(!path.startsWith('/')&&path.indexOf('http://')!==0&&path.indexOf('https://')!==0)path='/media/'+path.replace(/^\\/+/, '');
+   if(!path.startsWith('/')&&path.indexOf('http://')!==0&&path.indexOf('https://')!==0)path='/media/'+path.replace(/^\/+/, '');
    return item.media_type==='video'?'<video controls playsinline preload="metadata" src="'+esc(path)+'" aria-label="'+esc(p.name)+' '+esc(colour)+' product video"></video>':'<img loading="lazy" src="'+esc(path)+'" alt="'+esc(p.name)+' · '+esc(colour)+'" onerror="this.dataset.mediaError=\'true\';this.alt=\'Image unavailable\'">';
   }).join('')||'<p class="vkt-colour-media-empty">Colour media is unavailable.</p>';
  };
