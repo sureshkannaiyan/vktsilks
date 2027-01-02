@@ -7,8 +7,8 @@
     <application
         android:allowBackup="false"
         android:label="VKT Silks &amp; Sarees"
-        android:icon="@drawable/ic_vkt"
-        android:roundIcon="@drawable/ic_vkt"
+        android:icon="@drawable/vkt_brand_logo"
+        android:roundIcon="@drawable/vkt_brand_logo"
         android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
         <activity

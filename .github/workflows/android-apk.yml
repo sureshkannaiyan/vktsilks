@@ -23,6 +23,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Restore VKT brand launcher icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable-nodpi
+          base64 --decode android/assets/vkt-brand-logo.webp.b64 > android/app/src/main/res/drawable-nodpi/vkt_brand_logo.webp
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Build signed debug APK
