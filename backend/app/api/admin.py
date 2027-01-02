@@ -1886,6 +1886,13 @@ class ProductImageIn(BaseModel):
     is_primary: bool = False
 
 
+class ProductColourOptionIn(BaseModel):
+    colour: str = Field(min_length=1, max_length=100)
+    stock_quantity: int = Field(default=0, ge=0)
+    is_available: bool = True
+    additional_price: Decimal = Field(default=Decimal("0.00"), ge=0)
+
+
 class ProductColourMediaIn(BaseModel):
     colour: str = Field(min_length=1, max_length=100)
     media_type: Literal["image", "video"]
@@ -1934,6 +1941,7 @@ class ProductManageIn(BaseModel):
     images: list[ProductImageIn] = Field(default_factory=list)
     variants: list[ProductVariantIn] = Field(default_factory=list)
     colour_media: list[ProductColourMediaIn] = Field(default_factory=list)
+    colour_options: list[ProductColourOptionIn] = Field(default_factory=list)
 
 
 class ProductCategoryCreate(BaseModel):
@@ -1962,11 +1970,14 @@ def _validate_product_payload(payload: ProductManageIn):
         raise HTTPException(status_code=422, detail="Only one product image can be marked as primary.")
     if any(not image.image_path.startswith("/media/") for image in payload.images):
         raise HTTPException(status_code=422, detail="Product images must use a managed /media/ path.")
+    option_keys = [item.colour.strip().casefold() for item in payload.colour_options]
+    if len(option_keys) != len(set(option_keys)):
+        raise HTTPException(status_code=422, detail="Colour options must be unique.")
     if any(not item.media_path.startswith("/media/products/") for item in payload.colour_media):
         raise HTTPException(status_code=422, detail="Variant media must use a managed /media/products/ path.")
     if any(item.media_type not in {"image", "video"} for item in payload.colour_media):
         raise HTTPException(status_code=422, detail="Unsupported product media type.")
-    colour_names = {item.variant_type.strip().casefold() for item in payload.variants if item.variant_type.strip()}
+    colour_names = {item.variant_type.strip().casefold() for item in payload.variants if item.variant_type.strip()} | {item.colour.strip().casefold() for item in payload.colour_options if item.colour.strip()}
     for media in payload.colour_media:
         if media.colour.strip().casefold() not in colour_names:
             raise HTTPException(status_code=422, detail=f"Media colour '{media.colour}' must match a configured product colour.")
@@ -2031,6 +2042,7 @@ def _admin_product_payload(p: Product):
         "images": [{"image_path": i.image_path, "alt_text": i.alt_text, "sort_order": i.sort_order, "is_primary": i.is_primary} for i in p.images],
         "variants": [{"id": v.id, "variant_type": v.variant_type, "variant_value": v.variant_value, "sku": v.sku, "stock_quantity": v.stock_quantity, "additional_price": v.additional_price} for v in p.variants],
         "colour_media": [{"colour": m.colour, "media_type": m.media_type, "media_path": m.media_path, "sort_order": m.sort_order, "is_primary": m.is_primary} for m in getattr(p, "colour_media", [])],
+        "colour_options": [{"colour": o.colour, "stock_quantity": o.stock_quantity, "is_available": o.is_available, "additional_price": o.additional_price} for o in getattr(p, "colour_options", [])],
     }
 
 
@@ -2144,7 +2156,7 @@ def admin_product_catalogue(
         raise HTTPException(status_code=422, detail="Invalid product sort order.")
     total = db.scalar(select(func.count(Product.id)).where(*conditions)) or 0
     stmt = select(Product).options(
-        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media)
+        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media), selectinload(Product.colour_options)
     ).where(*conditions).order_by(orderings[sort], Product.id.desc())
     products = db.scalars(stmt.offset(max(skip, 0)).limit(min(max(limit, 1), 100))).all()
     category_names = set(db.scalars(select(Product.category).distinct()).all())
@@ -2187,7 +2199,7 @@ def create_product(
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     _validate_product_payload(payload)
-    values = payload.model_dump(exclude={"images", "variants", "colour_media"})
+    values = payload.model_dump(exclude={"images", "variants", "colour_media", "colour_options"})
     product = Product(**values)
     db.add(product)
     try:
