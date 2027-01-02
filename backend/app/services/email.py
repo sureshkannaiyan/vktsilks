@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import Product
+from ..models import Product, ProductColourMedia
 from ..models_platform import OutboundEmail, Order, OrderItem, Customer
 
 logger = logging.getLogger(__name__)
@@ -362,8 +362,44 @@ def send_order_email(
         gst_amount = Decimal(str(item.gst_amount or 0))
         if gst_amount != 0:
             details.append(f"GST ({Decimal(str(item.gst_percentage or 0)):.2f}%): ₹{gst_amount:.2f}")
+        # Prefer the selected colour's image; fall back to the product's primary image.
+        selected_colour = ""
+        for preference_part in (item.variant_snapshot or "").split("|"):
+            if preference_part.strip().lower().startswith("colour:"):
+                selected_colour = preference_part.split(":", 1)[1].strip()
+                break
+        media = None
+        if selected_colour:
+            media = db.scalars(
+                select(ProductColourMedia).where(
+                    ProductColourMedia.product_id == item.product_id,
+                    ProductColourMedia.colour.ilike(selected_colour),
+                    ProductColourMedia.media_type == "image",
+                ).order_by(
+                    ProductColourMedia.is_primary.desc(),
+                    ProductColourMedia.sort_order.asc(),
+                    ProductColourMedia.id.asc(),
+                )
+            ).first()
+        product = db.get(Product, item.product_id)
+        image_path = media.media_path if media else None
+        if not image_path and product is not None:
+            primary_image = next((img for img in product.images if img.is_primary), None)
+            image_path = primary_image.image_path if primary_image else None
+        image_url = ""
+        if image_path:
+            image_url = image_path if image_path.startswith(("http://", "https://")) else (
+                "https://vktsilksandsarees.in" + (
+                    image_path if image_path.startswith("/") else "/media/" + image_path
+                )
+            )
+        image_cell = (
+            f"<img src='{html.escape(image_url, quote=True)}' alt='{html.escape(item.product_name_snapshot, quote=True)}' "
+            "width='76' style='display:block;width:76px;height:96px;object-fit:contain;border:1px solid #eadbc4;border-radius:8px;background:#fffdf8;margin-bottom:8px'>"
+            if image_url else ""
+        )
         item_rows_list.append(
-            f"<tr><td>{html.escape(item.product_name_snapshot)}</td>"
+            f"<tr><td>{image_cell}{html.escape(item.product_name_snapshot)}</td>"
             f"<td>{'<br>'.join(details)}</td>"
             f"<td>{item.quantity}</td><td>₹{item.line_total:.2f}</td></tr>"
         )

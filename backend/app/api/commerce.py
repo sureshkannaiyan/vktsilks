@@ -323,6 +323,7 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
             "selected_colour": row.selected_colour or "",
             "selected_variant_label": row.selected_variant_label or (f"{variant.variant_type}: {variant.variant_value}" if variant else ""),
+            "selected_variant_image": (getattr(variant, "image_path", None) or getattr(variant, "image_url", None)) if variant else None,
             "selected_colour_extra_price": colour_extra,
             "selected_colour_image": colour_image,
             "quantity": row.quantity, "pricing_mode": row.pricing_mode, "unit_price": base_unit,

@@ -1578,7 +1578,7 @@ async function showCheckout(){
    '<button class="btn" type="submit" id="vkt-place-order">Continue to Payment</button></form>';
   function checkoutSelectedVariantMedia(item){
    const colour=String(item.selected_colour||'').trim();
-   const image=item.selected_colour_image?cartImageUrl(item.selected_colour_image):(item.image?cartImageUrl(item.image):'');
+   const image=item.selected_variant_image?cartImageUrl(item.selected_variant_image):(item.variant_image?cartImageUrl(item.variant_image):(item.selected_colour_image?cartImageUrl(item.selected_colour_image):(item.image?cartImageUrl(item.image):'')));
    return {colour,image};
   }
   const checkoutItems=$('#vkt-checkout-items');
