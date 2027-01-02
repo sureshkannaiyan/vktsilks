@@ -1953,7 +1953,18 @@ def _validate_product_payload(payload: ProductManageIn):
         raise HTTPException(status_code=422, detail="Only one product image can be marked as primary.")
     if any(not image.image_path.startswith("/media/") for image in payload.images):
         raise HTTPException(status_code=422, detail="Product images must use a managed /media/ path.")
-    if any(not item.media_path.startswith("/media/products/") for item in payload.colour_media):\n        raise HTTPException(status_code=422, detail="Variant media must use a managed /media/products/ path.")\n    if any(item.media_type not in {"image", "video"} for item in payload.colour_media):\n        raise HTTPException(status_code=422, detail="Unsupported product media type.")\n    variant_keys = [
+    if any(not item.media_path.startswith("/media/products/") for item in payload.colour_media):\n        raise HTTPException(status_code=422, detail="Variant media must use a managed /media/products/ path.")\n    if any(item.media_type not in {"image", "video"} for item in payload.colour_media):\n        raise HTTPException(status_code=422, detail="Unsupported product media type.")\n    colour_names = {item.variant_type.strip().casefold() for item in payload.variants if item.variant_type.strip()}
+    for media in payload.colour_media:
+        if media.colour.strip().casefold() not in colour_names:
+            raise HTTPException(status_code=422, detail=f"Media colour '{media.colour}' must match a configured product colour.")
+    primary_by_colour = {}
+    for media in payload.colour_media:
+        if media.is_primary and media.media_type == "image":
+            key = media.colour.strip().casefold()
+            primary_by_colour[key] = primary_by_colour.get(key, 0) + 1
+    if any(count > 1 for count in primary_by_colour.values()):
+        raise HTTPException(status_code=422, detail="Only one primary image is allowed per colour.")
+    variant_keys = [
         ("sku", item.sku) if item.sku else ("option", item.variant_type, item.variant_value)
         for item in payload.variants
     ]
