@@ -1064,8 +1064,28 @@ if(isVktKioskSession){
 }
 async function add(p,variantId,button,quantity=1,pricingMode='retail'){
  if(!ensureLogin())return false;
- setBusy(button,true,'Adding…');try{await api('/cart/items',{method:'POST',body:JSON.stringify({product_id:p.id,...(variantId?{variant_id:variantId}:{}),quantity,pricing_mode:pricingMode})});await refreshCartBadge();showActionToast('Added to cart');return true;}
- catch(e){note(e.message);return false;}finally{setBusy(button,false);}
+ setBusy(button,true,'Adding…');
+ try{
+  // Keep the same customer token for the write and read-back. A successful
+  // POST alone is not enough to tell the customer the item is ready for checkout.
+  const sessionToken=syncStorefrontToken();
+  const payload={product_id:Number(p.id),...(variantId?{variant_id:Number(variantId)}:{}),quantity:Number(quantity),pricing_mode:pricingMode};
+  const added=await api('/cart/items',{method:'POST',body:JSON.stringify(payload)});
+  const cart=await api('/cart');
+  const rows=Array.isArray(cart.items)?cart.items:[];
+  const persisted=rows.find(item=>Number(item.product_id)===Number(p.id)&&
+   (variantId?Number(item.variant_id)===Number(variantId):!item.variant_id));
+  if(!persisted||Number(persisted.quantity)<Number(added.quantity||quantity)){
+   throw new Error('The product was accepted but could not be confirmed in your cart. Please open your cart and try again.');
+  }
+  updateCartBadge(rows.reduce((sum,item)=>sum+Number(item.quantity||0),0));
+  showActionToast('Added to cart');
+  return true;
+ }catch(e){
+  console.error('[VKT] Add-to-cart failed or could not be verified:',{productId:p?.id,variantId,quantity,pricingMode,status:e?.status,message:e?.message});
+  note(e.message||'Unable to add this product to your cart. Please try again.');
+  return false;
+ }finally{setBusy(button,false);}
 }
 async function wish(p,button){if(!ensureLogin())return;setBusy(button,true,'Saving…');try{await api('/wishlist',{method:'POST',body:JSON.stringify({product_id:p.id})});await refreshWishlistBadge();showActionToast('Added to wishlist');}catch(e){note(e.message);}finally{setBusy(button,false);}}
 function tryOn(product, preferredVariantId=null){
