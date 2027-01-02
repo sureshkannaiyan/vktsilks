@@ -139,14 +139,15 @@ function catalogueQuery(){
  if(min!==''&&min!=null)q.set('min_price',min);if(max!==''&&max!=null)q.set('max_price',max);
  return q;
 }
-function variantSelectionHTML(variants,detail=false,colourMedia=[]){
+function variantSelectionHTML(variants,detail=false,colourMedia=[],colourOptions=[]){
  const sleeves=variants.filter(v=>String(v.variant_type||"").toLowerCase()==="sleeve length");
  const standard=variants.filter(v=>String(v.variant_type||"").toLowerCase()!=="sleeve length");
- const groups=[...new Set([...standard.map(v=>String(v.variant_type||"Colour").trim()),...colourMedia.map(item=>String(item.colour||"").trim())].filter(Boolean))];
- const colourOptions=groups.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
+ const groups=[...new Set([...standard.map(v=>String(v.variant_type||"Colour").trim()),...colourMedia.map(item=>String(item.colour||"").trim()),...colourOptions.map(item=>String(item.colour||"").trim())].filter(Boolean))];
+ const colourOptionsData=colourOptions;
+ const colourOptionHtml=groups.map(g=>{const option=colourOptionsData.find(item=>String(item.colour||'').trim().toLowerCase()===g.toLowerCase());const unavailable=option&&(option.is_available===false||Number(option.stock_quantity)<=0);return '<option value="'+esc(g)+'" '+(unavailable?'disabled':'')+'>'+esc(g)+(unavailable?' — Out of stock':'')+'</option>';}).join('');
  const sizeOptions=standard.map(v=>'<option value="'+Number(v.id)+'" data-colour="'+esc(v.variant_type||"Colour")+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('');
  const sleeveOptions=sleeves.map(v=>'<option value="'+Number(v.id)+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+'>'+esc(v.variant_value)+(Number(v.stock_quantity)<=0?' — Out of stock':'')+'</option>').join('');
- return (groups.length?'<div class="vkt-colour-size-picker"><label>Colour<select class="vkt-variant-colour"><option value="">Choose colour</option>'+colourOptions+'</select></label>'+(standard.length?'<label>Size / variant<select class="vkt-variant-size vkt-variant"><option value="">Choose size / variant</option>'+sizeOptions+'</select></label>':'')+'</div>':'')+(sleeves.length?'<div class="vkt-sleeve-picker"><div class="vkt-sleeve-heading"><span class="vkt-sleeve-title">Sleeve length</span><span class="vkt-sleeve-hint">Choose your preferred style</span></div><div class="vkt-sleeve-choices" role="group" aria-label="Choose sleeve length">'+sleeves.map(v=>'<button type="button" class="vkt-sleeve-choice" data-variant-id="'+Number(v.id)+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+' aria-pressed="false"><span class="vkt-sleeve-choice-name">'+esc(v.variant_value)+'</span>'+(Number(v.stock_quantity)<=0?'<span class="vkt-sleeve-stock">Out of stock</span>':'<span class="vkt-sleeve-check" aria-hidden="true">✓</span>')+'</button>').join('')+'</div><select class="vkt-sleeve-variant" aria-label="Sleeve length" tabindex="-1"><option value="">Choose sleeve length</option>'+sleeveOptions+'</select></div>':'')+(detail?'<input type="hidden" id="vkt-detail-variant">':'');
+ return (groups.length?'<div class="vkt-colour-size-picker"><label>Colour<select class="vkt-variant-colour"><option value="">Choose colour</option>'+colourOptionHtml+'</select></label>'+(standard.length?'<label>Size / variant<select class="vkt-variant-size vkt-variant"><option value="">Choose size / variant</option>'+sizeOptions+'</select></label>':'')+'</div>':'')+(sleeves.length?'<div class="vkt-sleeve-picker"><div class="vkt-sleeve-heading"><span class="vkt-sleeve-title">Sleeve length</span><span class="vkt-sleeve-hint">Choose your preferred style</span></div><div class="vkt-sleeve-choices" role="group" aria-label="Choose sleeve length">'+sleeves.map(v=>'<button type="button" class="vkt-sleeve-choice" data-variant-id="'+Number(v.id)+'" '+(Number(v.stock_quantity)<=0?'disabled':'')+' aria-pressed="false"><span class="vkt-sleeve-choice-name">'+esc(v.variant_value)+'</span>'+(Number(v.stock_quantity)<=0?'<span class="vkt-sleeve-stock">Out of stock</span>':'<span class="vkt-sleeve-check" aria-hidden="true">✓</span>')+'</button>').join('')+'</div><select class="vkt-sleeve-variant" aria-label="Sleeve length" tabindex="-1"><option value="">Choose sleeve length</option>'+sleeveOptions+'</select></div>':'')+(detail?'<input type="hidden" id="vkt-detail-variant">':'');
 }
 
 
@@ -272,7 +273,7 @@ function showProductDetails(p){
  modal.dataset.productId=String(p.id);
  const imgs=productImages(p),price=productPrice(p),variants=p.variants||[];
  const gallery=imgs.length?imgs.map(src=>'<img loading="lazy" src="'+esc(src)+'" alt="'+esc(p.name)+'">').join(''):'<p>Product images will be updated soon.</p>';
- const options=variants.length?variantSelectionHTML(variants,true,p.colour_media||[]):'';
+ const options=variants.length?variantSelectionHTML(variants,true,p.colour_media||[],p.colour_options||[]):'';
  const waitlistVariants=variants.filter(v=>Number(v.stock_quantity)<=0);
  const waitlistAvailable=variants.length?waitlistVariants.length>0:Number(p.stock_quantity)<=0;
  const waitlistHTML=waitlistAvailable?'<form class="vkt-back-stock-form"><h4>Notify me when available</h4><p>Leave your email and we will send a one-time alert when this item is back in stock.</p>'+(variants.length?'<label>Choose unavailable option<select name="variant_id" required><option value="">Select size / variant</option>'+waitlistVariants.map(v=>'<option value="'+v.id+'">'+esc(v.variant_type+': '+v.variant_value)+'</option>').join('')+'</select></label>':'')+'<label>Email address<input name="email" type="email" maxlength="254" required placeholder="you@example.com" autocomplete="email"></label><label>Name (optional)<input name="customer_name" maxlength="180" autocomplete="name"></label><label>Mobile number (optional)<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label><button type="submit" class="vkt-back-stock-submit">Notify me</button><span class="vkt-back-stock-message" role="status" aria-live="polite"></span></form>':'';
@@ -281,7 +282,7 @@ function showProductDetails(p){
  modal.hidden=false;modal.style.setProperty('display','flex','important');modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label',p.name+' product details');bindVariantSelection(modal);
  const colourPicker=modal.querySelector('.vkt-variant-colour'),galleryNode=modal.querySelector('.vkt-detail-gallery');
  const renderColourGallery=colour=>{if(!galleryNode)return;const key=String(colour||'').trim().toLocaleLowerCase();const media=(p.colour_media||[]).filter(item=>String(item.colour||'').trim().toLocaleLowerCase()===key).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));if(!key){galleryNode.innerHTML=imgs.length?imgs.map(src=>'<img loading="lazy" src="'+esc(src)+'" alt="'+esc(p.name)+'">').join(''):'<p>Product images will be updated soon.</p>';return;}if(!media.length){galleryNode.innerHTML='<p class="vkt-colour-media-empty">No images or videos uploaded for '+esc(colour)+'.</p>';return;}galleryNode.innerHTML=media.map(item=>{const path=String(item.media_path||'').trim();if(!path)return '';return item.media_type==='video'?'<video controls playsinline preload="metadata" src="'+esc(path)+'" aria-label="'+esc(p.name)+' '+esc(colour)+' product video"></video>':'<img loading="lazy" src="'+esc(path)+'" alt="'+esc(p.name)+' · '+esc(colour)+'" onerror="this.dataset.mediaError=\'true\';this.alt=\'Image unavailable\'">';}).join('')||'<p>Colour media is unavailable.</p>';};
- colourPicker?.addEventListener('change',()=>renderColourGallery(colourPicker.value));
+ colourPicker?.addEventListener('change',()=>{renderColourGallery(colourPicker.value);const option=(p.colour_options||[]).find(item=>String(item.colour||'').trim().toLowerCase()===String(colourPicker.value||'').trim().toLowerCase());if(option&&option.is_available===false)note('This colour is currently unavailable.');else if(option&&Number(option.stock_quantity)<=0)note('This colour is out of stock.');});
  colourPicker?.addEventListener('input',()=>renderColourGallery(colourPicker.value));
  if(colourPicker?.value)renderColourGallery(colourPicker.value);
  modal.querySelector('.vkt-detail-close').onclick=()=>modal.style.display='none';
@@ -293,8 +294,9 @@ function showProductDetails(p){
   const colour=picker?.querySelector('.vkt-variant-colour'),size=picker?.querySelector('.vkt-variant-size');
   const hasAvailableSleeve=variants.some(v=>String(v.variant_type||'').toLowerCase()==='sleeve length'&&Number(v.stock_quantity)>0);
   const hasAvailableStandard=variants.some(v=>String(v.variant_type||'').toLowerCase()!=='sleeve length'&&Number(v.stock_quantity)>0);
+  const hasAvailableColourOption=(p.colour_options||[]).some(option=>option.is_available!==false&&Number(option.stock_quantity)>0);
   const missing=[];
-  if(hasAvailableStandard&&colour&&!colour.value)missing.push(colour);
+  if((hasAvailableStandard||hasAvailableColourOption)&&colour&&!colour.value)missing.push(colour);
   if(hasAvailableStandard&&size&&!size.value)missing.push(size);
   if(hasAvailableSleeve&&sleeve&&!sleeve.value)missing.push(sleeve);
   picker?.classList.toggle('vkt-variant-selection-required',missing.some(field=>field===colour||field===size));

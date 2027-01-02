@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
@@ -30,6 +31,7 @@ class Product(Base):
     images: Mapped[list["ProductImage"]] = relationship(back_populates="product", cascade="all, delete-orphan")
     variants: Mapped[list["ProductVariant"]] = relationship(back_populates="product", cascade="all, delete-orphan")
     colour_media: Mapped[list["ProductColourMedia"]] = relationship(cascade="all, delete-orphan")
+    colour_options: Mapped[list["ProductColourOption"]] = relationship(cascade="all, delete-orphan")
 
 class ProductImage(Base):
     __tablename__ = "product_images"
@@ -85,3 +87,13 @@ class ProductColourMedia(Base):
     media_path: Mapped[str] = mapped_column(String(500))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ProductColourOption(Base):
+    __tablename__ = "product_colour_options"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    colour: Mapped[str] = mapped_column(String(100), index=True)
+    stock_quantity: Mapped[int] = mapped_column(Integer, default=0)
+    is_available: Mapped[bool] = mapped_column(Boolean, default=True)
+    additional_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
