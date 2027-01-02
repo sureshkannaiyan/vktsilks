@@ -370,7 +370,12 @@ async function showProductDetails(p){
   }
   return variantId;
  };
- modal.querySelector('.vkt-add')?.addEventListener('click',async e=>{const mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=readSelectedVariantId(),selectedColour=String(modal.querySelector('.vkt-variant-colour')?.value||'').trim();if((p.variants||[]).length&&variantId===null){note('Please choose an available size or variant before adding this product.');return;}if(requestGuestProductAction(p,'cart',{variantId,selectedColour,quantity:qty,pricingMode:mode}))return;if(await add(p,variantId,e.currentTarget,qty,mode,selectedColour)){showActionToast('Added to cart');}});
+ const readSelectedVariantLabel=variantId=>{
+  const selected=String(modal.querySelector('.vkt-sleeve-variant')?.selectedOptions?.[0]?.textContent||modal.querySelector('.vkt-variant-size')?.selectedOptions?.[0]?.textContent||'').trim();
+  const matching=(p.variants||[]).find(v=>Number(v.id)===Number(variantId));
+  return matching?String(matching.variant_type||'Variant')+': '+String(matching.variant_value||selected):selected;
+ };
+ modal.querySelector('.vkt-add')?.addEventListener('click',async e=>{const mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=readSelectedVariantId(),selectedColour=String(modal.querySelector('.vkt-variant-colour')?.value||'').trim(),selectedVariantLabel=variantId?readSelectedVariantLabel(variantId):'';if((p.variants||[]).length&&variantId===null){note('Please choose an available size or variant before adding this product.');return;}if(requestGuestProductAction(p,'cart',{variantId,selectedColour,quantity:qty,pricingMode:mode}))return;if(await add(p,variantId,e.currentTarget,qty,mode,selectedColour,selectedVariantLabel)){showActionToast('Added to cart');}});
  modal.querySelector('.vkt-buy-now')?.addEventListener('click',async e=>{const mode=detailMode?.value||'retail',qty=Math.max(1,Number(detailQty?.value||1)),minimum=mode==='wholesale'?Number(p.wholesale_min_order_qty||1):Number(p.retail_min_order_qty||1);if(qty<minimum){note('Minimum '+(mode==='wholesale'?'bulk':'retail')+' order quantity is '+minimum+'.');detailQty?.focus();return;}if(!validateRequiredVariants())return;const variantId=readSelectedVariantId(),selectedColour=String(modal.querySelector('.vkt-variant-colour')?.value||'').trim();if((p.variants||[]).length&&variantId===null){note('Please choose an available size or variant before continuing.');return;}if(requestGuestProductAction(p,'buy',{variantId,selectedColour,quantity:qty,pricingMode:mode}))return;if(await add(p,variantId,e.currentTarget,qty,mode,selectedColour)){modal.style.display='none';modal.setAttribute('aria-hidden','true');await showCheckout();}});
  modal.querySelector('.vkt-wish')?.addEventListener('click',e=>{if(requestGuestProductAction(p,'wishlist'))return;if(confirmStoreAction('Add '+p.name+' to your wishlist?'))wish(p,e.currentTarget);});
  modal.querySelector('.vkt-tryon')?.addEventListener('click',()=>{if(!validateRequiredVariants())return;const selector=modal.querySelector('#vkt-detail-variant'),variantId=selector?.value?Number(selector.value):null;if(variants.length&&!variantId){const picker=modal.querySelector('.vkt-colour-size-picker')||selector;picker?.classList.add('vkt-variant-selection-required');note('Please select the required size and colour options before starting Virtual Try-On.');selector?.focus();picker?.scrollIntoView({behavior:'smooth',block:'center'});return;}if(requestGuestProductAction(p,'tryon',{variantId}))return;if(!confirmStoreAction('Start Virtual Try-On for '+p.name+'?'))return;modal.style.display='none';modal.setAttribute('aria-hidden','true');tryOn(p,variantId);});
@@ -1078,7 +1083,7 @@ if(isVktKioskSession){
  },500);
  setTimeout(()=>clearInterval(kioskReadyTimer),15000);
 }
-async function add(p,variantId,button,quantity=1,pricingMode='retail',selectedColour=''){
+async function add(p,variantId,button,quantity=1,pricingMode='retail',selectedColour='',selectedVariantLabel=''){
  if(!ensureLogin())return false;
  // Variant selection is validated by the product-detail controls before this call.
  // Colour-only products legitimately have no ProductVariant ID, so do not reject them here.
@@ -1087,12 +1092,13 @@ async function add(p,variantId,button,quantity=1,pricingMode='retail',selectedCo
   // Keep the same customer token for the write and read-back. A successful
   // POST alone is not enough to tell the customer the item is ready for checkout.
   const sessionToken=syncStorefrontToken();
-  const payload={product_id:Number(p.id),...(variantId?{variant_id:Number(variantId)}:{}),...(selectedColour?{selected_colour:String(selectedColour)}:{}),quantity:Number(quantity),pricing_mode:pricingMode};
+  const payload={product_id:Number(p.id),...(variantId?{variant_id:Number(variantId)}:{}),...(selectedColour?{selected_colour:String(selectedColour)}:{}),...(selectedVariantLabel?{selected_variant_label:String(selectedVariantLabel)}:{}),quantity:Number(quantity),pricing_mode:pricingMode};
   const added=await api('/cart/items',{method:'POST',body:JSON.stringify(payload)});
   const cart=await api('/cart');
   const rows=Array.isArray(cart.items)?cart.items:[];
   const persisted=rows.find(item=>Number(item.product_id)===Number(p.id)&&
-   (variantId?Number(item.variant_id)===Number(variantId):!item.variant_id));
+   (variantId?Number(item.variant_id)===Number(variantId):!item.variant_id)&&
+   String(item.selected_colour||'').trim().toLowerCase()===String(selectedColour||'').trim().toLowerCase());
   if(!persisted||Number(persisted.quantity)<Number(added.quantity||quantity)){
    throw new Error('The product was accepted but could not be confirmed in your cart. Please open your cart and try again.');
   }
@@ -1546,7 +1552,7 @@ async function showCheckout(){
     const variantMedia=checkoutSelectedVariantMedia(item);
     return '<article class="vkt-checkout-item">'+(variantMedia.image?'<img src="'+esc(variantMedia.image)+'" alt="'+esc(item.name+(variantMedia.colour?' · '+variantMedia.colour:''))+'">':'<div class="vkt-checkout-item-image">VKT</div>')+
      '<div class="vkt-checkout-item-copy"><div class="vkt-checkout-item-heading"><strong>'+esc(item.name)+'</strong><small>'+esc(item.pricing_mode||'retail').toUpperCase()+'</small></div>'+
-     ((item.selected_colour||item.variant)?'<div class="vkt-checkout-selected-preferences"><strong>Selected options:</strong> '+esc([item.selected_colour?'Colour: '+item.selected_colour:'',item.variant||''].filter(Boolean).join(' · '))+'</div>':'')+
+     ((item.selected_colour||item.selected_variant_label||item.variant)?'<div class="vkt-checkout-selected-preferences"><strong>Selected options:</strong> '+esc([...new Set([item.selected_colour?'Colour: '+item.selected_colour:'',item.selected_variant_label||item.variant||''].filter(Boolean))].join(' · '))+'</div>':'')+
      '<div class="vkt-checkout-pricing"><div class="vkt-checkout-price-row"><span>Original price</span><strong>'+money(original)+'</strong></div>'+
      (variant>0?'<div class="vkt-checkout-price-row"><span>Size / variant extra</span><strong>+'+money(variant)+'</strong></div>':'')+(colourExtra>0?'<div class="vkt-checkout-price-row"><span>Colour extra</span><strong>+'+money(colourExtra)+'</strong></div>':'')+
      (campaign>0?'<div class="vkt-checkout-price-row is-discount"><span>Campaign discount</span><strong>−'+money(campaign)+'</strong></div>':'')+
