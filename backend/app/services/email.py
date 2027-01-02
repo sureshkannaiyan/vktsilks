@@ -318,7 +318,7 @@ def send_order_email(
         parts = [f"Original product price INR {base:.2f} each", f"Qty {item.quantity}", f"Unit price INR {item.unit_price:.2f}"]
         preference = ", ".join(part.strip() for part in re.split(r"[|;,]+", item.variant_snapshot or "") if part.strip())
         if preference:
-            parts.append(f"Selected preferences: {preference}")
+            parts.append(f"Selected colour / size: {preference}")
         if extra != 0:
             parts.append(f"Variant extra INR {extra:.2f}")
         if campaign != 0:
@@ -352,7 +352,7 @@ def send_order_email(
         details = [f"Original product price: ₹{(Decimal(str(item.unit_price or 0)) - extra):.2f} per unit"]
         preference = ", ".join(part.strip() for part in re.split(r"[|;,]+", item.variant_snapshot or "") if part.strip())
         if preference:
-            details.append(f"<strong>Selected preferences:</strong> {html.escape(preference)}")
+            details.append(f"<strong>Selected colour / size:</strong> {html.escape(preference)}")
         if extra != 0:
             details.append(f"Variant extra: ₹{extra:.2f}")
         if campaign != 0:
