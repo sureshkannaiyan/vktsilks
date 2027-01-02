@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import Product
+from ..models import Product, ProductColourMedia
 from ..models_platform import OutboundEmail, Order, OrderItem, Customer
 
 logger = logging.getLogger(__name__)
@@ -350,9 +350,47 @@ def send_order_email(
         bulk = Decimal(str(item.bulk_discount_amount or 0))
         campaign = max(Decimal("0.00"), Decimal(str(item.discount_amount or 0)) - bulk)
         details = [f"Original product price: ₹{(Decimal(str(item.unit_price or 0)) - extra):.2f} per unit"]
-        preference = ", ".join(part.strip() for part in re.split(r"[|;,]+", item.variant_snapshot or "") if part.strip())
-        if preference:
-            details.append(f"<strong>Selected colour / size:</strong> {html.escape(preference)}")
+        preference_parts = [part.strip() for part in re.split(r"[|;,]+", item.variant_snapshot or "") if part.strip()]
+        preference_html = "".join(
+            f"<div><strong>{html.escape(part.split(':', 1)[0].strip())}:</strong> {html.escape(part.split(':', 1)[1].strip())}</div>"
+            if ":" in part else f"<div><strong>Selected option:</strong> {html.escape(part)}</div>"
+            for part in preference_parts
+        )
+        if preference_html:
+            details.append(preference_html)
+        # Prefer the uploaded image for the selected colour. Size-only variants
+        # currently use the product image because ProductVariant has no image field.
+        variant_image = None
+        product = db.get(Product, item.product_id) if item.product_id else None
+        selected_colour = next(
+            (part.split(":", 1)[1].strip() for part in preference_parts
+             if ":" in part and part.split(":", 1)[0].strip().lower() in {"colour", "color"}),
+            "",
+        )
+        if product and selected_colour:
+            media = db.scalars(select(ProductColourMedia).where(
+                ProductColourMedia.product_id == product.id,
+                ProductColourMedia.media_type == "image",
+                ProductColourMedia.colour.ilike(selected_colour),
+            ).order_by(ProductColourMedia.is_primary.desc(), ProductColourMedia.sort_order.asc(), ProductColourMedia.id.asc())).first()
+            if media:
+                variant_image = media.media_path
+        if product and not variant_image:
+            primary = next((image for image in product.images if image.is_primary), None)
+            primary = primary or (product.images[0] if product.images else None)
+            variant_image = primary.image_path if primary else None
+        image_html = ""
+        if variant_image:
+            image_src = str(variant_image)
+            if image_src.startswith("/"):
+                image_src = "https://vktsilksandsarees.in" + image_src
+            elif not image_src.startswith(("https://", "http://")):
+                image_src = "https://vktsilksandsarees.in/media/" + image_src.lstrip("/")
+            image_html = (
+                f"<img src=\"{html.escape(image_src, quote=True)}\" "
+                f"alt=\"{html.escape(item.product_name_snapshot)} selected variant\" "
+                "width=\"104\" style=\"display:block;width:104px;height:auto;max-height:140px;object-fit:contain;border:1px solid #eadfcf;border-radius:8px;margin:4px 0 8px\">"
+            )
         if extra != 0:
             details.append(f"Variant extra: ₹{extra:.2f}")
         if campaign != 0:
@@ -363,7 +401,7 @@ def send_order_email(
         if gst_amount != 0:
             details.append(f"GST ({Decimal(str(item.gst_percentage or 0)):.2f}%): ₹{gst_amount:.2f}")
         item_rows_list.append(
-            f"<tr><td>{html.escape(item.product_name_snapshot)}</td>"
+            f"<tr><td>{image_html}{html.escape(item.product_name_snapshot)}</td>"
             f"<td>{'<br>'.join(details)}</td>"
             f"<td>{item.quantity}</td><td>₹{item.line_total:.2f}</td></tr>"
         )
