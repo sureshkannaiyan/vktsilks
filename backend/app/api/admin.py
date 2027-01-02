@@ -1902,6 +1902,14 @@ class ProductVariantIn(BaseModel):
     additional_price: Decimal = Field(default=Decimal("0.00"), ge=0)
 
 
+class ProductColourMediaIn(BaseModel):
+    colour: str = Field(min_length=1, max_length=100)
+    media_type: Literal["image", "video"]
+    media_path: str = Field(min_length=8, max_length=500)
+    sort_order: int = Field(default=0, ge=0)
+    is_primary: bool = False
+
+
 class ProductManageIn(BaseModel):
     sku: str = Field(min_length=2, max_length=80)
     slug: str = Field(min_length=2, max_length=180)
@@ -1925,6 +1933,7 @@ class ProductManageIn(BaseModel):
     is_new_arrival: bool = False
     images: list[ProductImageIn] = Field(default_factory=list)
     variants: list[ProductVariantIn] = Field(default_factory=list)
+    colour_media: list[ProductColourMediaIn] = Field(default_factory=list)
 
 
 class ProductCategoryCreate(BaseModel):
@@ -1979,6 +1988,7 @@ def _validate_product_payload(payload: ProductManageIn):
 def _replace_product_children(db: Session, product: Product, payload: ProductManageIn):
     # Images have no order/cart references, so replace their metadata as a set.
     product.images.clear()
+    product.colour_media.clear()
     db.flush()
 
     existing = list(product.variants)
@@ -2005,6 +2015,8 @@ def _replace_product_children(db: Session, product: Product, payload: ProductMan
     db.flush()
     for image in payload.images:
         product.images.append(ProductImage(**image.model_dump()))
+    for media in payload.colour_media:
+        product.colour_media.append(ProductColourMedia(**media.model_dump()))
 def _admin_product_payload(p: Product):
     return {
         "id": p.id, "sku": p.sku, "slug": p.slug, "name": p.name,
@@ -2132,7 +2144,7 @@ def admin_product_catalogue(
         raise HTTPException(status_code=422, detail="Invalid product sort order.")
     total = db.scalar(select(func.count(Product.id)).where(*conditions)) or 0
     stmt = select(Product).options(
-        selectinload(Product.images), selectinload(Product.variants)
+        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media)
     ).where(*conditions).order_by(orderings[sort], Product.id.desc())
     products = db.scalars(stmt.offset(max(skip, 0)).limit(min(max(limit, 1), 100))).all()
     category_names = set(db.scalars(select(Product.category).distinct()).all())
@@ -2157,7 +2169,7 @@ def admin_list_products(
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     stmt = select(Product).options(
-        selectinload(Product.images), selectinload(Product.variants)
+        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media)
     ).order_by(Product.created_at.desc()).limit(min(max(limit, 1), 200))
     if category:
         stmt = stmt.where(Product.category == category)
@@ -2198,7 +2210,7 @@ def update_product(
 ):
     _validate_product_payload(payload)
     product = db.scalar(select(Product).options(
-        selectinload(Product.images), selectinload(Product.variants)
+        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media)
     ).where(Product.id == product_id))
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
