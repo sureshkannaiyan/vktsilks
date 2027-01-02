@@ -11,7 +11,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..config import settings
-from ..models import Product, ProductVariant
+from ..models import Product, ProductVariant, ProductColourOption, ProductColourMedia
 from ..models_platform import (
     Cart, CartItem, Customer, CustomerAddress, CustomerActivity,
     Coupon, CouponRedemption, Order, OrderItem, Payment, User, WishlistItem, InventoryReservation, Shipment, ShipmentEvent, OutboundEmail, SiteSetting,
@@ -101,6 +101,7 @@ class AddressIn(BaseModel):
 class CartItemIn(BaseModel):
     product_id: int
     variant_id: int | None = None
+    selected_colour: str = Field(default="", max_length=100)
     quantity: int = Field(default=1, ge=1, le=100000)
     pricing_mode: Literal["retail", "wholesale"] = "retail"
 
@@ -286,7 +287,23 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
         variant = db.get(ProductVariant, row.variant_id) if row.variant_id else None
         if row.variant_id and (variant is None or variant.product_id != product.id):
             raise HTTPException(status_code=409, detail="A selected product variant is no longer available.")
-        extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
+        colour_option = db.scalar(select(ProductColourOption).where(
+            ProductColourOption.product_id == product.id,
+            func.lower(ProductColourOption.colour) == row.selected_colour.strip().lower(),
+        )) if row.selected_colour else None
+        if row.selected_colour and (colour_option is None or not colour_option.is_available):
+            raise HTTPException(status_code=409, detail="The selected colour is no longer available.")
+        extra = (Decimal(str(variant.additional_price)) if variant else Decimal("0.00")) + (
+            Decimal(str(colour_option.additional_price)) if colour_option else Decimal("0.00")
+        )
+        colour_image = None
+        if row.selected_colour:
+            media = db.scalars(select(ProductColourMedia).where(
+                ProductColourMedia.product_id == product.id,
+                func.lower(ProductColourMedia.colour) == row.selected_colour.strip().lower(),
+                ProductColourMedia.media_type == "image",
+            ).order_by(ProductColourMedia.is_primary.desc(), ProductColourMedia.sort_order.asc(), ProductColourMedia.id.asc())).first()
+            colour_image = media.media_path if media else None
         quote = quotes[product.id]
         base_unit, campaign_discount, bulk_discount, final_unit = _variant_adjusted_quote(product, quote, extra)
         line_base = base_unit * row.quantity
@@ -303,6 +320,8 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "sku": product.sku, "image": next((i.image_path for i in product.images if i.is_primary), None) if hasattr(product, "images") else None,
             "variant_id": variant.id if variant else None,
             "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
+            "selected_colour": row.selected_colour or "",
+            "selected_colour_image": colour_image,
             "quantity": row.quantity, "pricing_mode": row.pricing_mode, "unit_price": base_unit,
             "delivery_fee": Decimal(str(product.delivery_fee or 0)).quantize(CENT),
             "base_product_price": quote.base_price, "variant_extra_price": extra,
@@ -325,14 +344,27 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
     variant = db.get(ProductVariant, payload.variant_id) if payload.variant_id else None
     if payload.variant_id and (variant is None or variant.product_id != product.id):
         raise HTTPException(status_code=422, detail="Selected variant does not belong to this product.")
+    selected_colour = payload.selected_colour.strip()
+    colour_option = db.scalar(select(ProductColourOption).where(
+        ProductColourOption.product_id == product.id,
+        func.lower(ProductColourOption.colour) == selected_colour.lower(),
+    )) if selected_colour else None
+    if selected_colour and (colour_option is None or not colour_option.is_available or colour_option.stock_quantity <= 0):
+        raise HTTPException(status_code=409, detail="The selected colour is unavailable or out of stock.")
     available = variant.stock_quantity if variant else product.stock_quantity
+    if colour_option:
+        available = min(available, colour_option.stock_quantity)
     minimum = product.wholesale_min_order_qty if payload.pricing_mode == "wholesale" else product.retail_min_order_qty
     if payload.quantity < minimum:
         raise HTTPException(status_code=422, detail=f"Minimum {payload.pricing_mode} order quantity for this product is {minimum}.")
     if available < payload.quantity:
         raise HTTPException(status_code=409, detail="Requested quantity is not available in stock.")
     cart = _cart(db, customer)
-    stmt = select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == product.id)
+    stmt = select(CartItem).where(
+        CartItem.cart_id == cart.id,
+        CartItem.product_id == product.id,
+        CartItem.selected_colour == selected_colour,
+    )
     stmt = stmt.where(CartItem.variant_id == variant.id) if variant else stmt.where(CartItem.variant_id.is_(None))
     item = db.scalar(stmt)
     if item:
@@ -342,7 +374,7 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
             raise HTTPException(status_code=409, detail="Requested quantity exceeds available stock.")
         item.quantity += payload.quantity
     else:
-        item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, quantity=payload.quantity, pricing_mode=payload.pricing_mode)
+        item = CartItem(cart_id=cart.id, product_id=product.id, variant_id=variant.id if variant else None, selected_colour=selected_colour, quantity=payload.quantity, pricing_mode=payload.pricing_mode)
         db.add(item)
     db.add(CustomerActivity(customer_id=customer.id, activity_type="cart_added", reference_type="product", reference_id=product.id, details={"product_name": product.name, "quantity": payload.quantity}))
     db.commit()
