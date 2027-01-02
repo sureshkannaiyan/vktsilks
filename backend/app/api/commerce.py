@@ -293,9 +293,9 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
         )) if row.selected_colour else None
         if row.selected_colour and (colour_option is None or not colour_option.is_available):
             raise HTTPException(status_code=409, detail="The selected colour is no longer available.")
-        extra = (Decimal(str(variant.additional_price)) if variant else Decimal("0.00")) + (
-            Decimal(str(colour_option.additional_price)) if colour_option else Decimal("0.00")
-        )
+        variant_extra = Decimal(str(variant.additional_price)) if variant else Decimal("0.00")
+        colour_extra = Decimal(str(colour_option.additional_price)) if colour_option else Decimal("0.00")
+        extra = variant_extra + colour_extra
         colour_image = None
         if row.selected_colour:
             media = db.scalars(select(ProductColourMedia).where(
@@ -321,10 +321,11 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
             "variant_id": variant.id if variant else None,
             "variant": f"{variant.variant_type}: {variant.variant_value}" if variant else None,
             "selected_colour": row.selected_colour or "",
+            "selected_colour_extra_price": colour_extra,
             "selected_colour_image": colour_image,
             "quantity": row.quantity, "pricing_mode": row.pricing_mode, "unit_price": base_unit,
             "delivery_fee": Decimal(str(product.delivery_fee or 0)).quantize(CENT),
-            "base_product_price": quote.base_price, "variant_extra_price": extra,
+            "base_product_price": quote.base_price, "variant_extra_price": variant_extra, "selected_colour_extra_price": colour_extra,
             "campaign_discount": campaign_discount, "bulk_discount_amount": bulk_discount,
             "final_unit_price": final_unit,
             "line_total": line_total, "gst_percentage": product.gst_percentage, "gst_amount": gst_amount,
