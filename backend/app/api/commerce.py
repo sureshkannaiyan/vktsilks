@@ -250,8 +250,32 @@ def get_cart(db: Session = Depends(get_db), user: User = Depends(get_current_use
     db.commit()
     rows = db.scalars(select(CartItem).where(CartItem.cart_id == cart.id)).all()
     products = [db.get(Product, row.product_id) for row in rows]
-    if any(product is None or not product.is_active for product in products):
-        raise HTTPException(status_code=409, detail="Your cart contains a product that is no longer available.")
+    # A product may have been unpublished or deleted after it was added to a
+    # customer's cart. Do not block the entire cart: remove only stale lines,
+    # record the cleanup, and continue pricing the remaining valid products.
+    valid_rows = []
+    valid_products = []
+    for row, product in zip(rows, products):
+        if product is None or not product.is_active:
+            db.add(CustomerActivity(
+                customer_id=customer.id,
+                activity_type="cart_removed",
+                reference_type="product",
+                reference_id=row.product_id,
+                details={"reason": "product_unavailable", "cart_item_id": row.id},
+            ))
+            db.delete(row)
+            continue
+        valid_rows.append(row)
+        valid_products.append(product)
+    if len(valid_rows) != len(rows):
+        db.commit()
+    rows = valid_rows
+    products = valid_products
+    if not rows:
+        return {"items": [], "subtotal": Decimal("0.00"), "discount_total": Decimal("0.00"),
+                "tax_total": Decimal("0.00"), "shipping_fee": Decimal("0.00"),
+                "grand_total": Decimal("0.00")}
     quotes = quote_product_prices(db, products, quantities={row.product_id: row.quantity for row in rows}, pricing_modes={row.product_id: row.pricing_mode for row in rows})
     items = []
     subtotal = Decimal("0.00")
