@@ -348,7 +348,17 @@ def add_cart_item(payload: CartItemIn, db: Session = Depends(get_db), user: User
     if payload.variant_id and (variant is None or variant.product_id != product.id):
         raise HTTPException(status_code=422, detail="Selected variant does not belong to this product.")
     selected_colour = payload.selected_colour.strip()
-    selected_variant_label = (f"{variant.variant_type}: {variant.variant_value}" if variant else payload.selected_variant_label.strip())
+    if variant:
+        variant_type = str(variant.variant_type or "").strip()
+        variant_value = str(variant.variant_value or "").strip()
+        if selected_colour and variant_type.lower() == selected_colour.lower():
+            selected_variant_label = f"Size: {variant_value}"
+        elif variant_type.lower() in {"colour", "color"}:
+            selected_variant_label = "" if selected_colour else f"Colour: {variant_value}"
+        else:
+            selected_variant_label = f"{variant_type or 'Size'}: {variant_value}"
+    else:
+        selected_variant_label = payload.selected_variant_label.strip()
     colour_option = db.scalar(select(ProductColourOption).where(
         ProductColourOption.product_id == product.id,
         func.lower(ProductColourOption.colour) == selected_colour.lower(),
@@ -538,12 +548,15 @@ def checkout_cod(payload: CheckoutIn, db: Session = Depends(get_db), user: User 
         if row.selected_colour:
             selected_options.append(f"Colour: {row.selected_colour.strip()}")
         if variant:
-            variant_label = f"{variant.variant_type}: {variant.variant_value}"
-            if not (
-                str(variant.variant_type or "").strip().lower() in {"colour", "color"}
-                and str(variant.variant_value or "").strip().lower() == str(row.selected_colour or "").strip().lower()
-            ):
-                selected_options.append(variant_label)
+            variant_type = str(variant.variant_type or "").strip()
+            variant_value = str(variant.variant_value or "").strip()
+            if row.selected_colour and variant_type.lower() == row.selected_colour.strip().lower():
+                selected_options.append(f"Size: {variant_value}")
+            elif variant_type.lower() in {"colour", "color"}:
+                if not row.selected_colour:
+                    selected_options.append(f"Colour: {variant_value}")
+            else:
+                selected_options.append(f"{variant_type or 'Size'}: {variant_value}")
         variant_snapshot = " | ".join(selected_options)
         db.add(OrderItem(
             order_id=order.id, product_id=product.id,
@@ -662,12 +675,15 @@ def checkout_razorpay(payload: CheckoutIn, db: Session = Depends(get_db), user: 
         if row.selected_colour:
             selected_options.append(f"Colour: {row.selected_colour.strip()}")
         if variant:
-            variant_label = f"{variant.variant_type}: {variant.variant_value}"
-            if not (
-                str(variant.variant_type or "").strip().lower() in {"colour", "color"}
-                and str(variant.variant_value or "").strip().lower() == str(row.selected_colour or "").strip().lower()
-            ):
-                selected_options.append(variant_label)
+            variant_type = str(variant.variant_type or "").strip()
+            variant_value = str(variant.variant_value or "").strip()
+            if row.selected_colour and variant_type.lower() == row.selected_colour.strip().lower():
+                selected_options.append(f"Size: {variant_value}")
+            elif variant_type.lower() in {"colour", "color"}:
+                if not row.selected_colour:
+                    selected_options.append(f"Colour: {variant_value}")
+            else:
+                selected_options.append(f"{variant_type or 'Size'}: {variant_value}")
         variant_snapshot = " | ".join(selected_options)
         db.add(OrderItem(
             order_id=order.id, product_id=product.id,
