@@ -2186,7 +2186,7 @@ def admin_list_products(
     actor: User = Depends(require_roles("super_admin", "admin", "staff")),
 ):
     stmt = select(Product).options(
-        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media)
+        selectinload(Product.images), selectinload(Product.variants), selectinload(Product.colour_media), selectinload(Product.colour_options)
     ).order_by(Product.created_at.desc()).limit(min(max(limit, 1), 200))
     if category:
         stmt = stmt.where(Product.category == category)
