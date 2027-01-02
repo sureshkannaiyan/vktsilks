@@ -29,6 +29,7 @@ class Product(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     images: Mapped[list["ProductImage"]] = relationship(back_populates="product", cascade="all, delete-orphan")
     variants: Mapped[list["ProductVariant"]] = relationship(back_populates="product", cascade="all, delete-orphan")
+    colour_media: Mapped[list["ProductColourMedia"]] = relationship(cascade="all, delete-orphan")
 
 class ProductImage(Base):
     __tablename__ = "product_images"
